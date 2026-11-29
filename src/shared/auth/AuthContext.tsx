@@ -90,6 +90,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const userRef = useRef(user)
   const sessionEpochRef = useRef(0)
   const reconcileIdRef = useRef(0)
+  const reconcileWorkRef = useRef<{ ownerId: string; epoch: number; scope: string; requestId: number; refresh: boolean; promise: Promise<void> } | null>(null)
   const [sessionEpoch, setSessionEpoch] = useState(0)
   const [scopeRevision, setScopeRevision] = useState(0)
   const [verifiedScope, setVerifiedScope] = useState('')
@@ -145,7 +146,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     navigateRef.current('/login', { replace: true })
   }, [invalidateSessionWork, setUser, showSessionNotice])
 
-  const reconcileProfiles = useCallback(async ({ refresh = false, reason, restaurantId, resetScope = false }: { refresh?: boolean; reason?: string; restaurantId?: number; resetScope?: boolean } = {}) => {
+  const performReconcileProfiles = useCallback(async ({ refresh = false, reason, restaurantId, resetScope = false }: { refresh?: boolean; reason?: string; restaurantId?: number; resetScope?: boolean } = {}) => {
     const owner = userRef.current
     if (!owner || !getAccessToken()) return
     const epoch = sessionEpochRef.current
@@ -187,7 +188,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setIsProfilePromptOpen(current.profiles.length > 1 && !hadStoredProfile)
       }
       if (!refresh && assignmentSignature(current.restaurantRoles) === assignmentSignature(tokenUser?.restaurantRoles || []) && (current.profiles.length > 0 || current.roleId === tokenUser?.roleId)) return
-      const tokens = await refreshAccessToken({ notifyOnFailure: false })
+      const tokens = await refreshAccessToken()
       if (!isCurrent()) return
       const refreshed = tokens ? getUserFromToken(tokens.accessToken) : null
       if (refreshed?.userId === owner.userId) apply(refreshed)
@@ -196,6 +197,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Retain the current safe scope on transient failure; focus/reconnect/poll retries.
     }
   }, [setUser, showSessionNotice, terminateSession])
+
+  const reconcileProfiles = useCallback((options: Parameters<typeof performReconcileProfiles>[0] = {}) => {
+    const owner = userRef.current
+    if (!owner || !getAccessToken()) return Promise.resolve()
+    const epoch = sessionEpochRef.current
+    const scope = profileScope(owner)
+    const pending = reconcileWorkRef.current
+    // Transport/focus/poll checks share compatible work; explicit access changes still supersede it.
+    if ((!options.refresh || pending?.refresh) && !options.reason && !options.resetScope && options.restaurantId === undefined &&
+      pending?.ownerId === owner.userId && pending.epoch === epoch && pending.scope === scope &&
+      pending.requestId === reconcileIdRef.current) return pending.promise
+    const promise = performReconcileProfiles(options)
+    const work = { ownerId: owner.userId, epoch, scope, requestId: reconcileIdRef.current, refresh: Boolean(options.refresh), promise }
+    reconcileWorkRef.current = work
+    work.promise = promise.finally(() => {
+      if (reconcileWorkRef.current === work) reconcileWorkRef.current = null
+    })
+    return work.promise
+  }, [performReconcileProfiles])
 
   const selectAccessProfile = useCallback((profile: Pick<UserAccessProfile, 'restaurantId' | 'roleId'>) => {
     const current = userRef.current
@@ -319,12 +339,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const isCurrentConnection = () => !disposed && epoch === sessionEpochRef.current && userRef.current?.userId === ownerId && Boolean(getAccessToken())
     let retryId: number | undefined
     let starting = false
+    let transportCheck: { scope: string; requestId: number; promise: Promise<void> } | undefined
     setRealtimeStatus('connecting')
     const connection = createUserSessionEventsConnection({
       onConnectionStatusChange: (status) => {
         if (!isCurrentConnection()) return
         setRealtimeStatus(status)
-        if (status === 'reconnecting') void reconcileProfiles()
+        if (status === 'reconnecting' || status === 'offline') void checkAfterTransportLoss()
         if (status === 'offline') scheduleRetry()
       },
       onUserDeactivated: (message) => {
@@ -345,6 +366,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         void reconcileProfiles({ refresh: true })
       },
     })
+
+    function checkAfterTransportLoss() {
+      if (!isCurrentConnection()) return
+      const scope = profileScope(userRef.current!)
+      if (transportCheck?.scope === scope && transportCheck.requestId === reconcileIdRef.current) return transportCheck.promise
+      const pending = reconcileWorkRef.current
+      const work = { scope, requestId: reconcileIdRef.current, promise: Promise.resolve() }
+      transportCheck = work
+      work.promise = (async () => {
+        // An already-authorized response may predate revocation; follow it with one fresh check.
+        if (pending?.epoch === epoch && pending.ownerId === ownerId && pending.scope === scope && pending.requestId === work.requestId) {
+          await pending.promise
+          if (!isCurrentConnection() || profileScope(userRef.current!) !== scope || reconcileIdRef.current !== work.requestId) return
+        }
+        const checking = reconcileProfiles()
+        work.requestId = reconcileIdRef.current
+        await checking
+      })().finally(() => {
+        if (transportCheck === work) transportCheck = undefined
+      })
+      return work.promise
+    }
 
     function scheduleRetry() {
       if (disposed || retryId !== undefined) return
@@ -374,6 +417,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         if (isCurrentConnection()) {
           setRealtimeStatus('offline')
+          void checkAfterTransportLoss()
           scheduleRetry()
         }
       } finally {
