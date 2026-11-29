@@ -2,7 +2,6 @@ import { i18n } from '../../shared/i18n/i18n'
 import { useTranslation } from 'react-i18next'
 import { LogOut, Mail, MonitorSmartphone, Save } from 'lucide-react'
 import { type FormEvent, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import type { UserSession } from '../../entities/types'
 import { EmployeeMobileDownload } from '../../features/mobileDownload/EmployeeMobileDownload'
 import { ecafeApi } from '../../shared/api/ecafeApi'
@@ -24,7 +23,6 @@ import { AccountDeletionSection } from '../../features/accountDeletion/AccountDe
 export function ProfilePage() {
   useTranslation()
   const { logout, logoutAll, updateUser, user } = useAuth()
-  const navigate = useNavigate()
   const { data: profile, error, isLoading } = useAsyncData(() => ecafeApi.profile.get(), null, [])
   const [form, setForm] = useState({ name: '', surname: '', email: '', phone: '' })
   const [fileId, setFileId] = useState<number | null>(null)
@@ -117,7 +115,6 @@ export function ProfilePage() {
 
     try {
       await logoutAll()
-      navigate('/login', { replace: true })
     } catch (err) {
       const feedback = normalizeCaughtApiError(err, 'Bütün cihazlardan çıxış əməliyyatı icra olunmadı.')
       setFormError(feedback.message)
@@ -137,7 +134,6 @@ export function ProfilePage() {
     try {
       if (session.isCurrent) {
         await logout()
-        navigate('/login', { replace: true })
         return
       }
 

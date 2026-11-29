@@ -7,7 +7,7 @@ import type { ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { getUserFromToken } from './jwt'
 import type { CurrentUser, UserAccessProfile } from './jwt'
-import { clearAuthTokens, getAccessToken, hasManualLogoutMarker, markManualLogout, saveAuthTokens } from './tokenStorage'
+import { browserLogoutAction, clearAuthTokens, getAccessToken, hasManualLogoutMarker, isCurrentBrowserSession, markManualLogout, publishBrowserLogout, saveAuthTokens } from './tokenStorage'
 import type { AuthTokens } from './tokenStorage'
 import { ecafeApi } from '../api/ecafeApi'
 import { isStaffProfileInactiveError, refreshAccessToken } from '../api/httpClient'
@@ -129,6 +129,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null)
     setSessionNotice(null)
     setRestoreError('')
+    setIsRestoring(false)
     setIsProfilePromptOpen(false)
     setIsAuthReady(true)
   }, [invalidateSessionWork, setUser])
@@ -302,7 +303,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     function handleAuthExpired(event: Event) {
-      if (hasManualLogoutMarker()) return
+      if (hasManualLogoutMarker() && !userRef.current) return
       const message = event instanceof CustomEvent && typeof event.detail?.message === 'string'
         ? event.detail.message : SESSION_TERMINATED_MESSAGE
       terminateSession(message)
@@ -310,6 +311,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     window.addEventListener('ecafe:auth-expired', handleAuthExpired)
     return () => window.removeEventListener('ecafe:auth-expired', handleAuthExpired)
   }, [terminateSession])
+
+  useEffect(() => {
+    function handleBrowserLogout(event: StorageEvent) {
+      const action = browserLogoutAction(event)
+      if (action === 'logout') {
+        clearLocalSession()
+        navigateRef.current('/login', { replace: true })
+      } else if (action === 'reconcile') {
+        void reconcileProfiles()
+      }
+    }
+    window.addEventListener('storage', handleBrowserLogout)
+    return () => window.removeEventListener('storage', handleBrowserLogout)
+  }, [clearLocalSession, reconcileProfiles])
 
   useEffect(() => {
     if (!user?.userId || !getAccessToken()) return
@@ -470,7 +485,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       setSession: (tokens) => {
         invalidateSessionWork()
-        saveAuthTokens(tokens)
+        saveAuthTokens(tokens, { newLogin: true })
         const nextUser = withSelectedProfile(getUserFromToken(tokens.accessToken))
         profilePromptUserIdRef.current = ''
         setUser(nextUser)
@@ -494,8 +509,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout: async () => {
         const epoch = sessionEpochRef.current
         markManualLogout()
+        publishBrowserLogout()
         try {
-          await ecafeApi.auth.logout()
+          if (isCurrentBrowserSession()) await ecafeApi.auth.logout()
         } finally {
           if (epoch === sessionEpochRef.current) {
             invalidateSessionWork()
@@ -503,14 +519,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             setUser(null)
             setIsProfilePromptOpen(false)
             setIsAuthReady(true)
+            navigateRef.current('/login', { replace: true })
           }
         }
       },
       logoutAll: async () => {
         const epoch = sessionEpochRef.current
         markManualLogout()
+        publishBrowserLogout()
         try {
-          await ecafeApi.auth.logoutAll()
+          if (isCurrentBrowserSession()) await ecafeApi.auth.logoutAll()
         } finally {
           if (epoch === sessionEpochRef.current) {
             invalidateSessionWork()
@@ -518,6 +536,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             setUser(null)
             setIsProfilePromptOpen(false)
             setIsAuthReady(true)
+            navigateRef.current('/login', { replace: true })
           }
         }
       },

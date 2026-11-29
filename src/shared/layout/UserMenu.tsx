@@ -80,8 +80,6 @@ export function UserMenu() {
       await logout()
     } catch {
       // Sessiya lokal olaraq təmizləndiyi üçün logout API xətası istifadəçini səhifədə saxlamamalıdır.
-    } finally {
-      navigate('/', { replace: true })
     }
   }
 
