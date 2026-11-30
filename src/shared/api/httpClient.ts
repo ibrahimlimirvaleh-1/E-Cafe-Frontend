@@ -1,9 +1,10 @@
-import { clearAuthTokens, getAccessToken, getAuthRevision, hasManualLogoutMarker, saveAuthTokens } from '../auth/tokenStorage'
+import { clearAuthTokens, getAccessToken, getAuthRevision, hasManualLogoutMarker, isBrowserLogoutForToken, isCurrentBrowserSession, saveAuthTokens, withBrowserAuthCookieLock } from '../auth/tokenStorage'
 import type { AuthTokens } from '../auth/tokenStorage'
 import { getActiveProfileContext } from '../auth/activeProfileStorage'
 import { endpoints } from './endpoints'
 import { getCurrentLanguage } from '../i18n/i18n'
 import { i18n } from '../i18n/i18n'
+import { getUserFromToken } from '../auth/jwt'
 
 export type ApiResult<T> = {
   success: boolean
@@ -198,7 +199,7 @@ export async function refreshAccessToken(options?: { notifyOnFailure?: boolean }
   const shouldNotify = options?.notifyOnFailure ?? true
   const revision = getAuthRevision()
   if (!pendingRefresh || pendingRefresh.revision !== revision) {
-    const request = { revision, promise: requestRefreshAccessToken(revision) }
+    const request = { revision, promise: withBrowserAuthCookieLock(() => requestRefreshAccessToken(revision)) }
     pendingRefresh = request
     request.promise = request.promise.finally(() => {
       if (pendingRefresh === request) pendingRefresh = null
@@ -230,6 +231,8 @@ export async function refreshAccessToken(options?: { notifyOnFailure?: boolean }
 }
 
 async function requestRefreshAccessToken(revision: number): Promise<RefreshResult | null> {
+  if (revision !== getAuthRevision() || hasManualLogoutMarker() || (getAccessToken() && !isCurrentBrowserSession())) return null
+  const ownerId = getUserFromToken(getAccessToken())?.userId
   let response: Response
   try {
     response = await fetch(`${API_BASE_URL}${endpoints.auth.refresh}`, {
@@ -267,7 +270,10 @@ async function requestRefreshAccessToken(revision: number): Promise<RefreshResul
     throw new ApiError(i18n.t('ui.http.incompleteSession'), response.status)
   }
 
-  saveAuthTokens(result.data)
+  // A refresh authorized before another tab's logout must not restore that old session.
+  if (isBrowserLogoutForToken(result.data.accessToken)) return null
+  if (ownerId && getUserFromToken(result.data.accessToken)?.userId !== ownerId) return null
+  if (!saveAuthTokens(result.data)) return null
   return { tokens: result.data, revision: getAuthRevision() }
 }
 

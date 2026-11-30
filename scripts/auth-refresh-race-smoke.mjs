@@ -57,6 +57,18 @@ function setup() {
 const response = (status, token = 'old-refresh') => new Response(status === 200 ? JSON.stringify({ data: { accessToken: token } }) : JSON.stringify({ message: 'expired' }), { status, headers: { 'Content-Type': 'application/json' } })
 let cases = 0
 
+{
+  const test = setup()
+  const token = userId => 'header.' + Buffer.from(JSON.stringify({ userId, roleId: '5' })).toString('base64url') + '.signature'
+  test.api.saveAuthTokens({ accessToken: token('42') })
+  const pending = test.queue(), refreshing = test.api.refreshAccessToken()
+  pending.resolve(response(200, token('84')))
+  assert.equal(await refreshing, null, 'Legacy claims cannot silently adopt another account from a shared refresh cookie')
+  assert.equal(test.api.getAccessToken(), token('42'))
+  assert.equal(test.expired(), 0)
+  cases += 1
+}
+
 for (const status of [200, 401, 403, 500]) {
   const test = setup()
   test.api.saveAuthTokens({ accessToken: 'old-login' })

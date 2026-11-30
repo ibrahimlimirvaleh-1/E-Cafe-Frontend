@@ -34,6 +34,7 @@ import { endpoints, type KitchenProgressAction } from './endpoints'
 import { workingHoursRequest } from '../lib/workingHours'
 import { ApiError, fetchProtectedBlob, getApiOrigin, httpClient } from './httpClient'
 import { i18n } from '../i18n/i18n'
+import { getAuthRevision, isCurrentBrowserSession, recordBrowserSession, withBrowserAuthCookieLock } from '../auth/tokenStorage'
 import type { ContentEntityType, ContentTranslationResponse, TranslationPayload } from '../i18n/contentTranslations'
 
 import {
@@ -1619,7 +1620,7 @@ export const ecafeApi = {
       })).data,
   },
   auth: {
-    login: async (request: LoginRequest) => {
+    login: (request: LoginRequest) => withBrowserAuthCookieLock(async () => {
       const result = await httpClient<unknown>(endpoints.auth.login, {
         isAuthenticationAttempt: true,
         method: 'POST',
@@ -1628,9 +1629,11 @@ export const ecafeApi = {
         skipAuthRefresh: true,
         suppressAuthExpiredEvent: true,
       })
-      return extractAuthTokens(result.data)
-    },
-    register: async (request: RegisterRequest) => {
+      const tokens = extractAuthTokens(result.data)
+      recordBrowserSession(tokens.accessToken)
+      return tokens
+    }),
+    register: (request: RegisterRequest) => withBrowserAuthCookieLock(async () => {
       const formData = new FormData()
       formData.set('Name', request.name)
       formData.set('Surname', request.surname)
@@ -1645,8 +1648,10 @@ export const ecafeApi = {
         skipAuthRefresh: true,
         suppressAuthExpiredEvent: true,
       })
-      return extractAuthTokens(result.data)
-    },
+      const tokens = extractAuthTokens(result.data)
+      recordBrowserSession(tokens.accessToken)
+      return tokens
+    }),
     setPassword: (request: { token: string; password: string; confirmPassword: string }) =>
       httpClient<unknown>(endpoints.auth.setPassword, {
         method: 'POST',
@@ -1669,16 +1674,24 @@ export const ecafeApi = {
         suppressAuthExpiredEvent: true,
       }),
     logout: async () => {
-      await httpClient<unknown>(endpoints.auth.logout, {
-        method: 'POST',
-        skipAuthRefresh: true,
-        suppressAuthExpiredEvent: true,
-        body: JSON.stringify({}),
+      const revision = getAuthRevision()
+      await withBrowserAuthCookieLock(async () => {
+        if (revision !== getAuthRevision() || !isCurrentBrowserSession()) return
+        await httpClient<unknown>(endpoints.auth.logout, {
+          method: 'POST',
+          skipAuthRefresh: true,
+          suppressAuthExpiredEvent: true,
+          body: JSON.stringify({}),
+        })
       })
     },
     logoutAll: async () => {
-      await httpClient<unknown>(endpoints.auth.logoutAll, {
-        method: 'POST',
+      const revision = getAuthRevision()
+      await withBrowserAuthCookieLock(async () => {
+        if (revision !== getAuthRevision() || !isCurrentBrowserSession()) return
+        await httpClient<unknown>(endpoints.auth.logoutAll, {
+          method: 'POST', skipAuthRefresh: true,
+        })
       })
     },
   },

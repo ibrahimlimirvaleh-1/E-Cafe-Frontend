@@ -55,6 +55,11 @@ async function setup({ role = 3, language = 'en' } = {}) {
       if (p.includes('/user/logout')) return route.fulfill({ status: 204 })
       if (p === '/api/v1/profile') return json(route, profile())
       if (p === '/api/v1/notifications' || p.startsWith('/api/v1/notifications/')) {
+        if (req.method() === 'POST' && state.denyNextMutationScope === scope) {
+          state.denyNextMutationScope = null
+          state.denied.add(scope)
+          return denied(route)
+        }
         if (accessDenied) return denied(route)
         if (req.method() === 'POST' && state.expireNextMutation) {
           state.expireNextMutation = false
@@ -203,7 +208,9 @@ try {
   }
   for (const surface of ['bell', 'page']) for (const operation of ['list', 'read', 'read-all']) {
     const c = await setup(); await c.open(); await ready(c, surface)
-    c.state.denied.add('1')
+    // Mutation-denial cases must reach the mutation before a background list denial removes the button.
+    if (operation === 'list') c.state.denied.add('1')
+    else c.state.denyNextMutationScope = '1'
     const currentUrl = c.page.url()
     if (operation === 'list') await c.page.evaluate(() => window.dispatchEvent(new Event('ecafe:notifications-refresh')))
     else if (operation === 'read') await c.page.locator(surface === 'bell' ? '.notification-list button' : '.notification-page-list button').filter({ hasText: 'Private A' }).click()
