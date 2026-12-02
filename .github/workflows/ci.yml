@@ -46,3 +46,6 @@ jobs:
 
       - name: Verify notification pagination API contract
         run: node scripts/notification-pagination-api-smoke.mjs
+
+      - name: Verify realtime token renewal and session isolation
+        run: node scripts/realtime-token-contract-smoke.mjs

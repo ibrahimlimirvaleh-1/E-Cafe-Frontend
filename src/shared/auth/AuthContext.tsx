@@ -13,6 +13,7 @@ import { ecafeApi } from '../api/ecafeApi'
 import { isStaffProfileInactiveError, refreshAccessToken } from '../api/httpClient'
 import { createUserSessionEventsConnection, type RealtimeConnectionStatus } from '../realtime/userSessionEvents'
 import { dispatchOrderSync } from '../realtime/orderEvents'
+import { createRealtimeTokenProvider } from '../realtime/realtimeToken'
 import { getHomePathForUser } from './authz'
 import { clearVerifiedProfiles, profileKey, readStoredProfileKey, syncVerifiedProfiles } from './activeProfileStorage'
 import { assignmentSignature, hasNoActiveStaffProfile, mergeProfileDetails, profileScope, profileSignature, sameAccessState, withSelectedProfile } from './accessProfiles'
@@ -351,14 +352,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let disposed = false
     const ownerId = user.userId
     const epoch = sessionEpochRef.current
+    const ownsConnection = () => !disposed && epoch === sessionEpochRef.current && userRef.current?.userId === ownerId
     const isCurrentConnection = () => !disposed && epoch === sessionEpochRef.current && userRef.current?.userId === ownerId && Boolean(getAccessToken())
+    const tokenProvider = createRealtimeTokenProvider(ownsConnection)
     let retryId: number | undefined
+    let retryAttempt = 0
+    let connectedAt: number | undefined
     let starting = false
     let transportCheck: { scope: string; requestId: number; promise: Promise<void> } | undefined
     setRealtimeStatus('connecting')
     const connection = createUserSessionEventsConnection({
+      accessTokenFactory: () => tokenProvider.get(),
+      shouldReconnect: () => tokenProvider.canRetry() && navigator.onLine,
       onConnectionStatusChange: (status) => {
         if (!isCurrentConnection()) return
+        if (status === 'connected') connectedAt = Date.now()
+        else if (connectedAt !== undefined) {
+          if (Date.now() - connectedAt >= 30_000) retryAttempt = 0
+          connectedAt = undefined
+        }
         setRealtimeStatus(status)
         if (status === 'reconnecting' || status === 'offline') void checkAfterTransportLoss()
         if (status === 'offline') scheduleRetry()
@@ -378,18 +390,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       onConnectionRestored: () => {
         if (!isCurrentConnection()) return
         dispatchOrderSync()
-        void reconcileProfiles({ refresh: true })
+        void reconcileProfiles()
       },
     })
 
     function checkAfterTransportLoss() {
-      if (!isCurrentConnection()) return
+      if (!isCurrentConnection() || !navigator.onLine) return
       const scope = profileScope(userRef.current!)
       if (transportCheck?.scope === scope && transportCheck.requestId === reconcileIdRef.current) return transportCheck.promise
       const pending = reconcileWorkRef.current
       const work = { scope, requestId: reconcileIdRef.current, promise: Promise.resolve() }
       transportCheck = work
       work.promise = (async () => {
+        // HTTP can accept a token within ClockSkew after the hub has expired it.
+        // One coalesced credential check precedes the authoritative profile check.
+        try { await tokenProvider.get({ force: true }) } catch { /* Transient refresh failure is not logout. */ }
+        if (!isCurrentConnection()) return
         // An already-authorized response may predate revocation; follow it with one fresh check.
         if (pending?.epoch === epoch && pending.ownerId === ownerId && pending.scope === scope && pending.requestId === work.requestId) {
           await pending.promise
@@ -405,23 +421,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     function scheduleRetry() {
-      if (disposed || retryId !== undefined) return
+      if (!tokenProvider.canRetry() || retryId !== undefined) return
+      const delay = Math.min(60_000, 10_000 * 2 ** Math.min(retryAttempt++, 3))
       retryId = window.setTimeout(() => {
         retryId = undefined
         void startConnection()
-      }, 10000)
+      }, delay)
     }
 
     async function startConnection() {
-      if (disposed || starting || !navigator.onLine) {
+      if (!tokenProvider.canRetry() || starting || !navigator.onLine) {
         if (!disposed && !navigator.onLine) setRealtimeStatus('offline')
         return
       }
       if (connection.state !== HubConnectionState.Disconnected) return
       starting = true
       try {
+        if (transportCheck) await transportCheck.promise
+        await tokenProvider.get()
+        if (!isCurrentConnection() || !tokenProvider.canRetry()) return
         await connection.start()
         if (isCurrentConnection()) {
+          connectedAt = Date.now()
           setRealtimeStatus('connected')
           dispatchOrderSync()
           window.dispatchEvent(new Event('ecafe:notifications-refresh'))
@@ -446,11 +467,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       retryId = undefined
       dispatchOrderSync()
       window.dispatchEvent(new Event('ecafe:notifications-refresh'))
-      void startConnection()
-      void reconcileProfiles({ refresh: true })
+      void checkAfterTransportLoss()?.then(() => startConnection())
     }
     function onVisible() {
-      if (isCurrentConnection() && document.visibilityState === 'visible') dispatchOrderSync()
+      if (isCurrentConnection() && document.visibilityState === 'visible') {
+        dispatchOrderSync()
+        void startConnection()
+      }
     }
     window.addEventListener('online', onOnline)
     document.addEventListener('visibilitychange', onVisible)

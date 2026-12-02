@@ -333,7 +333,7 @@ try {
     } else await client.page.evaluate(() => window.dispatchEvent(new Event('focus')))
     await client.page.waitForURL(origin + '/login')
     await client.page.locator('.auth-card .form-message-danger').filter({ hasText: catalogs.en['ui.staffAccess.inactive'] }).waitFor()
-    assert.equal(client.state.requests.filter(request => request.path === '/api/v1/user/refresh').length, beforeRefresh, 'No refresh replay for terminal staff denial')
+    assert.equal(client.state.requests.filter(request => request.path === '/api/v1/user/refresh').length, beforeRefresh + (mode === 'reconnect' ? 1 : 0), 'Transport loss checks credentials once; terminal staff denial never replays refresh')
     assert.equal(await client.page.locator('.logout-action').count(), 0)
     await client.close(); cases += 1
   }
