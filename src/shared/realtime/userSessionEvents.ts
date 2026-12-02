@@ -12,6 +12,8 @@ type UserSessionEventsOptions = {
   onNotificationsChanged: () => void
   onConnectionRestored?: () => void
   onConnectionStatusChange?: (status: RealtimeConnectionStatus) => void
+  accessTokenFactory?: () => string | Promise<string>
+  shouldReconnect?: () => boolean
 }
 
 type UserEventPayload = {
@@ -41,14 +43,16 @@ export function createUserSessionEventsConnection({
   onNotificationsChanged,
   onConnectionRestored,
   onConnectionStatusChange,
+  accessTokenFactory = () => getAccessToken() ?? '',
+  shouldReconnect = () => true,
 }: UserSessionEventsOptions) {
   const connection = new HubConnectionBuilder()
     .withUrl(getUserEventsHubUrl(), {
-      accessTokenFactory: () => getAccessToken() ?? '',
+      accessTokenFactory,
     })
     .withAutomaticReconnect({
       nextRetryDelayInMilliseconds: ({ previousRetryCount }) =>
-        previousRetryCount === 0 ? 0 : Math.min(30000, 2000 * 2 ** Math.min(previousRetryCount - 1, 4)),
+        !shouldReconnect() || previousRetryCount >= 6 ? null : previousRetryCount === 0 ? 0 : Math.min(30000, 2000 * 2 ** Math.min(previousRetryCount - 1, 4)),
     })
     .configureLogging(import.meta.env.DEV ? LogLevel.Information : LogLevel.Warning)
     .build()

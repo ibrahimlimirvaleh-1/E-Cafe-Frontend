@@ -133,10 +133,10 @@ async function setup(role = 5) {
 let cases = 0
 try {
   for (const role of [1, 2, 3, 4, 5, 6]) {
-    const c = await setup(role), before = c.state.profiles.length
+    const c = await setup(role), before = c.state.refreshes
     c.state.revoked = true; c.closeTransport()
     await c.page.waitForURL(origin + '/login', { timeout: 4000 })
-    assert.ok(c.state.profiles.length > before, 'Terminal close checks immediately, without the 10s retry or 60s poll')
+    assert.ok(c.state.refreshes > before, 'Terminal close checks credentials immediately, without the retry or poll')
     assert.equal(await c.page.evaluate(() => window.__snapshot().user), null)
     await c.close(); cases++
   }
@@ -156,7 +156,12 @@ try {
     if (mode === 'refresh503') { c.state.expired = true; c.state.refreshFailure = 503 }
     if (mode === 'network' || mode === 'browserOffline') c.state.networkFailure = true
     if (mode === 'browserOffline') await c.page.evaluate(() => Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false }))
-    c.closeTransport(); await waitFor(() => c.state.profiles.length > before); await c.settle()
+    c.closeTransport()
+    if (mode === 'browserOffline') {
+      await c.page.waitForFunction(() => window.__snapshot().status === 'offline')
+      assert.equal(c.state.profiles.length, before, 'Known offline browser defers network validation until online')
+    } else { await waitFor(() => c.state.profiles.length > before) }
+    await c.settle()
     await c.active(); assert.ok(await c.page.evaluate(() => window.__snapshot().token))
     c.state.profileFailure = 0; c.state.refreshFailure = 0; c.state.networkFailure = false
     await c.page.evaluate(() => { Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => true }); window.dispatchEvent(new Event('online')) })
@@ -198,9 +203,8 @@ try {
     c.state.denyHub = true
     c.closeTransport(); await held.started.promise
     await c.page.evaluate(() => { for (const run of [...window.__timers.values()]) run() })
-    await c.page.waitForFunction(() => window.__timers.size > 0)
     await c.page.evaluate(() => window.dispatchEvent(new Event('focus')))
-    assert.equal(c.state.profiles.length, before + 1, 'Failed hub start/retry joins the existing authoritative check')
+    assert.equal(c.state.profiles.length, before + 1, 'Retry waits for the existing authoritative check')
     held.release.resolve(); await c.settle(); await c.active()
     await c.close(); cases++
   }

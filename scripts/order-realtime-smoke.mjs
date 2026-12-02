@@ -71,7 +71,7 @@ try {
           state.inFlight -= 1
           return json(route, { items: [{ id: 501, restaurantId: 1, tableId: 1, tableName: 'Masa-1', timeZone: 'Asia/Baku', statusId, sentToKitchenAt: at, acceptedAt: statusId >= 2002 ? at : null, preparingAt: null, readyAt: null, canAccept: statusId === 2001, canStartPreparing: statusId === 2002, canMarkReady: false, items: [{ id: 1, itemId: 1, name: 'Tea', quantity: 1 }] }], pageIndex: 1, totalPages: 1, totalCount: 1 })
         }
-        if (pathname.endsWith('/notifications')) {
+        if (pathname.endsWith('/notifications') || pathname.endsWith('/notifications/paged')) {
           state.notificationGets += 1
           state.notificationInFlight += 1
           state.maxNotificationInFlight = Math.max(state.maxNotificationInFlight, state.notificationInFlight)
@@ -85,7 +85,7 @@ try {
           state.notificationInFlight -= 1
           if (state.notificationAuthError) return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ message: 'Forbidden' }) })
           if (state.failNotificationsOnce) { state.failNotificationsOnce = false; return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ message: 'Unavailable' }) }) }
-          return json(route, { items: [], pageIndex: 1, totalPages: 1, totalCount: 0 })
+          return json(route, { items: [], pageIndex: 1, totalPages: 0, totalCount: 0, hasPreviousPage: false, hasNextPage: false })
         }
         if (pathname.endsWith('/unread-count')) return json(route, { count: 0 })
         return json(route, {})
