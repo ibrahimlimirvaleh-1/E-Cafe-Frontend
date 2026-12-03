@@ -53,6 +53,7 @@ import {
 } from './mappers'
 import type { AnyRecord, PaginatedResponse } from './responseUtils'
 import { asArray, asPaginated, bool, num, str } from './responseUtils'
+import { parseMfaChallenge, type LoginResponse } from './mfaApi'
 
 export type LocalizationEntry = { key: string; az: string; en: string; ru: string }
 export type LocalizationDraftResponse = { revision: number; publishedVersion: string | null; entries: LocalizationEntry[] }
@@ -1620,7 +1621,7 @@ export const ecafeApi = {
       })).data,
   },
   auth: {
-    login: (request: LoginRequest) => withBrowserAuthCookieLock(async () => {
+    login: (request: LoginRequest, signal?: AbortSignal) => withBrowserAuthCookieLock(async (): Promise<LoginResponse> => {
       const result = await httpClient<unknown>(endpoints.auth.login, {
         isAuthenticationAttempt: true,
         method: 'POST',
@@ -1628,7 +1629,10 @@ export const ecafeApi = {
         authErrorMessage: 'Email və ya parol yanlışdır.',
         skipAuthRefresh: true,
         suppressAuthExpiredEvent: true,
+        signal,
       })
+      const challenge = parseMfaChallenge(result.data)
+      if (challenge) return challenge
       const tokens = extractAuthTokens(result.data)
       recordBrowserSession(tokens.accessToken)
       return tokens

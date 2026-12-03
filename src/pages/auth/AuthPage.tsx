@@ -14,6 +14,9 @@ import { Button } from '../../shared/ui/Button'
 import { TextField } from '../../shared/ui/FormField'
 import { PhoneField } from '../../shared/ui/PhoneField'
 import { StatusMessage } from '../../shared/ui/StatusMessage'
+import { MfaLoginStep } from '../../features/mfa/MfaLoginStep'
+import { isMfaChallenge, mfaErrorKey, type MfaChallenge } from '../../shared/api/mfaApi'
+import type { AuthTokens } from '../../shared/auth/tokenStorage'
 
 type AuthPageProps = {
   mode: 'login' | 'register'
@@ -23,7 +26,9 @@ export function AuthPage({ mode }: AuthPageProps) {
   useTranslation()
   const isLogin = mode === 'login'
   const navigate = useNavigate()
-  const { setSession, sessionNotice } = useAuth()
+  const { setSession, sessionNotice, scopeRevision } = useAuth()
+  const [challenge, setChallenge] = useState<(MfaChallenge & { revision: number; attempt: number }) | null>(null)
+  const loginRequest = useRef<AbortController | null>(null)
   const [name, setName] = useState('')
   const [surname, setSurname] = useState('')
   const [email, setEmail] = useState('')
@@ -38,9 +43,15 @@ export function AuthPage({ mode }: AuthPageProps) {
 
   useEffect(() => {
     setIsSubmitting(false)
+    setChallenge(null)
     activeAttemptRef.current = false
-    return () => { attemptRef.current += 1; activeAttemptRef.current = false }
-  }, [mode])
+    return () => { attemptRef.current += 1; activeAttemptRef.current = false; loginRequest.current?.abort() }
+  }, [mode, scopeRevision])
+
+  function finishLogin(tokens: AuthTokens) {
+    setSession(tokens)
+    navigate(getHomePathForUser(getUserFromToken(tokens.accessToken)), { replace: true })
+  }
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -60,11 +71,13 @@ export function AuthPage({ mode }: AuthPageProps) {
     activeAttemptRef.current = true
     const attempt = ++attemptRef.current
     const revision = getAuthRevision()
+    const controller = new AbortController()
+    loginRequest.current = controller
     const isCurrentAttempt = () => attempt === attemptRef.current && revision === getAuthRevision()
 
     try {
       const tokens = isLogin
-        ? await ecafeApi.auth.login({ email, password })
+        ? await ecafeApi.auth.login({ email, password }, controller.signal)
         : await ecafeApi.auth.register({
             name: name.trim(),
             surname: surname.trim(),
@@ -74,18 +87,20 @@ export function AuthPage({ mode }: AuthPageProps) {
           })
 
       if (!isCurrentAttempt()) return
+      if (isMfaChallenge(tokens)) {
+        setPassword('')
+        setChallenge({ ...tokens, revision, attempt })
+        return
+      }
       if (!tokens.accessToken) {
         throw new Error('Token məlumatı geri qayıtmadı.')
       }
 
-      setSession(tokens)
-      const user = getUserFromToken(tokens.accessToken)
-      const redirectTo = getHomePathForUser(user)
-      navigate(redirectTo, { replace: true })
+      finishLogin(tokens)
     } catch (err) {
       if (!isCurrentAttempt()) return
       const feedback = normalizeCaughtApiError(err, isLogin ? 'Giriş mümkün olmadı.' : 'Qeydiyyat tamamlanmadı.')
-      setError(feedback.message)
+      setError(mfaErrorKey(err) === 'enrollmentRequired' ? i18n.t('ui.mfa.enrollmentRequired') : feedback.message)
       setStaffDenied(isStaffProfileInactiveError(err))
       setErrorDetails(feedback.details)
     } finally {
@@ -98,6 +113,10 @@ export function AuthPage({ mode }: AuthPageProps) {
 
   const sessionMessage = isLogin && sessionNotice ? sessionNotice.translationKey ? i18n.t(sessionNotice.translationKey) : sessionNotice.message : ''
   const feedbackMessage = staffDenied ? i18n.t('ui.staffAccess.inactive') : error || sessionMessage
+
+  if (isLogin && challenge) return <main className="auth-page"><MfaLoginStep challenge={challenge}
+    onCancel={() => { attemptRef.current += 1; setChallenge(null); setPassword(''); setError('') }}
+    onComplete={tokens => { if (challenge.attempt === attemptRef.current && challenge.revision === getAuthRevision()) { setChallenge(null); finishLogin(tokens) } }} /></main>
 
   return (
     <main className="auth-page">

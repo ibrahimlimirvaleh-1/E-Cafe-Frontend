@@ -19,6 +19,8 @@ import { clearVerifiedProfiles, profileKey, readStoredProfileKey, syncVerifiedPr
 import { assignmentSignature, hasNoActiveStaffProfile, mergeProfileDetails, profileScope, profileSignature, sameAccessState, withSelectedProfile } from './accessProfiles'
 import { Button } from '../ui/Button'
 import './profile-access.css'
+import { AdminMfaProvider } from '../../features/mfa/AdminMfaProvider'
+import type { MfaUpdateLease } from '../../features/mfa/mfaTypes'
 
 const SESSION_TERMINATED_MESSAGE = 'Hesabınız deaktiv edilib. Sistemə girişiniz dayandırıldı.'
 const SESSION_NOTICE_STORAGE_KEY = 'ecafe.sessionNotice'
@@ -55,6 +57,7 @@ type AuthContextValue = {
   logoutAll: () => Promise<void>
   clearSession: () => void
   completeAccountDeletion: (ownerId: string, expectedEpoch: string) => boolean
+  beginMfaUpdate: () => MfaUpdateLease | null
   scopeRevision: string
   sessionNotice: SessionNotice | null
 }
@@ -90,6 +93,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isRestoring, setIsRestoring] = useState(false)
   const userRef = useRef(user)
   const sessionEpochRef = useRef(0)
+  const mfaMutationRef = useRef<{ ownerId: string; epoch: number; allowedEpoch?: number } | null>(null)
   const reconcileIdRef = useRef(0)
   const reconcileWorkRef = useRef<{ ownerId: string; epoch: number; scope: string; requestId: number; refresh: boolean; promise: Promise<void> } | null>(null)
   const [sessionEpoch, setSessionEpoch] = useState(0)
@@ -97,10 +101,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [verifiedScope, setVerifiedScope] = useState('')
   const setUser = useCallback((update: CurrentUser | null | ((current: CurrentUser | null) => CurrentUser | null)) => {
     const next = typeof update === 'function' ? update(userRef.current) : update
+    if (next && userRef.current && profileScope(next) !== profileScope(userRef.current)) mfaMutationRef.current = null
     userRef.current = next
     setUserState(next)
   }, [])
-  const invalidateSessionWork = useCallback(() => {
+  const invalidateSessionWork = useCallback((preserveMfa = false) => {
+    if (!preserveMfa) mfaMutationRef.current = null
     clearVerifiedProfiles()
     setVerifiedScope('')
     selectionIntentRef.current = null
@@ -135,7 +141,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsAuthReady(true)
   }, [invalidateSessionWork, setUser])
   const terminateSession = useCallback((message = SESSION_TERMINATED_MESSAGE) => {
-    invalidateSessionWork()
+    // MFA commits revoke sessions before their one-time recovery-code response
+    // may arrive. Preserve only this owner until completion; new login/logout
+    // and profile changes still invalidate the operation.
+    const mutation = mfaMutationRef.current
+    const preserveMfa = Boolean(mutation && mutation.epoch === sessionEpochRef.current && mutation.ownerId === userRef.current?.userId)
+    invalidateSessionWork(preserveMfa)
+    if (preserveMfa && mutation) mutation.allowedEpoch = sessionEpochRef.current
     markManualLogout()
     clearAuthTokens()
     setUser(null)
@@ -499,6 +511,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       scopeRevision: `${sessionEpoch}:${scopeRevision}`,
       sessionNotice,
       clearSession: clearLocalSession,
+      beginMfaUpdate: () => {
+        const owner = userRef.current
+        if (!owner || owner.roleId !== '1' || mfaMutationRef.current) return null
+        const mutation = { ownerId: owner.userId, epoch: sessionEpochRef.current, allowedEpoch: undefined as number | undefined }
+        mfaMutationRef.current = mutation
+        const isCurrent = () => mfaMutationRef.current === mutation && (
+          (sessionEpochRef.current === mutation.epoch && userRef.current?.userId === mutation.ownerId && userRef.current.roleId === '1') ||
+          (sessionEpochRef.current === mutation.allowedEpoch && !userRef.current && !getAccessToken()))
+        return {
+          isCurrent,
+          dispose: () => { if (mfaMutationRef.current === mutation) mfaMutationRef.current = null },
+          complete: () => {
+            if (!isCurrent()) return false
+            mfaMutationRef.current = null
+            if (userRef.current) { publishBrowserLogout(); clearLocalSession() }
+            showSessionNotice({ title: i18n.t('ui.mfa.title'), message: i18n.t('ui.mfa.updated'), translationKey: 'ui.mfa.updated', tone: 'success' }, false)
+            navigateRef.current('/login', { replace: true })
+            return true
+          },
+        }
+      },
       completeAccountDeletion: (ownerId, expectedEpoch) => {
         if (!isCurrentSession(ownerId, expectedEpoch)) return false
         clearLocalSession()
@@ -570,6 +603,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider value={value}>
+      <AdminMfaProvider>
       {restoreError && !user ? (
         <main className="auth-page">
           <section className="auth-card" role="alert">
@@ -597,6 +631,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           <span>{sessionNotice.message}</span>
         </div>
       ) : null}
+      </AdminMfaProvider>
     </AuthContext.Provider>
   )
 }
