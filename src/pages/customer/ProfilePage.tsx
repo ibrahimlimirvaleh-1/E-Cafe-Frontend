@@ -19,6 +19,7 @@ import { PhoneField } from '../../shared/ui/PhoneField'
 import { StatusMessage } from '../../shared/ui/StatusMessage'
 import { EmailChangeDialog } from '../../features/emailChange/EmailChangeDialog'
 import { AccountDeletionSection } from '../../features/accountDeletion/AccountDeletionSection'
+import { AdminMfaSection } from '../../features/mfa/AdminMfaSection'
 
 export function ProfilePage() {
   useTranslation()
@@ -297,6 +298,7 @@ export function ProfilePage() {
             {isLoggingOutAll ?i18n.t('ui.pages.customer.profile_page.baglanir_6fd246') :i18n.t('ui.pages.customer.profile_page.butun_cihazlardan_cixis_et_32d8ca')}
           </Button>
           {canRequestAccountDeletion ? <AccountDeletionSection key={`${user.userId}:${user.roleId}`} /> : null}
+          {profile.roleId === 1 && user?.roleId === '1' ? <AdminMfaSection key={user.userId} /> : null}
         </section>
       </div>
 

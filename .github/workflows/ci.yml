@@ -49,3 +49,6 @@ jobs:
 
       - name: Verify realtime token renewal and session isolation
         run: node scripts/realtime-token-contract-smoke.mjs
+
+      - name: Verify admin MFA contracts
+        run: node scripts/admin-mfa-contract-smoke.mjs

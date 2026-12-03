@@ -46,6 +46,13 @@ export const endpoints = {
   },
   auth: {
     login: '/user/login',
+    mfa: {
+      verify: '/user/mfa/verify',
+      status: '/user/mfa/status',
+      enrollment: '/user/mfa/enrollment',
+      confirm: '/user/mfa/enrollment/confirm',
+      recoveryCodes: '/user/mfa/recovery-codes',
+    },
     register: '/user/register',
     setPassword: '/user/set-password',
     forgotPassword: '/user/forgot-password',
