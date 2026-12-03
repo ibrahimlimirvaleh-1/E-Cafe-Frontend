@@ -5,7 +5,7 @@ import { endpoints } from './endpoints'
 
 export type MfaChallenge = { mfaRequired: true; challengeToken: string; expiresAt: string; accessToken?: never }
 export type LoginResponse = AuthTokens | MfaChallenge
-export type MfaStatus = { enabled: boolean; required: boolean; recoveryCodesRemaining: number }
+export type MfaStatus = { enabled: boolean; required: boolean; recoveryCodesRemaining: number; canReplaceAuthenticator: boolean; recoveryAuthorizationExpiresAt: string | null }
 export type MfaEnrollment = { sharedKey: string; authenticatorUri: string; expiresAt: string }
 
 function invalid(): never { throw new Error(i18n.t('ui.mfa.failed')) }
@@ -25,7 +25,10 @@ export function validMfaCode(code: string, recovery = false) { return recovery ?
 export function parseMfaStatus(value: unknown): MfaStatus {
   const r = object(value)
   if (typeof r.enabled !== 'boolean' || typeof r.required !== 'boolean' || !Number.isSafeInteger(r.recoveryCodesRemaining) || Number(r.recoveryCodesRemaining) < 0 || Number(r.recoveryCodesRemaining) > 100) return invalid()
-  return { enabled: r.enabled, required: r.required, recoveryCodesRemaining: Number(r.recoveryCodesRemaining) }
+  const hasRecoveryAuthorization = 'canReplaceAuthenticator' in r || 'recoveryAuthorizationExpiresAt' in r
+  if (hasRecoveryAuthorization && (typeof r.canReplaceAuthenticator !== 'boolean' || (r.recoveryAuthorizationExpiresAt !== null && !date(r.recoveryAuthorizationExpiresAt)) || (r.canReplaceAuthenticator && (!r.enabled || !date(r.recoveryAuthorizationExpiresAt))))) return invalid()
+  // An older backend never grants replacement implicitly.
+  return { enabled: r.enabled, required: r.required, recoveryCodesRemaining: Number(r.recoveryCodesRemaining), canReplaceAuthenticator: r.canReplaceAuthenticator === true, recoveryAuthorizationExpiresAt: date(r.recoveryAuthorizationExpiresAt) ? r.recoveryAuthorizationExpiresAt : null }
 }
 export function parseMfaEnrollment(value: unknown): MfaEnrollment {
   const r = object(value)
@@ -70,6 +73,8 @@ export const mfaApi = {
   enroll: async (currentPassword: string, signal?: AbortSignal) => parseMfaEnrollment((await httpClient<unknown>(endpoints.auth.mfa.enrollment, { ...sensitive, body: JSON.stringify({ currentPassword }), signal })).data),
   confirm: (code: string, signal?: AbortSignal) => updateMfa(endpoints.auth.mfa.confirm, { code }, signal),
   regenerate: (request: { currentPassword: string; code: string }, signal?: AbortSignal) => updateMfa(endpoints.auth.mfa.recoveryCodes, request, signal),
+  startReplacement: async (currentPassword: string, signal?: AbortSignal) => parseMfaEnrollment((await httpClient<unknown>(endpoints.auth.mfa.replacement, { ...sensitive, body: JSON.stringify({ currentPassword }), signal })).data),
+  confirmReplacement: (code: string, signal?: AbortSignal) => updateMfa(endpoints.auth.mfa.replacementConfirm, { code }, signal),
 }
 
 export function mfaErrorKey(error: unknown) {
@@ -79,6 +84,7 @@ export function mfaErrorKey(error: unknown) {
   if (code === 'MfaChallengeInvalid') return 'expired'
   if (code === 'MfaEnrollmentRequired') return 'enrollmentRequired'
   if (code === 'MfaAlreadyEnabled') return 'alreadyEnabled'
+  if (code === 'MfaRecoveryAuthorizationInvalid' || code === '1148') return 'recoveryAuthorizationInvalid'
   if (code === 'InvalidCredentials') return 'invalidPassword'
   if (status === 429 || code === 'AccountTemporarilyLocked') return 'rateLimited'
   if (status === 401) return 'sessionExpired'

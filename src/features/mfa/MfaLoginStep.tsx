@@ -9,7 +9,7 @@ import { TextField } from '../../shared/ui/FormField'
 import { StatusMessage } from '../../shared/ui/StatusMessage'
 import './mfa.css'
 
-export function MfaLoginStep({ challenge, onComplete, onCancel }: { challenge: MfaChallenge; onComplete: (tokens: AuthTokens) => void; onCancel: () => void }) {
+export function MfaLoginStep({ challenge, onComplete, onCancel }: { challenge: MfaChallenge; onComplete: (tokens: AuthTokens, recoveryLogin: boolean) => void; onCancel: () => void }) {
   const { t } = useTranslation()
   const [code, setCode] = useState('')
   const [recovery, setRecovery] = useState(false)
@@ -37,7 +37,7 @@ export function MfaLoginStep({ challenge, onComplete, onCancel }: { challenge: M
     const current = () => active.current && !controller.signal.aborted && revision.current === getAuthRevision()
     try {
       const tokens = await mfaApi.verify({ challengeToken: challenge.challengeToken, code: submitted }, controller.signal)
-      if (current()) onComplete(tokens)
+      if (current()) onComplete(tokens, recovery)
     } catch (error) { if (current() || (timedOut && active.current && revision.current === getAuthRevision())) setError(timedOut ? 'failed' : mfaErrorKey(error)) }
     finally { window.clearTimeout(timeout); if (active.current && request.current === controller) { request.current = null; setPending(false) } }
   }

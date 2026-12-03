@@ -52,6 +52,8 @@ export const endpoints = {
       enrollment: '/user/mfa/enrollment',
       confirm: '/user/mfa/enrollment/confirm',
       recoveryCodes: '/user/mfa/recovery-codes',
+      replacement: '/user/mfa/replacement',
+      replacementConfirm: '/user/mfa/replacement/confirm',
     },
     register: '/user/register',
     setPassword: '/user/set-password',

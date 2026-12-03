@@ -78,6 +78,54 @@ for (const bad of [{}, { recoveryCodes: [] }, { recoveryCodes: ['short'] }, { re
   const f = fixture(); assert.throws(() => 'enabled' in bad ? f.api.parseMfaStatus(bad) : f.api.parseRecoveryCodes(bad)); passed++
 }
 const handoff = JSON.parse(fs.readFileSync('docs/admin-mfa-ui-messages.json', 'utf8'))
+const replacementStatus = { enabled: true, required: true, recoveryCodesRemaining: 9, canReplaceAuthenticator: true, recoveryAuthorizationExpiresAt: challenge.expiresAt }
+{
+  const f = fixture(), legacy = f.api.parseMfaStatus({ enabled: true, required: true, recoveryCodesRemaining: 4 })
+  assert.equal(legacy.canReplaceAuthenticator, false); assert.equal(legacy.recoveryAuthorizationExpiresAt, null); passed++
+}
+for (const status of [replacementStatus, { ...replacementStatus, canReplaceAuthenticator: false, recoveryAuthorizationExpiresAt: null }, { ...replacementStatus, canReplaceAuthenticator: false, recoveryAuthorizationExpiresAt: '2020-01-01T00:00:00Z' }]) {
+  const parsed = fixture().api.parseMfaStatus(status)
+  assert.equal(parsed.canReplaceAuthenticator, status.canReplaceAuthenticator); assert.equal(parsed.recoveryAuthorizationExpiresAt, status.recoveryAuthorizationExpiresAt); passed++
+}
+for (const bad of [{ ...replacementStatus, enabled: false }, { ...replacementStatus, canReplaceAuthenticator: 'true' }, { ...replacementStatus, recoveryAuthorizationExpiresAt: null }, { ...replacementStatus, recoveryAuthorizationExpiresAt: 'invalid' }, { ...replacementStatus, recoveryAuthorizationExpiresAt: undefined }, { enabled: true, required: true, recoveryCodesRemaining: 1, recoveryAuthorizationExpiresAt: null }]) {
+  assert.throws(() => fixture().api.parseMfaStatus(bad)); passed++
+}
+{
+  const f = fixture(); f.respond(enrollment); f.respond(enrollment); f.respond({ recoveryCodes: ['0123456789abcdef0123456789abcdef'] })
+  const first = await f.api.mfaApi.startReplacement('fake-password'), resumed = await f.api.mfaApi.startReplacement('fake-password')
+  assert.equal(first.sharedKey, resumed.sharedKey); assert.equal(first.expiresAt, resumed.expiresAt)
+  await f.api.mfaApi.confirmReplacement('654321')
+  assert.deepEqual(f.calls.map(r => r.url), ['/api/v1/user/mfa/replacement', '/api/v1/user/mfa/replacement', '/api/v1/user/mfa/replacement/confirm'])
+  assert.deepEqual(f.calls.map(r => JSON.parse(r.init.body)), [{ currentPassword: 'fake-password' }, { currentPassword: 'fake-password' }, { code: '654321' }]); passed++
+}
+for (const status of [400, 403, 409]) {
+  const f = fixture(), original = token(1); f.api.saveAuthTokens({ accessToken: original }, { newLogin: true }); f.respond(null, status, 'MfaRecoveryAuthorizationInvalid')
+  await assert.rejects(f.api.mfaApi.startReplacement('fake-password'), error => f.api.mfaErrorKey(error) === 'recoveryAuthorizationInvalid')
+  assert.equal(f.api.getAccessToken(), original); assert.equal(f.events.length, 0); assert.equal(f.calls.length, 1); passed++
+}
+{
+  const f = fixture(); f.respond(null, 409, '1148')
+  await assert.rejects(f.api.mfaApi.startReplacement('fake-password'), error => f.api.mfaErrorKey(error) === 'recoveryAuthorizationInvalid'); passed++
+}
+{
+  const f = fixture(); f.api.saveAuthTokens({ accessToken: token(1) }, { newLogin: true }); f.api.recordBrowserSession(token(84))
+  await assert.rejects(f.api.mfaApi.confirmReplacement('654321')); assert.equal(f.calls.length, 0); passed++
+}
+{
+  const f = fixture(); let release, tail = Promise.resolve()
+  f.navigator.locks = { request: (_key, operation) => { const next = tail.then(operation); tail = next.catch(() => {}); return next } }
+  f.queue.push(() => new Promise(resolve => { release = resolve })); f.respond({ accessToken: token(84) })
+  const finish = f.api.mfaApi.confirmReplacement('654321'), login = f.api.ecafeApi.auth.login({ email: 'new@fixture.test', password: 'fake-password' })
+  await new Promise(resolve => setImmediate(resolve)); assert.equal(f.calls.length, 1)
+  release(new Response(JSON.stringify({ data: { recoveryCodes: ['0123456789abcdef0123456789abcdef'] } })))
+  await finish; await login
+  assert.deepEqual(f.calls.map(r => r.url), ['/api/v1/user/mfa/replacement/confirm', '/api/v1/user/login']); passed++
+}
+const replacementHandoff = JSON.parse(fs.readFileSync('docs/mfa-authenticator-recovery-ui-messages.json', 'utf8'))
+for (const language of ['az', 'en', 'ru']) {
+  const catalog = JSON.parse(fs.readFileSync(`src/shared/i18n/catalog/${language}.json`, 'utf8'))
+  assert.deepEqual(Object.fromEntries(Object.entries(catalog).filter(([key]) => key.startsWith('ui.mfaReplacement.'))), replacementHandoff[language]); passed++
+}
 {
   const f = fixture(); let tail = Promise.resolve(), release
   f.navigator.locks = { request: (_name, action) => { const next = tail.then(action); tail = next.catch(() => {}); return next } }

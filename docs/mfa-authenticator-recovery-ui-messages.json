@@ -1,0 +1,38 @@
+{
+  "az": {
+    "ui.mfaReplacement.title": "Authenticator-un dəyişdirilməsi",
+    "ui.mfaReplacement.action": "Yeni telefonu bağla",
+    "ui.mfaReplacement.available": "Bu sessiya üçün müvəqqəti bərpa icazəsi aktivdir.",
+    "ui.mfaReplacement.recoveryLoginNeeded": "Authenticator-u başqa telefona bağlamaq üçün recovery kodu ilə yenidən daxil olun.",
+    "ui.mfaReplacement.description": "Cari şifrənizi təsdiqləyin, sonra QR kodu yeni telefondakı autentifikator tətbiqinə əlavə edin.",
+    "ui.mfaReplacement.remaining": "Təsdiq üçün qalan vaxt: {{time}}",
+    "ui.mfaReplacement.confirm": "Yeni telefonu təsdiqlə",
+    "ui.mfaReplacement.commitWarning": "Yeni telefon təsdiqlənənədək köhnə Authenticator işləyir. Təsdiqdən sonra köhnə açar və recovery kodları ləğv ediləcək, bütün sessiyalar bağlanacaq.",
+    "ui.mfaReplacement.expired": "Bərpa icazəsinin və ya sorğunun vaxtı bitib, yaxud bu sessiya üçün etibarlı deyil. Recovery kodu ilə yenidən daxil olun.",
+    "ui.mfaReplacement.setupUnavailable": "Bu sorğu davam etdirilə bilmir. Başqa cihazda başlamısınızsa, həmin cihazda tamamlayın və ya vaxtının bitməsini gözləyin."
+  },
+  "en": {
+    "ui.mfaReplacement.title": "Replace your authenticator",
+    "ui.mfaReplacement.action": "Connect a new phone",
+    "ui.mfaReplacement.available": "Temporary recovery authorization is active for this session.",
+    "ui.mfaReplacement.recoveryLoginNeeded": "To connect your authenticator to another phone, sign in again with a recovery code.",
+    "ui.mfaReplacement.description": "Confirm your current password, then add the QR code to the authenticator app on your new phone.",
+    "ui.mfaReplacement.remaining": "Time left to confirm: {{time}}",
+    "ui.mfaReplacement.confirm": "Confirm new phone",
+    "ui.mfaReplacement.commitWarning": "Your old authenticator works until the new phone is confirmed. Confirmation invalidates the old key and recovery codes and ends all sessions.",
+    "ui.mfaReplacement.expired": "Recovery authorization or setup has expired, or is not valid for this session. Sign in again with a recovery code.",
+    "ui.mfaReplacement.setupUnavailable": "This setup cannot continue. If you started on another device, finish there or wait for that setup to expire."
+  },
+  "ru": {
+    "ui.mfaReplacement.title": "Замена аутентификатора",
+    "ui.mfaReplacement.action": "Подключить новый телефон",
+    "ui.mfaReplacement.available": "Для этого сеанса действует временное разрешение на восстановление.",
+    "ui.mfaReplacement.recoveryLoginNeeded": "Чтобы подключить аутентификатор на другом телефоне, войдите заново с резервным кодом.",
+    "ui.mfaReplacement.description": "Подтвердите текущий пароль, затем добавьте QR-код в приложение-аутентификатор на новом телефоне.",
+    "ui.mfaReplacement.remaining": "Осталось для подтверждения: {{time}}",
+    "ui.mfaReplacement.confirm": "Подтвердить новый телефон",
+    "ui.mfaReplacement.commitWarning": "Старый аутентификатор работает до подтверждения нового телефона. После подтверждения старый ключ и резервные коды станут недействительными, все сеансы завершатся.",
+    "ui.mfaReplacement.expired": "Разрешение на восстановление или запрос просрочены либо недействительны для этого сеанса. Войдите заново с резервным кодом.",
+    "ui.mfaReplacement.setupUnavailable": "Настройку нельзя продолжить. Если вы начали на другом устройстве, завершите её там или дождитесь истечения срока запроса."
+  }
+}

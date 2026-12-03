@@ -48,9 +48,10 @@ export function AuthPage({ mode }: AuthPageProps) {
     return () => { attemptRef.current += 1; activeAttemptRef.current = false; loginRequest.current?.abort() }
   }, [mode, scopeRevision])
 
-  function finishLogin(tokens: AuthTokens) {
+  function finishLogin(tokens: AuthTokens, recoveryLogin = false) {
     setSession(tokens)
-    navigate(getHomePathForUser(getUserFromToken(tokens.accessToken)), { replace: true })
+    const user = getUserFromToken(tokens.accessToken)
+    navigate(recoveryLogin && user?.roleId === '1' ? '/account#mfa-security' : getHomePathForUser(user), { replace: true })
   }
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -116,7 +117,7 @@ export function AuthPage({ mode }: AuthPageProps) {
 
   if (isLogin && challenge) return <main className="auth-page"><MfaLoginStep challenge={challenge}
     onCancel={() => { attemptRef.current += 1; setChallenge(null); setPassword(''); setError('') }}
-    onComplete={tokens => { if (challenge.attempt === attemptRef.current && challenge.revision === getAuthRevision()) { setChallenge(null); finishLogin(tokens) } }} /></main>
+    onComplete={(tokens, recoveryLogin) => { if (challenge.attempt === attemptRef.current && challenge.revision === getAuthRevision()) { setChallenge(null); finishLogin(tokens, recoveryLogin) } }} /></main>
 
   return (
     <main className="auth-page">
