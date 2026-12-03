@@ -27,5 +27,16 @@
 .mfa-recovery-codes code { font-size: 15px; overflow-wrap: anywhere; user-select: all; }
 .mfa-saved { display: flex; align-items: flex-start; gap: 10px; line-height: 1.5; }
 .mfa-saved input { width: 20px; height: 20px; flex: 0 0 20px; margin: 2px 0; accent-color: var(--primary); }
+.mfa-replacement-section { display: grid; gap: 12px; padding-top: 16px; border-top: 1px solid var(--outline-variant); min-width: 0; }
+.mfa-replacement-section h4 { font-size: 16px; margin: 0; }
+#mfa-security { scroll-margin-top: 100px; }
+.mfa-countdown { font-variant-numeric: tabular-nums; }
+.mfa-dialog-body { display: contents; }
+.mfa-replacement-dialog[open] { display: flex; flex-direction: column; overflow: hidden; }
+.mfa-replacement-dialog > header, .mfa-replacement-dialog > h2 { flex-shrink: 0; }
+.mfa-replacement-dialog form { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.mfa-replacement-dialog .mfa-dialog-body { display: grid; align-content: start; gap: 16px; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.mfa-replacement-dialog footer { flex-shrink: 0; padding-top: 12px; border-top: 1px solid var(--outline-variant); }
+.mfa-manual-key summary { cursor: pointer; min-height: 32px; font-weight: 600; }
 .mfa-dialog .form-message, .mfa-section .form-message, .mfa-login .form-message { position: static; width: 100%; max-width: 100%; margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 480px) { .mfa-dialog { padding: 20px; } .mfa-enrollment { grid-template-columns: minmax(0, 1fr); } .mfa-qr { justify-self: center; } .mfa-dialog footer > * { flex: 1 1 100%; } .mfa-recovery-codes { gap: 8px; } }

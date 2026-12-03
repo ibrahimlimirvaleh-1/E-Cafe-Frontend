@@ -146,6 +146,8 @@ async function client(server, context, { socket = true, offline = false, blocked
       this.identity = await page.evaluate(() => window.__identity)
     },
     async active(session) {
+      // Cookie-lock promises may resolve before React commits setSession's render.
+      await page.waitForFunction(id => window.__snapshot().user?.userId === id, session.userId)
       assert.equal(await page.evaluate(() => window.__snapshot().user?.userId), session.userId)
       assert.equal(claims(await page.evaluate(() => window.__snapshot().token)).sessionId, session.sid)
       assert.equal(await page.evaluate(() => window.__identity), this.identity, 'No full-page reload')
