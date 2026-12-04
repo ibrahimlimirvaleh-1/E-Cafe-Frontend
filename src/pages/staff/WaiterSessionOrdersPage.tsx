@@ -15,7 +15,7 @@ import { useCancellationRequestAction } from '../../features/orders/useCancellat
 import { useOrderCancellation } from '../../features/orders/useOrderCancellation'
 import { SessionCloseReviewActions } from '../../features/reservations/SessionCloseReviewActions'
 import { ecafeApi, type CreateSessionOrderRequest, type SessionBillResponse, type SessionOrderResponse, type WaiterTableSessionResponse } from '../../shared/api/ecafeApi'
-import { ApiError, normalizeCaughtApiError } from '../../shared/api/httpClient'
+import { ApiError, normalizeCaughtApiError, type ApiErrorDetail } from '../../shared/api/httpClient'
 import type { PaginatedResponse } from '../../shared/api/responseUtils'
 import { useAuth } from '../../shared/auth/AuthContext'
 import { RoleIds, isInRole } from '../../shared/auth/authz'
@@ -121,6 +121,7 @@ function SessionOrderWorkspace({ userId, restaurantId, sessionId }: { userId: st
   const [sendingOrderId, setSendingOrderId] = useState<number | null>(null)
   const [uncertainOrderId, setUncertainOrderId] = useState<number | null>(null)
   const [dispatchError, setDispatchError] = useState('')
+  const [dispatchErrorDetails, setDispatchErrorDetails] = useState<ApiErrorDetail[]>([])
   const [sentOrderTimes, setSentOrderTimes] = useState<Record<number, string>>({})
   const [servingOrderId, setServingOrderId] = useState<number | null>(null)
   const [uncertainServedId, setUncertainServedId] = useState<number | null>(null)
@@ -288,6 +289,7 @@ function SessionOrderWorkspace({ userId, restaurantId, sessionId }: { userId: st
     if (!uncertainOrderConfirmed || uncertainOrderId === null) return
     setUncertainOrderId(null)
     setDispatchError('')
+    setDispatchErrorDetails([])
     setActionNotice(`Sifariş #${uncertainOrderId} mətbəxə göndərildi.`)
   }, [uncertainOrderConfirmed, uncertainOrderId])
 
@@ -309,6 +311,7 @@ function SessionOrderWorkspace({ userId, restaurantId, sessionId }: { userId: st
     sendInFlightRef.current = true
     setSendingOrderId(orderId)
     setDispatchError('')
+    setDispatchErrorDetails([])
     setActionNotice('')
     try {
       const updated = await ecafeApi.tableSessions.sendOrderToKitchen(restaurantId, sessionId, orderId)
@@ -322,7 +325,11 @@ function SessionOrderWorkspace({ userId, restaurantId, sessionId }: { userId: st
       if (!mountedRef.current) return
       if (error instanceof ApiError && [400, 403, 404, 409, 422].includes(error.statusCode)) {
         setUncertainOrderId(null)
-        setDispatchError(normalizeCaughtApiError(error, 'Sifariş mətbəxə göndərilə bilmədi.').message)
+        const feedback = normalizeCaughtApiError(error, 'Sifariş mətbəxə göndərilə bilmədi.')
+        const stockError = ['KitchenOrderStockInsufficient', '5107'].includes(String(error.code))
+        const labels: Record<string, string> = { ingredient: 'ingredient', required: 'required', available: 'available', unit: 'unit' }
+        setDispatchError(feedback.message)
+        setDispatchErrorDetails(feedback.details.map(detail => stockError && labels[detail.field?.toLowerCase() || ''] ? { ...detail, label: i18n.t(`ui.stockReservation.${labels[detail.field!.toLowerCase()]}`) } : detail))
         setOrdersRevision((value) => value + 1)
       } else {
         setUncertainOrderId(orderId)
@@ -503,7 +510,7 @@ function SessionOrderWorkspace({ userId, restaurantId, sessionId }: { userId: st
     {billPaymentPending ? <StatusMessage tone="warning" autoHideMs={false}>{i18n.t('ui.pages.staff.waiter_session_orders_page.odenis_gozlemededir_yeni_sifaris_ucun__fe73dd')}</StatusMessage> : null}
     {activeTab === 'new' && session.data && !sessionUnavailable && !bill ? <StatusMessage tone="warning" autoHideMs={false}>{i18n.t('ui.waiter.billUnavailable')}</StatusMessage> : null}
     {actionNotice ? <StatusMessage tone="success" className="staff-action-toast">{actionNotice}</StatusMessage> : null}
-    {dispatchError ? <StatusMessage tone={uncertainOrderId !== null ? 'warning' : 'danger'} autoHideMs={false}>{dispatchError}</StatusMessage> : null}
+    {dispatchError ? <StatusMessage details={dispatchErrorDetails} tone={uncertainOrderId !== null ? 'warning' : 'danger'} autoHideMs={false}>{dispatchError}</StatusMessage> : null}
     {serveError ? <StatusMessage tone={uncertainServedId !== null ? 'warning' : 'danger'} autoHideMs={false}>{serveError}</StatusMessage> : null}
     {cancel.notice && cancel.noticeTone !== 'success' ? <StatusMessage tone="warning" autoHideMs={false}>{cancel.notice}</StatusMessage> : null}
     {cancellationRequest.notice && cancellationRequest.noticeTone !== 'success' ? <StatusMessage tone="warning" autoHideMs={false}>{cancellationRequest.notice}</StatusMessage> : null}

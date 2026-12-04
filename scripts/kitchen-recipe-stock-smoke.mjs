@@ -139,7 +139,7 @@ try {
   await page.getByRole('button', { name: 'Espresso tarixçəsinə bax' }).click()
   const history = page.getByRole('dialog', { name: 'Espresso' })
   await history.locator('.inventory-history-row').nth(1).waitFor()
-  await history.locator('.inventory-history-balance strong').waitFor()
+  await history.locator('.inventory-quantity-physical strong').waitFor()
   assert.equal(await history.getByText('Alış', { exact: true }).count(), 2)
   assert.equal(await history.getByText('Təchizatçıdan alındı', { exact: true }).count(), 2)
   assert.match(await history.locator('.inventory-history-quantity').first().innerText(), /\+10 g/)

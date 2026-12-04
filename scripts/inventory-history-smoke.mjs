@@ -73,7 +73,7 @@ try {
       ]
       return json(route, { items: pageNumber === 1 ? all.slice(0, 10) : all.slice(10), pageIndex: pageNumber, totalPages: 2, totalCount: 11, hasPreviousPage: pageNumber > 1, hasNextPage: pageNumber < 2 })
     }
-    if (pathname.endsWith('/notifications')) return json(route, { items: [], pageIndex: 1, totalPages: 1, totalCount: 0 })
+    if (pathname.endsWith('/notifications/paged')) return json(route, { items: [], pageIndex: 1, totalPages: 0, totalCount: 0, hasPreviousPage: false, hasNextPage: false })
     if (pathname.endsWith('/unread-count')) return json(route, { count: 0 })
     return json(route, {})
   })
@@ -157,7 +157,7 @@ try {
   assert.equal(await dialog.getByText('Stoka qaytarma').count(), 1)
   assert.equal(await dialog.getByText('Hazırlanma üçün sərf edildi').count(), 1)
   assert.match(await dialog.locator('.inventory-history-row time').first().innerText(), /14:00/)
-  assert.equal(await dialog.getByText('Cari stok').count(), 1)
+  assert.equal(await dialog.getByText('Stok qalıqları').count(), 1)
   assert.match(await dialog.locator('.inventory-history-balance').innerText(), /13[,.]123456/)
   const costRows = dialog.locator('.inventory-history-row')
   await dialog.locator('.inventory-history-balance').getByText('Maya məlum deyil').waitFor()
@@ -225,7 +225,7 @@ try {
   hasUnknownStockCost = true
   currentQuantity = 0
   await page.getByRole('button', { name: 'История движения Espresso' }).click()
-  await dialog.locator('.inventory-history-balance strong').waitFor()
+  await dialog.locator('.inventory-quantity-physical strong').waitFor()
   assert.equal(await dialog.locator('.inventory-history-balance .inventory-history-cost-unknown').count(), 0)
   assert.deepEqual(pageErrors, [])
   console.log('PASS inventory history: purchase costs, current stock, 3 locales, 3 viewports x 2 themes, pagination, focus, error retry')

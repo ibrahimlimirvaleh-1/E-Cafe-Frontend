@@ -167,6 +167,8 @@ export type InventoryItem = {
   unitName: string
   unitCode: string
   quantityOnHand: number
+  quantityReserved: number
+  quantityAvailable: number
   hasUnknownStockCost?: boolean
   lowStockThreshold: number
   isLowStock: boolean

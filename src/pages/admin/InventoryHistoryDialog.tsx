@@ -12,6 +12,7 @@ import { Button } from '../../shared/ui/Button'
 import { PaginationControls } from '../../shared/ui/PaginationControls'
 import { StatusMessage } from '../../shared/ui/StatusMessage'
 import './inventory-history.css'
+import { InventoryQuantities } from '../../features/inventory/InventoryQuantities'
 
 type Props = {
   restaurantId: string
@@ -141,11 +142,11 @@ export function InventoryHistoryDialog({ restaurantId, item, restaurantTimeZone,
         <button type="button" className="inventory-history-close" aria-label={i18n.t('ui.inventoryHistory.close')} onClick={onClose}><X size={20} /></button>
       </header>
       <div ref={bodyRef} className="inventory-history-body">
-        <div className="inventory-history-balance"><span>{i18n.t('ui.inventoryHistory.currentStock')}</span>
+        <div className="inventory-history-balance"><span>{i18n.t('ui.stockReservation.balances')}</span>
           {detail.isLoading ? <span role="status">{i18n.t('ui.inventoryHistory.loading')}</span>
             : detail.error || !detail.data ? <span className="inventory-history-balance-unavailable">{i18n.t('ui.inventoryHistory.currentUnavailable')}</span>
               : <div className="inventory-history-balance-value">
-                <strong>{formatInventoryQuantity(detail.data.quantityOnHand)} {inventoryUnitLabel(detail.data.unitCode, detail.data.unitName)}</strong>
+                <InventoryQuantities item={detail.data} />
                 {showPurchaseCosts && detail.data.quantityOnHand > 0 && detail.data.hasUnknownStockCost
                   ? <span className="inventory-history-cost-unknown">{i18n.t('ui.inventoryHistory.costUnknown')}</span> : null}
               </div>}

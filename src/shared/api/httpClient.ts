@@ -335,6 +335,9 @@ function buildApiError(result: ApiResult<unknown>, statusCode: number, shouldNot
 }
 
 function resolveApiErrorMessage(result: ApiResult<unknown>, statusCode: number, details: ApiErrorDetail[], authErrorMessage?: string) {
+  if (result.code === 'InventoryStockReserved' || String(result.code) === '5124') return i18n.t('ui.stockReservation.stockReserved')
+  if (!result.message?.trim() && (result.code === 'KitchenOrderStockInsufficient' || String(result.code) === '5107')) return i18n.t('ui.stockReservation.insufficient')
+  if (!result.message?.trim() && (result.code === 'KitchenOrderRecipeInvalid' || String(result.code) === '5106')) return i18n.t('ui.stockReservation.recipeInvalid')
   if (isStaffProfileInactiveCode(result.code)) return i18n.t('ui.staffAccess.inactive')
   if (result.code === 'StaffAccountInactive' || result.code === '1140') return i18n.t('ui.profiles.accountInactive')
   if (result.code === 'EmailChangeRequiresVerification') return i18n.t('ui.emailChange.requiresVerification')

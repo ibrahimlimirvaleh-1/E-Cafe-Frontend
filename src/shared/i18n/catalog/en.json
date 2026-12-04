@@ -2535,5 +2535,21 @@
   "ui.operationalReports.value.refund.8005": "Completed",
   "ui.operationalReports.value.refund.8006": "Disputed",
   "ui.operationalReports.value.refund.8007": "Failed",
-  "ui.operationalReports.value.refund.8008": "Rejected"
+  "ui.operationalReports.value.refund.8008": "Rejected",
+  "ui.stockReservation.physical": "Physical stock",
+  "ui.stockReservation.reserved": "Reserved",
+  "ui.stockReservation.available": "Available stock",
+  "ui.stockReservation.balances": "Stock balances",
+  "ui.stockReservation.stockReserved": "Some of this ingredient is reserved for orders. Only available stock can be decreased. An ingredient with reserved stock cannot be deleted, deactivated or have its unit changed.",
+  "ui.stockReservation.insufficient": "There is not enough available stock to send this order to the kitchen.",
+  "ui.stockReservation.recipeInvalid": "An ordered item's recipe is not ready. Check the recipe before sending again.",
+  "ui.stockReservation.maxDecrease": "Maximum decrease: {{quantity}} {{unit}}.",
+  "ui.stockReservation.lowPhysicalFilter": "Low physical stock only",
+  "ui.stockReservation.ingredient": "Ingredient",
+  "ui.stockReservation.required": "Required",
+  "ui.stockReservation.unit": "Unit",
+  "ui.stockReservation.exceedsAvailable": "The decrease cannot exceed available stock.",
+  "ui.stockReservation.quantityInvalid": "Enter a valid quantity greater than zero.",
+  "ui.stockReservation.workspace": "Inventory sections",
+  "ui.stockReservation.movements": "Movements"
 }

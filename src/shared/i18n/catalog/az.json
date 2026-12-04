@@ -2535,5 +2535,21 @@
   "ui.operationalReports.value.refund.8005": "Tamamlanıb",
   "ui.operationalReports.value.refund.8006": "Etiraz var",
   "ui.operationalReports.value.refund.8007": "Uğursuz",
-  "ui.operationalReports.value.refund.8008": "Rədd edilib"
+  "ui.operationalReports.value.refund.8008": "Rədd edilib",
+  "ui.stockReservation.physical": "Fiziki qalıq",
+  "ui.stockReservation.reserved": "Ayrılmış",
+  "ui.stockReservation.available": "Sərbəst qalıq",
+  "ui.stockReservation.balances": "Stok qalıqları",
+  "ui.stockReservation.stockReserved": "Bu ərzağın bir hissəsi sifarişlər üçün ayrılıb. Yalnız sərbəst miqdarı azalda bilərsiniz. Ayrılmış stok olduğu müddətdə ərzağı silmək, deaktiv etmək və ölçü vahidini dəyişmək olmaz.",
+  "ui.stockReservation.insufficient": "Sifarişi mətbəxə göndərmək üçün sərbəst stok kifayət etmir.",
+  "ui.stockReservation.recipeInvalid": "Sifarişdəki məhsulun resepti hazır deyil. Resepti yoxlayın və yenidən göndərin.",
+  "ui.stockReservation.maxDecrease": "Azaldıla bilən maksimum miqdar: {{quantity}} {{unit}}.",
+  "ui.stockReservation.lowPhysicalFilter": "Yalnız fiziki qalığı az olanlar",
+  "ui.stockReservation.ingredient": "Ərzaq",
+  "ui.stockReservation.required": "Tələb olunan",
+  "ui.stockReservation.unit": "Ölçü vahidi",
+  "ui.stockReservation.exceedsAvailable": "Azaldılan miqdar sərbəst stokdan çox ola bilməz.",
+  "ui.stockReservation.quantityInvalid": "Sıfırdan böyük, düzgün miqdar daxil edin.",
+  "ui.stockReservation.workspace": "Stok bölmələri",
+  "ui.stockReservation.movements": "Hərəkətlər"
 }
