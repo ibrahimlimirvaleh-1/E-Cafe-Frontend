@@ -2535,5 +2535,21 @@
   "ui.operationalReports.value.refund.8005": "Завершён",
   "ui.operationalReports.value.refund.8006": "Оспаривается",
   "ui.operationalReports.value.refund.8007": "Неуспешно",
-  "ui.operationalReports.value.refund.8008": "Отклонён"
+  "ui.operationalReports.value.refund.8008": "Отклонён",
+  "ui.stockReservation.physical": "Физический остаток",
+  "ui.stockReservation.reserved": "Зарезервировано",
+  "ui.stockReservation.available": "Доступный остаток",
+  "ui.stockReservation.balances": "Остатки на складе",
+  "ui.stockReservation.stockReserved": "Часть этого ингредиента зарезервирована для заказов. Уменьшить можно только доступный остаток. При наличии резерва нельзя удалить или отключить ингредиент либо изменить единицу измерения.",
+  "ui.stockReservation.insufficient": "Недостаточно доступного запаса для отправки заказа на кухню.",
+  "ui.stockReservation.recipeInvalid": "Рецепт одного из блюд не готов. Проверьте рецепт перед повторной отправкой.",
+  "ui.stockReservation.maxDecrease": "Максимальное уменьшение: {{quantity}} {{unit}}.",
+  "ui.stockReservation.lowPhysicalFilter": "Только низкий физический остаток",
+  "ui.stockReservation.ingredient": "Ингредиент",
+  "ui.stockReservation.required": "Требуется",
+  "ui.stockReservation.unit": "Единица измерения",
+  "ui.stockReservation.exceedsAvailable": "Уменьшение не может превышать доступный остаток.",
+  "ui.stockReservation.quantityInvalid": "Введите корректное количество больше нуля.",
+  "ui.stockReservation.workspace": "Разделы склада",
+  "ui.stockReservation.movements": "Движения"
 }

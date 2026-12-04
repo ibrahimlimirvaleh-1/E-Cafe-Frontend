@@ -52,3 +52,6 @@ jobs:
 
       - name: Verify admin MFA contracts
         run: node scripts/admin-mfa-contract-smoke.mjs
+
+      - name: Verify order stock reservation contracts
+        run: node scripts/order-stock-reservation-contract-smoke.mjs

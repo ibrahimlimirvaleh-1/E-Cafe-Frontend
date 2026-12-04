@@ -1517,6 +1517,8 @@ function emptyPaginated<T>(): PaginatedResponse<T> {
 }
 
 function mapInventoryItem(record: AnyRecord, restaurantId: string): InventoryItem {
+  const quantityOnHand = num(record.quantityOnHand)
+  const quantityReserved = num(record.quantityReserved ?? 0)
   return {
     id: str(record.id || record.inventoryItemId),
     restaurantId: str(record.restaurantId, restaurantId),
@@ -1524,7 +1526,9 @@ function mapInventoryItem(record: AnyRecord, restaurantId: string): InventoryIte
     unitId: num(record.unitId),
     unitName: str(record.unitName),
     unitCode: str(record.unitCode || record.unit),
-    quantityOnHand: num(record.quantityOnHand),
+    quantityOnHand,
+    quantityReserved,
+    quantityAvailable: record.quantityAvailable == null ? quantityOnHand - quantityReserved : num(record.quantityAvailable),
     hasUnknownStockCost: typeof record.hasUnknownStockCost === 'boolean' ? record.hasUnknownStockCost : undefined,
     lowStockThreshold: num(record.lowStockThreshold),
     isLowStock: bool(record.isLowStock),

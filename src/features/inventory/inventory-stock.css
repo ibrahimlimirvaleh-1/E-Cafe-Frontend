@@ -1,0 +1,23 @@
+.inventory-quantities { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; min-width: 0; width: 100%; }
+.inventory-quantities .inventory-quantity { display: grid; align-content: start; gap: 4px; min-width: 0; }
+.inventory-quantities .inventory-quantity small { min-height: 2.5em; line-height: 1.25; color: var(--on-surface-variant); font-size: 12px; font-weight: 500; }
+.inventory-quantities .inventory-quantity strong { font-size: 14px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; color: var(--on-surface); }
+.inventory-quantities .inventory-quantity[data-empty="true"] strong { color: var(--warning); }
+.inventory-row .inventory-row-main-with-stock { grid-template-columns: minmax(130px, 1fr) minmax(240px, 1.7fr) minmax(70px, .5fr) auto; }
+.inventory-table.inventory-table-stock-balances th:nth-child(2) { width: 36%; }
+.inventory-table.inventory-table-stock-balances th:nth-child(3), .inventory-table.inventory-table-stock-balances th:nth-child(4) { width: 12%; }
+.resource-summary-card.inventory-stock-summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; }
+.inventory-stock-summary > .inventory-quantities { grid-column: 1 / -1; }
+.inventory-history-balance .inventory-quantities { flex: 1 1 100%; }
+.inventory-history-balance .inventory-history-balance-value { flex: 1 1 100%; width: 100%; justify-items: stretch; }
+.inventory-history-balance .inventory-quantity strong { font-size: 16px; }
+@media (max-width: 1100px) {
+  .inventory-row .inventory-row-main-with-stock { grid-template-columns: minmax(0, 1fr) auto; }
+  .inventory-row .inventory-row-main-with-stock > span:first-child { grid-column: 1; }
+  .inventory-row .inventory-row-main-with-stock > .ui-badge { grid-column: 2; grid-row: 1; }
+  .inventory-row .inventory-row-main-with-stock > .inventory-quantities { grid-column: 1 / -1; grid-row: 2; }
+  .inventory-row .inventory-row-main-with-stock > .inventory-row-threshold { grid-column: 1 / -1; }
+}
+@container inventory-movements (max-width: 760px) { .inventory-table-stock-balances .inventory-quantities { grid-template-columns: repeat(2, minmax(0, 1fr)); } .inventory-table-stock-balances .inventory-quantity-available { grid-column: 1 / -1; } }
+@container inventory-movements (max-width: 560px) { .inventory-table-stock-balances tbody td:nth-child(2) { grid-column: 1 / -1; } .inventory-table-stock-balances .inventory-quantities { grid-template-columns: repeat(3, minmax(0, 1fr)); } .inventory-table-stock-balances .inventory-quantity-available { grid-column: auto; } .inventory-table-stock-balances tbody td:last-child { grid-column: 1 / -1; } }
+@media (max-width: 360px) { .inventory-quantities { gap: 6px; } .inventory-quantities .inventory-quantity strong { font-size: 12px; } }

@@ -1,8 +1,8 @@
 import { i18n } from '../../shared/i18n/i18n'
 import { useTranslation } from 'react-i18next'
-import { History, Pencil, Plus, Power, Trash2 } from 'lucide-react'
+import { ArrowLeft, History, Package, Pencil, Plus, Power, Trash2 } from 'lucide-react'
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { ecafeApi } from '../../shared/api/ecafeApi'
 import { useAuth } from '../../shared/auth/AuthContext'
 import { getAccessibleItems, hasPermission } from '../../shared/auth/authz'
@@ -26,6 +26,10 @@ import { ContentTranslationTabs } from '../../shared/ui/ContentTranslationTabs'
 import type { LookupItem } from '../../entities/types'
 import { InventoryHistoryDialog } from './InventoryHistoryDialog'
 import { formatInventoryQuantity, inventoryUnitLabel } from '../../shared/lib/inventoryFormatting'
+import { availableMovementQuantity, isStockDecrease } from '../../shared/lib/inventoryStock'
+import { InventoryQuantities } from '../../features/inventory/InventoryQuantities'
+import { ApiError } from '../../shared/api/httpClient'
+import '../../features/inventory/inventory-workspace.css'
 
 type InventoryPageMode = 'items' | 'create' | 'movements' | 'movement-create' | 'recipes' | 'recipe-create'
 type PendingDelete = { id: string; label: string; type: 'inventory' | 'recipe' } | null
@@ -64,11 +68,8 @@ function unitLabel(units: LookupItem[], unitId: number, fallback?: string) {
   return unit ? `${unit.name} (${unit.code})` : fallback || '-'
 }
 
-function stockAmount(item: InventoryItem) {
-  return `${formatInventoryQuantity(item.quantityOnHand)} ${inventoryUnitLabel(item.unitCode, item.unitName)}`
-}
-
 export function InventoryManagementPage({ mode = 'items' }: { mode?: InventoryPageMode }) {
+  const isStockWorkspace = ['items', 'create', 'movements', 'movement-create'].includes(mode)
   const { i18n: activeI18n } = useTranslation()
   const location = useLocation()
   const navigate = useNavigate()
@@ -81,7 +82,7 @@ export function InventoryManagementPage({ mode = 'items' }: { mode?: InventoryPa
     title: i18n.t(`ui.inventory.page.${mode}.title`, { defaultValue: pageCopy[mode].title }),
   }
 
-  const quantityLabel = i18n.t('ui.pages.admin.inventory_management_page.miqdar_77c299')
+  const quantityLabel = i18n.t('ui.stockReservation.balances')
   const thresholdLabel = i18n.t('ui.pages.admin.inventory_management_page.limit_674b0e')
   const [selectedInventoryId, setSelectedInventoryId] = useState('')
   const [selectedMenuItemId, setSelectedMenuItemId] = useState('')
@@ -189,6 +190,8 @@ export function InventoryManagementPage({ mode = 'items' }: { mode?: InventoryPa
     () => inventorySelectionItems.find((item) => item.id === selectedInventoryId) ?? inventorySelectionItems[0],
     [inventorySelectionItems, selectedInventoryId],
   )
+  const isDecreasingMovement = isStockDecrease(movementTypes.find(type => type.id === Number(movementForm.movementTypeId)), Number(movementForm.movementTypeId))
+  const maxMovementQuantity = inventoryItem && isDecreasingMovement ? availableMovementQuantity(inventoryItem, Number(movementForm.unitId), units) : undefined
   useEffect(() => {
     setPurchasePrice('')
     setPurchasePriceInvalid(false)
@@ -309,6 +312,14 @@ export function InventoryManagementPage({ mode = 'items' }: { mode?: InventoryPa
     setRecipeForm({ inventoryItemId: inventoryItems[0]?.id ?? '', quantity: '', unitId: '2', isActive: true })
   }
 
+  function inventoryFailure(error: unknown, fallback: string) {
+    setError(error, fallback)
+    if (error instanceof ApiError && ['InventoryStockReserved', '5124'].includes(String(error.code))) {
+      setReloadKey(value => value + 1)
+      if (editingInventoryItemId) setMetadataRetry(value => value + 1)
+    }
+  }
+
   async function handleSaveStock(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (editingInventoryItemId && (!editMetadata || editMetadataLoading || editMetadataError || !editItem || editItemLoading || editItemError || !editRestaurantAccessible || !editingInventoryId || restaurantId !== editRestaurantId)) return
@@ -346,7 +357,7 @@ export function InventoryManagementPage({ mode = 'items' }: { mode?: InventoryPa
       if (!editingInventoryId) resetStockForm()
       setReloadKey((value) => value + 1)
     } catch (err) {
-      setError(err, i18n.t('ui.adminNotice.inventoryOperationFailed'))
+      inventoryFailure(err, i18n.t('ui.adminNotice.inventoryOperationFailed'))
     }
   }
 
@@ -358,6 +369,9 @@ export function InventoryManagementPage({ mode = 'items' }: { mode?: InventoryPa
     }
 
     clearFeedback()
+    const quantity = Number(movementForm.quantity)
+    if (!Number.isFinite(quantity) || quantity <= 0) { setWarning(i18n.t('ui.stockReservation.quantityInvalid')); return }
+    if (maxMovementQuantity !== undefined && quantity > maxMovementQuantity) { setWarning(i18n.t('ui.stockReservation.exceedsAvailable')); return }
     const purchaseUnitPrice = isPurchaseMovement ? parsePurchaseUnitPrice(purchasePrice) : null
     if (isPurchaseMovement && purchaseUnitPrice === null) {
       setPurchasePriceInvalid(true)
@@ -378,7 +392,7 @@ export function InventoryManagementPage({ mode = 'items' }: { mode?: InventoryPa
       setSuccess(i18n.t('ui.adminNotice.movementAdded'))
       setReloadKey((value) => value + 1)
     } catch (err) {
-      setError(err, i18n.t('ui.adminNotice.movementFailed'))
+      inventoryFailure(err, i18n.t('ui.adminNotice.movementFailed'))
     }
   }
 
@@ -402,7 +416,7 @@ export function InventoryManagementPage({ mode = 'items' }: { mode?: InventoryPa
       }
       setReloadKey((value) => value + 1)
     } catch (err) {
-      setError(err, i18n.t('ui.adminNotice.inventoryStatusFailed'))
+      inventoryFailure(err, i18n.t('ui.adminNotice.inventoryStatusFailed'))
     }
   }
 
@@ -418,7 +432,7 @@ export function InventoryManagementPage({ mode = 'items' }: { mode?: InventoryPa
       resetStockForm()
       setReloadKey((value) => value + 1)
     } catch (err) {
-      setError(err, i18n.t('ui.adminNotice.inventoryDeleteFailed'))
+      inventoryFailure(err, i18n.t('ui.adminNotice.inventoryDeleteFailed'))
     } finally {
       setPendingDelete(null)
     }
@@ -511,19 +525,19 @@ export function InventoryManagementPage({ mode = 'items' }: { mode?: InventoryPa
   }
 
   return (
-    <main className={`admin-page inventory-mode-${mode}`}>
+    <main className={`admin-page inventory-mode-${mode}${isStockWorkspace ? ' inventory-workspace' : ''}`}>
       <PageHeader
         eyebrow={copy.eyebrow}
         title={copy.title}
         action={
           mode === 'items' && canManageInventory ? (
-            <ButtonLink to={`${inventoryRouteBase}/new?restaurantId=${encodeURIComponent(restaurantId)}`}>{i18n.t('ui.pages.admin.inventory_management_page.yeni_stok_elementi_7c5bf9')}</ButtonLink>
+            <ButtonLink to={`${inventoryRouteBase}/new?restaurantId=${encodeURIComponent(restaurantId)}`}><Plus size={17} />{i18n.t('ui.pages.admin.inventory_management_page.yeni_stok_elementi_7c5bf9')}</ButtonLink>
           ) : mode === 'create' ? (
-            <ButtonLink to={`${inventoryRouteBase}?restaurantId=${encodeURIComponent(restaurantId)}`} variant="secondary">{i18n.t('ui.pages.admin.inventory_management_page.siyahiya_qayit_e912e4')}</ButtonLink>
+            <ButtonLink to={`${inventoryRouteBase}?restaurantId=${encodeURIComponent(restaurantId)}`} variant="secondary"><ArrowLeft size={17} />{i18n.t('ui.pages.admin.inventory_management_page.siyahiya_qayit_e912e4')}</ButtonLink>
           ) : mode === 'movements' && canManageInventory ? (
-            <ButtonLink to={`${movementRouteBase}/new?restaurantId=${encodeURIComponent(restaurantId)}${inventoryItem?.id ? `&inventoryItemId=${inventoryItem.id}` : ''}`}>{i18n.t('ui.pages.admin.inventory_management_page.hereket_elave_et_2c1882')}</ButtonLink>
+            <ButtonLink to={`${movementRouteBase}/new?restaurantId=${encodeURIComponent(restaurantId)}${inventoryItem?.id ? `&inventoryItemId=${inventoryItem.id}` : ''}`}><Plus size={17} />{i18n.t('ui.pages.admin.inventory_management_page.hereket_elave_et_2c1882')}</ButtonLink>
           ) : mode === 'movement-create' ? (
-            <ButtonLink to={`${movementRouteBase}?restaurantId=${encodeURIComponent(restaurantId)}`} variant="secondary">{i18n.t('ui.pages.admin.inventory_management_page.siyahiya_qayit_e912e4')}</ButtonLink>
+            <ButtonLink to={`${movementRouteBase}?restaurantId=${encodeURIComponent(restaurantId)}`} variant="secondary"><ArrowLeft size={17} />{i18n.t('ui.pages.admin.inventory_management_page.siyahiya_qayit_e912e4')}</ButtonLink>
           ) : mode === 'recipes' && canManageRecipes ? (
             <ButtonLink to={`${recipeRouteBase}/new?restaurantId=${encodeURIComponent(restaurantId)}${menuItem?.id ? `&menuItemId=${menuItem.id}` : ''}`}>{i18n.t('ui.pages.admin.inventory_management_page.yeni_resept_terkibi_44320d')}</ButtonLink>
           ) : mode === 'recipe-create' ? (
@@ -533,35 +547,38 @@ export function InventoryManagementPage({ mode = 'items' }: { mode?: InventoryPa
       />
 
       <section className={`inventory-page-grid inventory-page-grid-${mode}`}>
-        <section className="admin-panel">
-          <span className="eyebrow">{i18n.t('ui.pages.admin.inventory_management_page.restoran_c4df56')}</span>
+        <section className={`admin-panel${isStockWorkspace ? ' inventory-context-toolbar' : ''}`}>
+          {!isStockWorkspace ? <span className="eyebrow">{i18n.t('ui.pages.admin.inventory_management_page.restoran_c4df56')}</span> : null}
           <RestaurantSelectField emptyOption={null} label={i18n.t('ui.pages.admin.inventory_management_page.restoran_c4df56')} onChange={(nextId) => {
             if (editingInventoryItemId && nextId !== editRestaurantId) navigate(`${inventoryRouteBase}?restaurantId=${encodeURIComponent(nextId)}`)
             else setSelectedRestaurantId(nextId)
           }} required restaurants={accessibleRestaurants} value={restaurantId} />
-          <RestaurantContextCard restaurant={selectedRestaurant} />
+          {isStockWorkspace ? <nav className="inventory-section-tabs" aria-label={i18n.t('ui.stockReservation.workspace')}>
+            <Link aria-current={mode === 'items' || mode === 'create' ? 'page' : undefined} to={`${inventoryRouteBase}?restaurantId=${encodeURIComponent(restaurantId)}`}><Package size={16} />{i18n.t('ui.inventory.page.items.eyebrow')}</Link>
+            <Link aria-current={mode === 'movements' || mode === 'movement-create' ? 'page' : undefined} to={`${movementRouteBase}?restaurantId=${encodeURIComponent(restaurantId)}`}><History size={16} />{i18n.t('ui.stockReservation.movements')}</Link>
+          </nav> : <RestaurantContextCard restaurant={selectedRestaurant} />}
         </section>
 
         {mode === 'create' ? (
             canManageInventory ? (
-              <section className="admin-panel">
+              <section className="admin-panel inventory-editor-section">
                 <form className="stack-form" onSubmit={handleSaveStock}>
                   <span className="eyebrow">{editingInventoryId ?i18n.t('ui.pages.admin.inventory_management_page.redakte_561713') :i18n.t('ui.pages.admin.inventory_management_page.yeni_qeyd_2af8e9')}</span>
                   <h2>{editingInventoryId ?i18n.t('ui.pages.admin.inventory_management_page.stoku_redakte_et_b17da9') :i18n.t('ui.pages.admin.inventory_management_page.yeni_stok_elementi_7c5bf9')}</h2>
                   {editingInventoryItemId && editLoadError ? <StatusMessage tone="danger">{editLoadError}</StatusMessage> : null}
                   <ContentTranslationTabs fields={['name']} value={translations} onChange={setTranslations} azContent={<TextField label={i18n.t('ui.pages.admin.inventory_management_page.ad_1d97c9')} required value={stockForm.name} onChange={(event) => setStockForm({ ...stockForm, name: event.target.value })} />} />
-                  <SelectField label={i18n.t('ui.pages.admin.inventory_management_page.olcu_vahidi_47b78c')} required value={stockForm.unitId} onChange={(event) => setStockForm({ ...stockForm, unitId: event.target.value })}>
+                  <SelectField disabled={Boolean(editingInventoryId && editItem && editItem.quantityReserved > 0)} title={editItem && editItem.quantityReserved > 0 ? i18n.t('ui.stockReservation.stockReserved') : undefined} label={i18n.t('ui.pages.admin.inventory_management_page.olcu_vahidi_47b78c')} required value={stockForm.unitId} onChange={(event) => setStockForm({ ...stockForm, unitId: event.target.value })}>
                     {units.map((unit) => (
                       <option key={unit.id} value={unit.id}>{unitLabel(units, unit.id)}</option>
                     ))}
                   </SelectField>
                   <div className="form-grid two">
-                    <TextField disabled={Boolean(editingInventoryId)} label={i18n.t('ui.pages.admin.inventory_management_page.cari_miqdar_4b6468')} min={0} required={!editingInventoryId} step="0.001" type="number" value={stockForm.quantityOnHand} onChange={(event) => setStockForm({ ...stockForm, quantityOnHand: event.target.value })} />
+                    <TextField disabled={Boolean(editingInventoryId)} label={i18n.t('ui.stockReservation.physical')} min={0} required={!editingInventoryId} step="0.001" type="number" value={stockForm.quantityOnHand} onChange={(event) => setStockForm({ ...stockForm, quantityOnHand: event.target.value })} />
                     <TextField label={i18n.t('ui.pages.admin.inventory_management_page.xeberdarliq_limiti_05061c')} min={0} required step="0.001" type="number" value={stockForm.lowStockThreshold} onChange={(event) => setStockForm({ ...stockForm, lowStockThreshold: event.target.value })} />
                   </div>
                   {editingInventoryId ? (
                     <label className="toggle-field compact-toggle">
-                      <input checked={stockForm.isActive} type="checkbox" onChange={(event) => setStockForm({ ...stockForm, isActive: event.target.checked })} />
+                      <input disabled={Boolean(editItem?.isActive && editItem.quantityReserved > 0)} title={editItem && editItem.quantityReserved > 0 ? i18n.t('ui.stockReservation.stockReserved') : undefined} checked={stockForm.isActive} type="checkbox" onChange={(event) => setStockForm({ ...stockForm, isActive: event.target.checked })} />
                       <span>{i18n.t('ui.pages.admin.inventory_management_page.aktivdir_6ff0b2')}</span>
                     </label>
                   ) : null}
@@ -581,31 +598,27 @@ export function InventoryManagementPage({ mode = 'items' }: { mode?: InventoryPa
         ) : null}
 
         {mode === 'items' ? (
-            <section className="admin-panel">
+            <section className="admin-panel inventory-list-section">
               <div className="inventory-panel-header">
                 <div>
-                  <span className="eyebrow">{i18n.t('ui.pages.admin.inventory_management_page.siyahi_0c56d0')}</span>
                   <h2>{i18n.t('ui.pages.admin.inventory_management_page.stok_elementleri_c86a99')}</h2>
                 </div>
                 <label className="toggle-field compact-toggle">
                   <input checked={onlyLowStock} type="checkbox" onChange={(event) => setOnlyLowStock(event.target.checked)} />
-                  <span>{i18n.t('ui.pages.admin.inventory_management_page.yalniz_az_qalanlar_5b9bca')}</span>
+                  <span>{i18n.t('ui.stockReservation.lowPhysicalFilter')}</span>
                 </label>
               </div>
               {inventoryLoading ? <p className="online-only">{i18n.t('ui.pages.admin.inventory_management_page.stok_yuklenir_653869')}</p> : null}
               <div className="inventory-list">
                 {inventoryItems.map((item) => (
                   <article className={item.id === inventoryItem?.id ? 'selected inventory-row' : 'inventory-row'} key={item.id}>
-                    <button className="inventory-row-main" type="button" onClick={() => setSelectedInventoryId(item.id)}>
+                    <button className="inventory-row-main inventory-row-main-with-stock" type="button" onClick={() => setSelectedInventoryId(item.id)}>
                       <span>
                         <small>{i18n.t('ui.pages.admin.inventory_management_page.element_4e5b54')}</small>
                         <strong>{item.name}</strong>
                       </span>
-                      <span>
-                        <small>{i18n.t('ui.pages.admin.inventory_management_page.miqdar_77c299')}</small>
-                        <strong>{stockAmount(item)}</strong>
-                      </span>
-                      <span>
+                      <InventoryQuantities item={item} />
+                      <span className="inventory-row-threshold">
                         <small>{i18n.t('ui.pages.admin.inventory_management_page.limit_674b0e')}</small>
                         <strong>{formatInventoryQuantity(item.lowStockThreshold)} {inventoryUnitLabel(item.unitCode, item.unitName)}</strong>
                       </span>
@@ -616,10 +629,10 @@ export function InventoryManagementPage({ mode = 'items' }: { mode?: InventoryPa
                         <ActionIconButton label={`${item.name} redaktə et`} onClick={() => startInventoryEdit(item)}>
                           <Pencil size={17} />
                         </ActionIconButton>
-                        <ActionIconButton aria-pressed={item.isActive} label={`${item.name} aktiv/deaktiv et`} onClick={() => toggleInventoryStatus(item)}>
+                        <ActionIconButton disabled={item.isActive && item.quantityReserved > 0} title={item.quantityReserved > 0 ? i18n.t('ui.stockReservation.stockReserved') : undefined} aria-pressed={item.isActive} label={`${item.name} aktiv/deaktiv et`} onClick={() => toggleInventoryStatus(item)}>
                           <Power size={17} />
                         </ActionIconButton>
-                        <ActionIconButton label={`${item.name} sil`} tone="danger" onClick={() => setPendingDelete({ id: item.id, label: item.name, type: 'inventory' })}>
+                        <ActionIconButton disabled={item.quantityReserved > 0} title={item.quantityReserved > 0 ? i18n.t('ui.stockReservation.stockReserved') : undefined} label={`${item.name} sil`} tone="danger" onClick={() => setPendingDelete({ id: item.id, label: item.name, type: 'inventory' })}>
                           <Trash2 size={17} />
                         </ActionIconButton>
                       </div>
@@ -635,19 +648,18 @@ export function InventoryManagementPage({ mode = 'items' }: { mode?: InventoryPa
 
         {mode === 'movements' ? (
           <>
-            <section className="admin-panel">
+            <section className="admin-panel inventory-list-section">
               <div className="inventory-panel-header">
                 <div>
-                  <span className="eyebrow">{i18n.t('ui.pages.admin.inventory_management_page.siyahi_0c56d0')}</span>
-                  <h2>{i18n.t('ui.pages.admin.inventory_management_page.stok_elementleri_506752')}</h2>
+                  <h2>{i18n.t('ui.pages.admin.inventory_management_page.stok_elementleri_506752')} <span className="inventory-result-count">{movementInventoryPage.totalCount}</span></h2>
                 </div>
                 <label className="toggle-field compact-toggle">
                   <input checked={onlyLowStock} type="checkbox" onChange={(event) => setOnlyLowStock(event.target.checked)} />
-                  <span>{i18n.t('ui.pages.admin.inventory_management_page.yalniz_az_qalanlar_5b9bca')}</span>
+                  <span>{i18n.t('ui.stockReservation.lowPhysicalFilter')}</span>
                 </label>
               </div>
               <div className="inventory-table-shell">
-                <table className="inventory-table" role="table">
+                <table className="inventory-table inventory-table-stock-balances" role="table">
                   <thead role="rowgroup">
                     <tr role="row">
                       <th scope="col" role="columnheader">{i18n.t('ui.pages.admin.inventory_management_page.element_4e5b54')}</th>
@@ -663,7 +675,7 @@ export function InventoryManagementPage({ mode = 'items' }: { mode?: InventoryPa
                         <td role="cell">
                           <strong>{item.name}</strong>
                         </td>
-                        <td role="cell"><span className="inventory-table-mobile-label" aria-hidden="true">{quantityLabel}</span>{stockAmount(item)}</td>
+                        <td role="cell"><InventoryQuantities item={item} /></td>
                         <td role="cell"><span className="inventory-table-mobile-label" aria-hidden="true">{thresholdLabel}</span>{formatInventoryQuantity(item.lowStockThreshold)} {inventoryUnitLabel(item.unitCode, item.unitName)}</td>
                         <td role="cell">
                           <Badge tone={item.isLowStock ? 'warning' : item.isActive ? 'success' : 'neutral'}>
@@ -718,27 +730,27 @@ export function InventoryManagementPage({ mode = 'items' }: { mode?: InventoryPa
         {mode === 'movement-create' ? (
           canManageInventory ? (
             <>
-              <section className="admin-panel">
-                <span className="eyebrow">{i18n.t('ui.pages.admin.inventory_management_page.stok_elementi_c35a9b')}</span>
+              <section className="admin-panel inventory-selection-section">
                 <SelectField label={i18n.t('ui.pages.admin.inventory_management_page.stok_elementi_c35a9b')} required value={inventoryItem?.id || ''} onChange={(event) => setSelectedInventoryId(event.target.value)}>
                   {inventoryItems.map((item) => (
                     <option key={item.id} value={item.id}>{item.name}</option>
                   ))}
                 </SelectField>
                 {inventoryItem ? (
-                  <article className="resource-summary-card">
+                  <div className="inventory-stock-summary">
                     <div>
                       <strong>{inventoryItem.name}</strong>
-                      <span>{stockAmount(inventoryItem)} {i18n.t('ui.pages.admin.inventory_management_page.limit_e214ad')} {formatInventoryQuantity(inventoryItem.lowStockThreshold)} {inventoryUnitLabel(inventoryItem.unitCode, inventoryItem.unitName)}</span>
+                      <span>{thresholdLabel}: {formatInventoryQuantity(inventoryItem.lowStockThreshold)} {inventoryUnitLabel(inventoryItem.unitCode, inventoryItem.unitName)}</span>
                     </div>
                     <Badge tone={inventoryItem.isLowStock ? 'warning' : inventoryItem.isActive ? 'success' : 'neutral'}>
                       {inventoryItem.isLowStock ?i18n.t('ui.pages.admin.inventory_management_page.az_qalir_0cc343') : inventoryItem.isActive ?i18n.t('ui.pages.admin.inventory_management_page.normal_a7248e') :i18n.t('ui.pages.admin.inventory_management_page.deaktiv_477e77')}
                     </Badge>
-                  </article>
+                    <InventoryQuantities item={inventoryItem} />
+                  </div>
                 ) : null}
               </section>
 
-              <section className="admin-panel">
+              <section className="admin-panel inventory-editor-section">
                 <div>
                   <span className="eyebrow">{i18n.t('ui.pages.admin.inventory_management_page.yeni_hereket_16032b')}</span>
                   <h2>{inventoryItem?.name || 'Stok sec'}</h2>
@@ -757,14 +769,15 @@ export function InventoryManagementPage({ mode = 'items' }: { mode?: InventoryPa
                     </SelectField>
                   </div>
                   <div className={isPurchaseMovement ? 'form-grid two' : undefined}>
-                    <TextField label={i18n.t('ui.pages.admin.inventory_management_page.miqdar_77c299')} min={0} required step="0.001" type="number" value={movementForm.quantity} onChange={(event) => setMovementForm({ ...movementForm, quantity: event.target.value })} />
+                    <TextField name="movementQuantity" label={i18n.t('ui.pages.admin.inventory_management_page.miqdar_77c299')} min={0.000001} max={maxMovementQuantity} required step="0.000001" type="number" value={movementForm.quantity} onChange={(event) => setMovementForm({ ...movementForm, quantity: event.target.value })}
+                      hint={inventoryItem && isDecreasingMovement ? i18n.t('ui.stockReservation.maxDecrease', { quantity: formatInventoryQuantity(maxMovementQuantity ?? inventoryItem.quantityAvailable), unit: maxMovementQuantity !== undefined ? unitLabel(units, Number(movementForm.unitId), inventoryItem.unitCode) : inventoryUnitLabel(inventoryItem.unitCode, inventoryItem.unitName) }) : undefined} />
                     {isPurchaseMovement ? <TextField name="purchaseUnitPrice" label={i18n.t('ui.inventory.purchase.unitPrice')} required inputMode="decimal"
                       value={purchasePrice} onChange={(event) => { setPurchasePrice(event.target.value); setPurchasePriceInvalid(false) }}
                       hint={i18n.t('ui.inventory.purchase.selectedUnit', { unit: unitLabel(units, Number(movementForm.unitId)) })}
                       error={purchasePriceInvalid ? i18n.t('ui.inventory.purchase.invalidUnitPrice') : undefined} /> : null}
                   </div>
                   <TextareaField label={i18n.t('ui.pages.admin.inventory_management_page.sebeb_a661b8')} value={movementForm.reason} onChange={(event) => setMovementForm({ ...movementForm, reason: event.target.value })} />
-                  <Button disabled={!inventoryItem} type="submit">{i18n.t('ui.pages.admin.inventory_management_page.hereket_elave_et_89d71c')}</Button>
+                  <Button disabled={!inventoryItem || maxMovementQuantity === 0} type="submit">{i18n.t('ui.pages.admin.inventory_management_page.hereket_elave_et_89d71c')}</Button>
                 </form>
               </section>
             </>
