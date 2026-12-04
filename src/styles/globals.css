@@ -1262,8 +1262,14 @@ img {
 .module-card:hover,
 .menu-card:hover {
   border-color: rgba(0, 0, 0, 0.24);
-  box-shadow: var(--shadow-md);
   transform: translateY(-2px);
+}
+
+.choice-card:hover,
+.metric-card:hover,
+.module-card:hover,
+.menu-card:hover {
+  box-shadow: var(--shadow-md);
 }
 
 .disabled-choice-card {
@@ -6148,13 +6154,6 @@ body {
 
 .admin-panel {
   padding: 24px;
-}
-
-.admin-panel:hover,
-.ui-table:hover,
-.restaurant-card:hover,
-.dashboard-card:hover {
-  box-shadow: var(--shadow-md);
 }
 
 .ui-field input,
@@ -11472,7 +11471,6 @@ body {
 .module-card:hover,
 .menu-card:hover {
   border-color: #c6ced9;
-  box-shadow: var(--shadow-md);
 }
 
 .restaurant-card {
