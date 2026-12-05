@@ -12,6 +12,7 @@ import { ecafeApi } from '../../shared/api/ecafeApi'
 import type { KitchenProgressAction } from '../../shared/api/endpoints'
 import { ApiError, normalizeCaughtApiError, type ApiErrorDetail } from '../../shared/api/httpClient'
 import { useAuth } from '../../shared/auth/AuthContext'
+import { OrderLineQuantity } from '../../features/orders/OrderLineQuantity'
 import { RoleIds } from '../../shared/auth/authz'
 import { formatReservationDateTime } from '../../shared/lib/dateFormatting'
 import { orderKitchenLabel, orderStatusId } from '../../shared/lib/orderStatus'
@@ -57,7 +58,7 @@ function KitchenTicket({ order, actionState, actionsDisabled, focused = false, n
   return <article id={`kitchen-order-${order.id}`} className={`kitchen-queue-row${focused ? ' is-focused' : ''}`}>
     <div className="kitchen-queue-order"><strong>#{order.id}</strong><span>{formatReservationDateTime(order.sentToKitchenAt, order.timeZone)}</span>{queueMinutes !== null ? <small className="kitchen-queue-elapsed">{i18n.t(stageAt ? 'ui.kitchenQueue.inQueue' : 'ui.kitchenQueue.waiting')}: {queueMinutes ? `${queueMinutes} ${i18n.t('ui.kitchenQueue.minuteShort')}` : i18n.t('ui.kitchenQueue.lessThanMinute')}</small> : null}</div>
     <div className="kitchen-queue-table"><span>{i18n.t('ui.pages.staff.kitchen_board_page.masa_058c4c')}</span><strong>{order.tableName || `Masa-${order.tableId}`}</strong></div>
-    <div className="kitchen-queue-items"><ul>{order.items.map((item) => <li key={item.id}><strong>{item.quantity} × {item.name}</strong>{item.note ? <small>{item.note}</small> : null}</li>)}</ul>{order.note ? <p><strong>{i18n.t('ui.pages.staff.kitchen_board_page.qeyd_2d4f8a')}</strong> {order.note}</p> : null}{order.cancellationRequest ? <CancellationRequestInfo request={order.cancellationRequest} timeZone={order.timeZone} /> : null}</div>
+    <div className="kitchen-queue-items"><ul>{order.items.map((item) => <li key={item.id}><strong><OrderLineQuantity line={item} name={item.name} /></strong>{item.note ? <small>{item.note}</small> : null}</li>)}</ul>{order.note ? <p><strong>{i18n.t('ui.pages.staff.kitchen_board_page.qeyd_2d4f8a')}</strong> {order.note}</p> : null}{order.cancellationRequest ? <CancellationRequestInfo request={order.cancellationRequest} timeZone={order.timeZone} /> : null}</div>
     <div className={`kitchen-queue-state${order.statusId === orderStatusId.ready ? ' is-ready' : order.statusId === orderStatusId.preparing ? ' is-preparing' : ''}`}>
       <span>{orderKitchenLabel(order.statusId, order.sentToKitchenAt)}</span>
       {stageAt ? <small>{formatReservationDateTime(stageAt, order.timeZone)}</small> : null}

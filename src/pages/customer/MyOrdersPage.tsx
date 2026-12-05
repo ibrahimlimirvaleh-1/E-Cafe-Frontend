@@ -8,6 +8,10 @@ import { ecafeApi, type CustomerSessionOrderResponse, type CustomerTableSessionR
 import { ApiError, normalizeCaughtApiError } from '../../shared/api/httpClient'
 import type { PaginatedResponse } from '../../shared/api/responseUtils'
 import { useAuth } from '../../shared/auth/AuthContext'
+import { useOrderItemCancellation } from '../../features/orders/useOrderItemCancellation'
+import { OrderItemCancellationDialog } from '../../features/orders/OrderItemCancellationDialog'
+import { OrderLineQuantity } from '../../features/orders/OrderLineQuantity'
+import { StatusMessage } from '../../shared/ui/StatusMessage'
 import { useOrderInvalidation } from '../../shared/realtime/useOrderInvalidation'
 import { SessionBillPanel } from '../../features/settlement/SessionBillPanel'
 import { CustomerOrderComposer } from '../../features/orders/CustomerOrderComposer'
@@ -138,7 +142,7 @@ function OrderDetail({ order, timeZone, onClose }: { order: CustomerSessionOrder
     </div>
     <ul className="customer-order-lines">
       {order.items.map((item) => <li key={item.id}>
-        <span><strong>{item.quantity} × {item.name}</strong><small>{money(item.unitPrice)} {i18n.t('ui.pages.customer.my_orders_page.eded_1287c3')}</small></span>
+        <span><strong><OrderLineQuantity line={item} name={item.name} /></strong><small>{money(item.unitPrice)} {i18n.t('ui.pages.customer.my_orders_page.eded_1287c3')}</small></span>
         <strong>{money(item.lineTotal)}</strong>
       </li>)}
     </ul>
@@ -223,6 +227,11 @@ export function MyOrdersPage() {
     sessions.fetching || selectedSession.fetching || orders.fetching || selectedOrder.fetching,
     () => setRevision((value) => value + 1))
   const cancelScope = `${userScope}:${sessionId}:${orderPage}`
+  const itemCancel = useOrderItemCancellation<CustomerSessionOrderResponse>(`${userScope}:${sessionId}`,
+    (id, body) => ecafeApi.customerTableSessions.cancelOrderItems(sessionId!, id, body),
+    id => ecafeApi.customerTableSessions.getOrder(sessionId!, id),
+    () => { setRevision(value => value + 1); setSettlementRevision(value => value + 1) },
+    () => setRevision(value => value + 1))
   const cancel = useOrderCancellation<CustomerSessionOrderResponse>(
     cancelScope,
     (orderId, reason) => ecafeApi.customerTableSessions.cancelOrder(sessionId!, orderId, reason),
@@ -300,6 +309,8 @@ export function MyOrdersPage() {
   }
 
   return <main className="page customer-orders-page">
+    {itemCancel.notice ? <StatusMessage tone={itemCancel.notice.tone} autoHideMs={false}>{itemCancel.notice.message}</StatusMessage> : null}
+    {itemCancel.pending && !itemCancel.visible ? <div className="item-cancel-resume"><span>{i18n.t('ui.itemCancel.uncertain')}</span><Button type="button" variant="secondary" disabled={itemCancel.busy || cancel.busy || cancellationRequest.busy || !validSession || Boolean(selectedSession.error)} onClick={() => void itemCancel.resume()}>{i18n.t('ui.orderCancel.retry')}</Button></div> : null}
     <PageHeader eyebrow={i18n.t('ui.pages.customer.my_orders_page.hesab_18adfa')} title={i18n.t('ui.pages.customer.my_orders_page.sifarislerim_6a2086')} description={i18n.t('ui.pages.customer.my_orders_page.masa_sessiyalarinizi_ve_sifarislerin_h_3e326d')}
       action={<Button aria-label={i18n.t('ui.pages.customer.my_orders_page.sifarisleri_yenile_870c48')} title={i18n.t('ui.pages.customer.my_orders_page.sifarisleri_yenile_870c48')} variant="secondary" onClick={() => setRevision((value) => value + 1)} type="button"><RefreshCw size={17} /><span>{i18n.t('ui.pages.customer.my_orders_page.yenile_da261c')}</span></Button>} />
 
@@ -360,8 +371,8 @@ export function MyOrdersPage() {
               <div className="customer-order-row-main"><span className="customer-orders-kicker">{i18n.t('ui.pages.customer.my_orders_page.sifaris_96cfd8')}{order.id}</span><strong>{order.items.length ? order.items.map((item) => item.name).join(', ') :i18n.t('ui.pages.customer.my_orders_page.mehsul_melumati_yoxdur_a5371c')}</strong><small>{formatReservationDateTime(order.openedAt, validSession.timeZone)} · {i18n.t('ui.count.items', { count: order.items.length })}</small></div>
               <div className="customer-order-row-action"><span className="customer-order-amount"><small>{i18n.t('ui.pages.customer.my_orders_page.mehsul_cemi_82c1ba')}</small><strong>{money(order.subtotal)}</strong></span><Badge tone={orderTone(order.statusId)}>{orderKitchenLabel(order.statusId, order.sentToKitchenAt)}</Badge><button aria-label={i18n.t('ui.order.viewDetails', { id: order.id })} onClick={() => chooseOrder(order.id)} title={i18n.t('ui.pages.customer.my_orders_page.detallara_bax_38343d')} type="button"><ArrowRight size={18} /></button></div>
               {order.cancellationRequest ? <CancellationRequestInfo request={order.cancellationRequest} timeZone={validSession.timeZone} /> : null}
-              {order.canCancel || cancel.intent?.uncertainReason && cancel.intent.order.id === order.id ? <div className="customer-order-row-cancel"><Button type="button" variant="secondary" disabled={Boolean(orders.error || selectedSession.error) || cancel.busy || cancellationRequest.busy || Boolean(cancel.intent?.uncertainReason && cancel.intent.order.id !== order.id)} onClick={() => cancel.open(order, validSession.tableName || `Masa #${validSession.tableId}`)}><Ban size={16} />{i18n.t('ui.orderCancel.action')}</Button></div>
-                : order.canRequestCancellation || cancellationRequest.intent?.uncertain && cancellationRequest.intent.order.id === order.id ? <div className="customer-order-row-cancel"><Button type="button" variant="secondary" disabled={Boolean(orders.error || selectedSession.error) || cancel.busy || cancellationRequest.busy} onClick={() => cancellationRequest.open(order, 'request')}><Ban size={16} />{i18n.t('ui.cancellationRequest.action')}</Button></div> : null}
+              {order.canCancel || cancel.intent?.uncertainReason && cancel.intent.order.id === order.id ? <div className="customer-order-row-cancel">{order.canCancel || order.canRequestCancellation ? <Button type="button" variant="secondary" disabled={itemCancel.blocked || Boolean(orders.error || selectedSession.error) || cancel.busy || Boolean(cancel.intent) || cancellationRequest.busy || Boolean(cancellationRequest.intent)} onClick={() => itemCancel.open(order)}><Ban size={16} />{i18n.t('ui.itemCancel.action')}</Button> : null}<Button type="button" variant="secondary" disabled={itemCancel.blocked || Boolean(orders.error || selectedSession.error) || cancel.busy || cancellationRequest.busy || Boolean(cancel.intent?.uncertainReason && cancel.intent.order.id !== order.id)} onClick={() => cancel.open(order, validSession.tableName || `Masa #${validSession.tableId}`)}><Ban size={16} />{i18n.t('ui.orderCancel.action')}</Button></div>
+                : order.canRequestCancellation || cancellationRequest.intent?.uncertain && cancellationRequest.intent.order.id === order.id ? <div className="customer-order-row-cancel">{order.canCancel || order.canRequestCancellation ? <Button type="button" variant="secondary" disabled={itemCancel.blocked || Boolean(orders.error || selectedSession.error) || cancel.busy || Boolean(cancel.intent) || cancellationRequest.busy || Boolean(cancellationRequest.intent)} onClick={() => itemCancel.open(order)}><Ban size={16} />{i18n.t('ui.itemCancel.action')}</Button> : null}<Button type="button" variant="secondary" disabled={itemCancel.blocked || Boolean(orders.error || selectedSession.error) || cancel.busy || cancellationRequest.busy} onClick={() => cancellationRequest.open(order, 'request')}><Ban size={16} />{i18n.t('ui.cancellationRequest.action')}</Button></div> : null}
             </article> })}</div> : null}
             {orders.data ? <PaginationControls ariaLabel={i18n.t('ui.pages.customer.my_orders_page.sifarisler_sehifelemesi_4d0d57')} hasNextPage={orders.data.hasNextPage} hasPreviousPage={orders.data.hasPreviousPage} pageIndex={orders.data.pageIndex} totalPages={orders.data.totalPages} totalCount={orders.data.totalCount} onPageChange={setOrderPage} /> : null}
           </div>
@@ -369,6 +380,7 @@ export function MyOrdersPage() {
       </section>
     </div>
     {cancel.intent?.visible && validSession && !selectedSession.error ? <OrderCancellationDialog key={`${cancelScope}:${cancel.intent.order.id}`} order={cancel.intent.order} tableName={cancel.intent.tableName} busy={cancel.busy} error={cancel.error} uncertainReason={cancel.intent.uncertainReason} onClose={cancel.close} onConfirm={(reason) => void cancel.submit(reason)} /> : null}
+    {itemCancel.visible && itemCancel.order && validSession && !selectedSession.error ? <OrderItemCancellationDialog key={`${sessionId}:${itemCancel.order.id}`} order={itemCancel.order} pending={itemCancel.pending} busy={itemCancel.busy} error={itemCancel.error} onClose={itemCancel.close} onConfirm={(reason, items) => void itemCancel.submit(reason, items)} /> : null}
     {cancellationRequest.intent?.visible && validSession && !selectedSession.error ? <CancellationRequestDialog key={`${cancelScope}:${cancellationRequest.intent.order.id}`} order={cancellationRequest.intent.order} operation="request" busy={cancellationRequest.busy} error={cancellationRequest.error} uncertainReason={cancellationRequest.intent.uncertain ? cancellationRequest.intent.reason : null} onClose={cancellationRequest.close} onConfirm={(reason) => void cancellationRequest.submit(reason)} /> : null}
   </main>
 }

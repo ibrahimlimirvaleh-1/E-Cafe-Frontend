@@ -389,6 +389,13 @@ export type OrderCancellationRequestResponse = {
   ingredientsUnused: boolean | null
   stockReturnMode: StockReturnMode | null
   stockReturnedAt: string | null
+  items?: { orderItemId: number; quantity: number; name: string }[] | null
+}
+
+export type CancelOrderItemsRequest = {
+  requestId: string
+  reason: string
+  items: { orderItemId: number; quantity: number }[]
 }
 
 export type StockReturnMode = 1 | 2 | 3
@@ -430,6 +437,7 @@ export type SessionOrderResponse = {
     itemId: number
     name: string
     quantity: number
+    cancelledQuantity: number
     unitPrice: number
     lineTotal: number
     note: string | null
@@ -475,6 +483,7 @@ export type CustomerSessionOrderResponse = {
     itemId: number
     name: string
     quantity: number
+    cancelledQuantity: number
     unitPrice: number
     lineTotal: number
   }[]
@@ -504,7 +513,7 @@ export type KitchenOrderResponse = {
   cancellationRequest: OrderCancellationRequestResponse | null
   stockReturns: StockReturnEntry[] | null
   note: string | null
-  items: { id: number; itemId: number; name: string; quantity: number; note: string | null }[]
+  items: { id: number; itemId: number; name: string; quantity: number; cancelledQuantity: number; note: string | null }[]
 }
 
 function mapOrderCancellationRequest(value: unknown): OrderCancellationRequestResponse | null {
@@ -521,6 +530,9 @@ function mapOrderCancellationRequest(value: unknown): OrderCancellationRequestRe
     ingredientsUnused: typeof record.ingredientsUnused === 'boolean' ? record.ingredientsUnused : null,
     stockReturnMode: [1, 2, 3].includes(num(record.stockReturnMode)) ? num(record.stockReturnMode) as StockReturnMode : null,
     stockReturnedAt: record.stockReturnedAt == null ? null : str(record.stockReturnedAt),
+    items: record.items == null ? null : asArray<AnyRecord>(record.items).map(item => ({
+      orderItemId: num(item.orderItemId), quantity: num(item.quantity), name: str(item.name),
+    })),
   }
 }
 
@@ -586,6 +598,7 @@ function mapSessionOrder(record: AnyRecord): SessionOrderResponse {
       itemId: num(item.itemId),
       name: str(item.name),
       quantity: num(item.quantity),
+      cancelledQuantity: item.cancelledQuantity == null ? 0 : Number(item.cancelledQuantity),
       unitPrice: num(item.unitPrice),
       lineTotal: num(item.lineTotal),
       note: item.note == null ? null : str(item.note),
@@ -637,6 +650,7 @@ function mapCustomerSessionOrder(record: AnyRecord): CustomerSessionOrderRespons
       itemId: num(item.itemId),
       name: str(item.name),
       quantity: num(item.quantity),
+      cancelledQuantity: item.cancelledQuantity == null ? 0 : Number(item.cancelledQuantity),
       unitPrice: num(item.unitPrice),
       lineTotal: num(item.lineTotal),
     })),
@@ -677,6 +691,7 @@ function mapKitchenOrder(record: AnyRecord): KitchenOrderResponse {
       itemId: num(item.itemId),
       name: str(item.name),
       quantity: num(item.quantity),
+      cancelledQuantity: item.cancelledQuantity == null ? 0 : Number(item.cancelledQuantity),
       note: item.note == null ? null : str(item.note),
     })),
   }
@@ -2643,6 +2658,12 @@ export const ecafeApi = {
       })
       return mapSessionOrder(result.data as AnyRecord)
     },
+    cancelOrderItems: async (restaurantId: string, sessionId: number, orderId: number, body: CancelOrderItemsRequest) => {
+      const result = await httpClient<unknown>(endpoints.tableSessions.cancelOrderItems(restaurantId, sessionId, orderId), {
+        method: 'POST', body: JSON.stringify({ requestId: body.requestId, reason: body.reason, items: body.items.map(({ orderItemId, quantity }) => ({ orderItemId, quantity })) }),
+      })
+      return mapSessionOrder(result.data as AnyRecord)
+    },
     requestCancellation: async (restaurantId: string, sessionId: number, orderId: number, reason: string) => {
       const result = await httpClient<unknown>(endpoints.tableSessions.cancellationRequest(restaurantId, sessionId, orderId), {
         method: 'POST', body: JSON.stringify({ reason: reason.trim() }),
@@ -2683,6 +2704,12 @@ export const ecafeApi = {
     cancelOrder: async (sessionId: number, orderId: number, reason: string) => {
       const result = await httpClient<unknown>(endpoints.customerTableSessions.cancelOrder(sessionId, orderId), {
         method: 'POST', body: JSON.stringify({ reason: reason.trim() }),
+      })
+      return mapCustomerSessionOrder(result.data as AnyRecord)
+    },
+    cancelOrderItems: async (sessionId: number, orderId: number, body: CancelOrderItemsRequest) => {
+      const result = await httpClient<unknown>(endpoints.customerTableSessions.cancelOrderItems(sessionId, orderId), {
+        method: 'POST', body: JSON.stringify({ requestId: body.requestId, reason: body.reason, items: body.items.map(({ orderItemId, quantity }) => ({ orderItemId, quantity })) }),
       })
       return mapCustomerSessionOrder(result.data as AnyRecord)
     },

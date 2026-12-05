@@ -263,7 +263,7 @@ async function runCustomer() {
     await page.screenshot({ path: path.join(dist, 'order-cancel-customer-dark-390.png'), fullPage: true })
     await page.locator('.language-switcher-trigger').click()
     await page.locator('.language-switcher-option[lang="ru"]').click()
-    await page.locator('.customer-order-row').last().locator('.customer-order-row-cancel .ui-button').click()
+    await page.locator('.customer-order-row').last().getByRole('button', { name: 'Отменить заказ', exact: true }).click()
     await page.locator('#order-cancel-reason').selectOption('planChanged')
     await page.screenshot({ path: path.join(dist, 'order-cancel-customer-ru-390.png') })
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)

@@ -58,3 +58,6 @@ jobs:
 
       - name: Verify walk-in contracts
         run: node scripts/walk-in-contract-smoke.mjs
+
+      - name: Verify partial order item cancellation contracts
+        run: node scripts/order-item-cancellation-contract-smoke.mjs

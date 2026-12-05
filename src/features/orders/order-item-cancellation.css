@@ -1,0 +1,39 @@
+.reservation-action-dialog.item-cancel-dialog { width: min(820px, calc(100vw - 32px)); grid-template-rows: auto minmax(0, 1fr) auto; gap: 0; padding: 0; max-height: calc(100dvh - 32px); overflow: hidden; border-radius: 8px; }
+.item-cancel-dialog .reservation-action-dialog-header { padding: 16px 20px; border-bottom: 1px solid var(--outline-variant); }
+.item-cancel-dialog .reservation-action-dialog-body { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 18px 20px; gap: 12px; }
+.item-cancel-dialog .reservation-action-dialog-body > * { flex: none; }
+.item-cancel-dialog .reservation-action-dialog-actions { padding: 14px 20px; border-top: 1px solid var(--outline-variant); }
+.item-cancel-dialog .reservation-action-dialog-header { gap: 12px; align-items: center; }
+.item-cancel-dialog h2 { flex: 1; min-width: 0; margin: 0; font-size: 20px; overflow-wrap: anywhere; }
+.item-cancel-dialog .reservation-action-dialog-close { flex-shrink: 0; min-width: 44px; min-height: 44px; }
+.item-cancel-layout { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 24px; margin: 20px 0; }
+.item-cancel-products { border: 0; padding: 0; margin: 0; min-width: 0; }
+.item-cancel-products legend { font-size: 14px; font-weight: 700; margin-bottom: 12px; }
+.item-cancel-line { display: flex; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--outline-variant); }
+.item-cancel-line > label:first-child { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; cursor: pointer; }
+.item-cancel-line input[type=checkbox] { width: 20px; height: 20px; flex: 0 0 20px; accent-color: var(--primary); }
+.item-cancel-line strong, .item-cancel-line small { display: block; overflow-wrap: anywhere; }
+.item-cancel-line small { margin-top: 4px; color: var(--on-surface-variant); font-size: 12px; }
+.item-cancel-quantity { flex: 0 0 76px; display: grid; gap: 4px; color: var(--on-surface-variant); font-size: 12px; }
+.item-cancel-quantity input { width: 100%; min-height: 44px; padding: 8px; border: 1px solid var(--outline-variant); border-radius: 6px; background: var(--surface-lowest); color: var(--on-surface); font: inherit; font-size: 16px; }
+.item-cancel-quantity input:disabled { opacity: .55; }
+.item-cancel-summary { padding-left: 20px; border-left: 1px solid var(--outline-variant); min-width: 0; }
+.item-cancel-summary h3 { margin: 0 0 12px; font-size: 14px; }
+.item-cancel-summary > strong { font-size: 18px; }
+.item-cancel-summary ul { list-style: none; padding: 0; display: grid; gap: 8px; }
+.item-cancel-summary li { display: flex; gap: 8px; justify-content: space-between; font-size: 13px; overflow-wrap: anywhere; }
+.item-cancel-summary li b { flex-shrink: 0; }
+.item-cancel-summary p, .item-cancel-hint { font-size: 13px; color: var(--on-surface-variant); line-height: 1.6; }
+.item-cancel-uncertain { color: var(--on-surface-variant); font-size: 13px; }
+.order-line-cancelled { display: block; color: var(--on-surface-variant); font-size: 12px; font-weight: 400; margin-top: 4px; }
+.item-cancel-resume { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 0; font-size: 13px; color: var(--on-surface-variant); }
+.item-cancel-resume > span { flex: 1 1 220px; }
+@media (max-width: 600px) {
+  .reservation-action-dialog.item-cancel-dialog { width: calc(100vw - 24px); max-height: calc(100dvh - 24px); }
+  .item-cancel-dialog .reservation-action-dialog-header, .item-cancel-dialog .reservation-action-dialog-body, .item-cancel-dialog .reservation-action-dialog-actions { padding: 16px; }
+  .item-cancel-dialog h2 { font-size: 18px; }
+  .item-cancel-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .item-cancel-summary { padding: 12px 0 0; border-left: 0; border-top: 1px solid var(--outline-variant); }
+  .item-cancel-dialog .reservation-action-dialog-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .item-cancel-dialog .reservation-action-dialog-actions .ui-button { min-height: 44px; flex: 1 1 130px; white-space: normal; }
+}
