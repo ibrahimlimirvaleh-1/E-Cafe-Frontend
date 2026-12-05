@@ -2,6 +2,7 @@ import { i18n } from '../i18n/i18n'
 import { Bell, CheckCheck, FileText, RefreshCw, WifiOff } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import type { NotificationItem } from '../../entities/types'
 import { ecafeApi } from '../api/ecafeApi'
 import { ApiError, normalizeCaughtApiError } from '../api/httpClient'
@@ -33,6 +34,7 @@ export function NotificationBell() {
 }
 
 function ScopedNotificationBell() {
+  useTranslation()
   const { isAuthenticated, realtimeStatus, user } = useAuth()
   const actions = useNotificationActions()
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -46,9 +48,11 @@ function ScopedNotificationBell() {
   const controllerRef = useRef<AbortController | null>(null)
   const [isOpen, setIsOpen] = useState(false)
   const [notifications, setNotifications] = useState<NotificationItem[]>([])
+  const [loadedLanguage, setLoadedLanguage] = useState('')
   const [unreadCount, setUnreadCount] = useState(0)
   const [isLoading, setIsLoading] = useState(false)
   const [loadError, setLoadError] = useState('')
+  const language = getCurrentLanguage()
   const activeProfileKey = `${user?.userId || ''}:${user?.restaurantId || ''}:${user?.roleId || ''}`
   const connectionDescription = realtimeStatus === 'connected' ? '' : i18n.t(
     realtimeStatus === 'reconnecting' || realtimeStatus === 'connecting' ? 'ui.realtime.reconnecting' : 'ui.realtime.offline')
@@ -81,6 +85,7 @@ function ScopedNotificationBell() {
       const [page, count] = await Promise.all([ecafeApi.notifications.page({ pageNumber: 1, pageSize: 6 }, controller.signal), ecafeApi.notifications.unreadCount(controller.signal)])
       if (requestIdRef.current === requestId) {
         setNotifications(page.items)
+        setLoadedLanguage(language)
         setUnreadCount(count)
         hasLoadedRef.current = true
         retryCountRef.current = 0
@@ -109,7 +114,7 @@ function ScopedNotificationBell() {
         if (canRetry && !document.hidden) refreshTimerRef.current = window.setTimeout(() => void loadNotifications(), pending ? 200 : succeeded ? 45000 : retryDelay)
       }
     }
-  }, [activeProfileKey, isAuthenticated])
+  }, [activeProfileKey, isAuthenticated, language])
 
   useEffect(() => {
     requestIdRef.current += 1
@@ -117,9 +122,7 @@ function ScopedNotificationBell() {
     inFlightRef.current = false
     pendingRef.current = false
     retryCountRef.current = 0
-    authBlockedRef.current = false
     setNotifications([])
-    setUnreadCount(0)
     void loadNotifications()
     return () => {
       requestIdRef.current += 1
@@ -209,7 +212,10 @@ function ScopedNotificationBell() {
     setUnreadCount(0)
     window.dispatchEvent(new Event('ecafe:notifications-refresh'))
   })
-  const visibleNotifications = actions.accessDenied ? [] : notifications
+  const visibleLoadError = authBlockedRef.current ? i18n.t('ui.tenantAccess.notificationsDenied') : loadError
+  const hasCurrentLanguage = loadedLanguage === language
+  const isLoadingCurrent = isLoading || (!hasCurrentLanguage && !visibleLoadError && !actions.error && !actions.accessDenied)
+  const visibleNotifications = actions.accessDenied || !hasCurrentLanguage ? [] : notifications
 
   return (
     <div className="notification-menu" ref={containerRef}>
@@ -240,16 +246,16 @@ function ScopedNotificationBell() {
           </header>
 
           <div className="notification-list">
-            {loadError || actions.error ? <StatusMessage tone="danger" autoHideMs={false}>{loadError || actions.error}</StatusMessage> : null}
+            {visibleLoadError || actions.error ? <StatusMessage tone="danger" autoHideMs={false}>{visibleLoadError || actions.error}</StatusMessage> : null}
             {loadError && !authBlockedRef.current ? <button type="button" disabled={isLoading} onClick={() => void loadNotifications()}><RefreshCw size={16} />{i18n.t('ui.notifications.retry')}</button> : null}
-            {isLoading ? <p>{i18n.t('ui.shared.layout.notification_bell.yuklenir_e038b0')}</p> : null}
-            {!isLoading && !loadError && !actions.error && visibleNotifications.length === 0 ? (
+            {isLoadingCurrent ? <p>{i18n.t('ui.shared.layout.notification_bell.yuklenir_e038b0')}</p> : null}
+            {!isLoadingCurrent && !visibleLoadError && !actions.error && visibleNotifications.length === 0 ? (
               <div className="notification-empty">
                 <FileText size={20} />
                 <span>{i18n.t('ui.shared.layout.notification_bell.bildiris_yoxdur_68216b')}</span>
               </div>
             ) : null}
-            {!isLoading
+            {!isLoadingCurrent
               ? visibleNotifications.slice(0, 6).map((notification) => (
                   <button
                     className={notification.isRead ? '' : 'unread'}
