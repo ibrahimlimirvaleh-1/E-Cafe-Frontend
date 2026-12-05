@@ -10,7 +10,7 @@ const errors = [], defer = () => { let resolve; const promise = new Promise(r =>
 let cases = 0
 const waitFor = async check => { const end = Date.now() + 10000; while (!check()) { assert.ok(Date.now() < end, 'Mock state not reached'); await new Promise(r => setTimeout(r, 10)) } }
 const json = (route, data) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data }) })
-async function setup({ role = 5, language = 'en', count = 47 } = {}) {
+async function setup({ role = 5, language = 'en', count = 47, localized = false } = {}) {
   const state = { ids: Array.from({ length: count }, (_, i) => count - i), read: new Set(), requests: [], holds: [], sockets: [], error: 0, previewError: 0, postError: 0, duplicate: false, denied: new Set(), user: '42' }
   const profiles = [1, 5].includes(role) ? [] : [1, 2].map(restaurantId => ({ restaurantId, restaurantName: `Restaurant ${restaurantId}`, roleId: role, isActive: true }))
   const profile = id => ({ userId: id, name: id === '84' ? 'Fresh' : 'Current', surname: 'User', email: `user${id}@example.com`, roleId: id === '84' ? 5 : role, isActive: true, profiles: id === '84' ? [] : profiles })
@@ -35,9 +35,10 @@ async function setup({ role = 5, language = 'en', count = 47 } = {}) {
     if (p.startsWith('/api/v1/')) {
       let uid = state.user; try { uid = String(JSON.parse(Buffer.from(req.headers().authorization.split('.')[1], 'base64url').toString()).userId) } catch {}
       const scope = req.headers()['x-active-restaurant-id'] || '', pageNumber = Number(url.searchParams.get('PageNumber') || 1), size = Number(url.searchParams.get('PageSize') || 20)
-      const record = { path: p, method: req.method(), pageNumber, size, scope, uid, body: req.postData() }; state.requests.push(record)
+      const requestLanguage = req.headers()['accept-language']?.split(',')[0] || language
+      const record = { path: p, method: req.method(), pageNumber, size, scope, uid, language: requestLanguage, body: req.postData() }; state.requests.push(record)
       const hold = state.holds.find(h => !h.used && h.match(record)), key = `${uid}:${scope}`
-      const data = state.ids.map(id => ({ id, title: `${uid === '84' ? 'Fresh' : scope || 'Global'} #${id}`, message: 'Reservation update with full details for the guest.', typeName: 'GenericNotice', isRead: state.read.has(`${key}:${id}`), restaurantId: scope ? Number(scope) : id % 2 + 1, createdAt: '2026-11-25T12:00:00Z' }))
+      const data = state.ids.map(id => ({ id, title: `${localized ? requestLanguage.toUpperCase() + ' ' : ''}${uid === '84' ? 'Fresh' : scope || 'Global'} #${id}`, message: localized ? `${requestLanguage.toUpperCase()} notification · Masa-1 / 1234` : 'Reservation update with full details for the guest.', typeName: 'GenericNotice', isRead: state.read.has(`${key}:${id}`), restaurantId: scope ? Number(scope) : id % 2 + 1, createdAt: '2026-11-25T12:00:00Z' }))
       const totalPages = Math.ceil(data.length / size), items = structuredClone(data.slice((pageNumber - 1) * size, pageNumber * size)), unread = data.filter(n => !n.isRead).length
       if (state.duplicate && items.length > 1) items[1] = structuredClone(items[0])
       const responseError = size === 6 ? state.previewError : state.error, denied = state.denied.has(scope), snapshot = profile(uid)
@@ -62,7 +63,7 @@ async function setup({ role = 5, language = 'en', count = 47 } = {}) {
         }
         return json(route, data)
       }
-      if (p.includes('localization/dictionaries')) return json(route, { language, version: 'fixture', fallbackLanguage: 'az', messages: {} })
+      if (p.includes('localization/dictionaries')) return json(route, { language: p.split('/').at(-1), version: 'fixture', fallbackLanguage: 'az', messages: {} })
       if (p.includes('localization/preference')) return json(route, { language })
       return json(route, {})
     }
@@ -85,7 +86,109 @@ const active = (c, number) => pager(c).locator(`[aria-current=page]`).filter({ h
 const readAll = c => c.page.getByRole('button', { name: c.t('ui.pages.customer.notifications_page.hamisini_oxunmus_et_cacc2d'), exact: true })
 async function loaded(c, title = 'Global #47') { await rows(c).getByText(title, { exact: true }).waitFor() }
 async function tick(c) { await c.page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))) }
+async function chooseLanguage(c, language) {
+  await c.page.locator('.language-switcher-trigger').click()
+  await c.page.locator(`.language-switcher-option[lang="${language}"]`).click()
+}
+async function openBell(c) {
+  if (await c.page.locator('.notification-trigger').getAttribute('aria-expanded') !== 'true') await c.page.locator('.notification-trigger').click()
+}
 try {
+  // Reproduce the recording: server-translated contents must change without document reload.
+  for (const role of [1, 2, 3, 4, 5, 6]) {
+    const c = await setup({ role, language: 'az', localized: true })
+    const scope = [1, 5].includes(role) ? 'Global' : '1'
+    await c.open(); await loaded(c, `AZ ${scope} #47`)
+    const initialDocument = await c.page.evaluate(() => { window.__languageDocument = crypto.getRandomValues(new Uint32Array(1))[0]; return window.__languageDocument })
+    await c.page.locator('.notification-trigger').click()
+    await c.page.locator('.notification-list strong').getByText(`AZ ${scope} #47`, { exact: true }).waitFor()
+    for (const next of ['en', 'ru', 'az']) {
+      await c.page.locator('.language-switcher-trigger').click()
+      await c.page.locator(`.language-switcher-option[lang="${next}"]`).click()
+      await loaded(c, `${next.toUpperCase()} ${scope} #47`)
+      await c.page.locator('.notification-trigger').click()
+      await c.page.locator('.notification-list strong').getByText(`${next.toUpperCase()} ${scope} #47`, { exact: true }).waitFor({ timeout: 3000 })
+      assert.equal(await c.page.locator('.notification-list button').count(), 6)
+      assert.match(await c.page.locator('.notification-list button').first().locator('small').textContent(), new RegExp('^' + next.toUpperCase()))
+      assert.ok(c.state.requests.some(r => r.path.endsWith('/paged') && r.size === 6 && r.language === next))
+      assert.equal(await c.page.evaluate(() => window.__languageDocument), initialDocument, 'Language changes must not reload the page')
+      assert.equal(c.state.requests.filter(r => r.method === 'POST' && /\/read(?:-all)?$/.test(r.path)).length, 0)
+      if (role === 3) for (const width of [320, 1440]) for (const theme of ['light', 'dark']) {
+        await c.page.setViewportSize({ width, height: 900 }); await c.page.evaluate(theme => document.documentElement.dataset.theme = theme, theme)
+        assert.equal(await c.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+        await c.page.screenshot({ path: path.join(dist, `notifications-language-${next}-${width}-${theme}.png`), fullPage: true })
+      }
+    }
+    await c.close(); cases += 1
+  }
+  for (const failure of [500, 'network']) {
+    const c = await setup({ language: 'az', localized: true }); await c.open(); await loaded(c, 'AZ Global #47')
+    c.state.previewError = failure; await chooseLanguage(c, 'en'); await loaded(c, 'EN Global #47'); await openBell(c)
+    await c.page.locator('.notification-popover .form-message-danger').waitFor()
+    assert.equal(await c.page.locator('.notification-list strong').count(), 0, 'Failed translation fetch must not show old-language text')
+    assert.equal(await c.page.locator('.notification-trigger > span').textContent(), '9+')
+    c.state.previewError = 0
+    await c.page.locator('.notification-popover').getByRole('button', { name: catalogs.en['ui.notifications.retry'], exact: true }).click()
+    await c.page.locator('.notification-list strong').getByText('EN Global #47', { exact: true }).waitFor()
+    assert.equal(await c.page.locator('.notification-popover .form-message-danger').count(), 0)
+    await c.close(); cases += 1
+  }
+  for (const staleError of [0, 403]) {
+    const c = await setup({ language: 'az', localized: true }); await c.open(); await loaded(c, 'AZ Global #47')
+    await c.page.locator('.notification-trigger').click()
+    await c.page.locator('.notification-list strong').getByText('AZ Global #47', { exact: true }).waitFor()
+    const held = c.hold(r => r.path.endsWith('/paged') && r.size === 6 && r.language === 'az')
+    c.state.previewError = staleError; c.event(); await held.started.promise; c.state.previewError = 0
+    await chooseLanguage(c, 'ru'); await loaded(c, 'RU Global #47'); await openBell(c)
+    await c.page.locator('.notification-list strong').getByText('RU Global #47', { exact: true }).waitFor()
+    if (staleError) {
+      await chooseLanguage(c, 'az'); await loaded(c, 'AZ Global #47'); await openBell(c)
+      await c.page.locator('.notification-list strong').getByText('AZ Global #47', { exact: true }).waitFor()
+    }
+    held.release.resolve(); await held.released.promise; await tick(c)
+    assert.equal(await c.page.locator('.notification-popover .form-message-danger').count(), 0, 'Late old-language denial must not poison new data')
+    assert.equal(await c.page.locator('.notification-list strong').first().textContent(), staleError ? 'AZ Global #47' : 'RU Global #47')
+    const before = c.state.requests.filter(r => r.path.endsWith('/paged') && r.size === 6).length
+    await chooseLanguage(c, staleError ? 'az' : 'ru'); await tick(c)
+    assert.equal(c.state.requests.filter(r => r.path.endsWith('/paged') && r.size === 6).length, before, 'Re-selecting current language must not fetch')
+    await c.close(); cases += 1
+  }
+  {
+    const c = await setup({ language: 'az', localized: true }); await c.open(); await loaded(c, 'AZ Global #47')
+    await pager(c).getByRole('button', { name: '2', exact: true }).click(); await loaded(c, 'AZ Global #27')
+    const held = c.hold(r => r.path.endsWith('/paged') && r.size === 6 && r.language === 'en')
+    await chooseLanguage(c, 'en'); await held.started.promise; await loaded(c, 'EN Global #27'); await active(c, 2).waitFor()
+    assert.equal(await c.page.locator('.notification-trigger > span').textContent(), '9+', 'Language fetching must not blank unread badge')
+    await openBell(c); assert.equal(await c.page.locator('.notification-list strong').count(), 0, 'Do not flash old-language titles while loading')
+    held.release.resolve(); await c.page.locator('.notification-list strong').getByText('EN Global #47', { exact: true }).waitFor()
+    await active(c, 2).waitFor(); assert.equal(await rows(c).count(), 20)
+    await c.close(); cases += 1
+  }
+  {
+    const c = await setup({ language: 'az', localized: true }); await c.open(); await loaded(c, 'AZ Global #47'); await openBell(c)
+    const held = c.hold(r => r.method === 'POST' && r.path.endsWith('/read-all'))
+    await c.page.locator('.notification-popover header button').click(); await held.started.promise
+    await chooseLanguage(c, 'ru'); await loaded(c, 'RU Global #47'); await openBell(c)
+    await c.page.locator('.notification-list strong').getByText('RU Global #47', { exact: true }).waitFor()
+    assert.equal(await c.page.locator('.notification-popover header button').isDisabled(), true, 'Language change must preserve pending read mutation')
+    held.release.resolve(); await waitFor(() => c.state.read.size === 47); await tick(c)
+    await waitFor(() => c.state.requests.filter(r => r.path.endsWith('/paged') && r.size === 6 && r.language === 'ru').length >= 2)
+    assert.equal(await c.page.locator('.notification-list strong').first().textContent(), 'RU Global #47')
+    assert.equal(c.state.requests.filter(r => r.method === 'POST' && r.path.endsWith('/read-all')).length, 1)
+    await c.close(); cases += 1
+  }
+  {
+    const c = await setup({ role: 3, language: 'az', localized: true }); await c.open(); await loaded(c, 'AZ 1 #47')
+    c.state.denied.add('1'); c.event(); await openBell(c); await c.page.locator('.notification-popover .form-message-danger').waitFor()
+    const before = c.state.requests.filter(r => r.path.endsWith('/paged') && r.size === 6).length
+    await chooseLanguage(c, 'en'); await openBell(c); await tick(c)
+    await c.page.locator('.notification-popover').getByText(catalogs.en['ui.tenantAccess.notificationsDenied'], { exact: true }).waitFor()
+    assert.equal(c.state.requests.filter(r => r.path.endsWith('/paged') && r.size === 6).length, before, 'Language change must not clear an authorization block')
+    assert.equal(await c.page.locator('.notification-list strong').count(), 0)
+    await c.switchTo(2); await loaded(c, 'EN 2 #47'); await openBell(c)
+    await c.page.locator('.notification-list strong').getByText('EN 2 #47', { exact: true }).waitFor()
+    await c.close(); cases += 1
+  }
   for (const language of ['az', 'en', 'ru']) {
     const c = await setup({ language }); await c.open(); await loaded(c)
     assert.equal(await rows(c).count(), 20); assert.equal(await pager(c).locator('select').inputValue(), '20')
@@ -171,5 +274,5 @@ try {
     await c.close(); cases += 1
   }
   assert.deepEqual(errors, [])
-  console.log(`PASS ${cases} notification pagination browser scenarios: 3 pages/size reset, bounded preview, independent unread/read-all, retry/empty/denied, silent live refresh, latest/dedup, out-of-range recovery, profile ABA/login races and AZ/EN/RU responsive light/dark`)
+  console.log(`PASS ${cases} notification browser scenarios: no-reload language changes for roles 1-6, stale language/403 ABA races, pending read-all and pagination preservation, locale fetch recovery, tenant guards, existing pagination/read state/live refresh and AZ/EN/RU responsive light/dark`)
 } finally { await browser.close() }
