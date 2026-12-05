@@ -194,6 +194,10 @@ export const endpoints = {
     delete: (restaurantId: string, tableId: string) => `/restaurants/${restaurantId}/tables/${tableId}`,
   },
   tableSessions: {
+    walkInTables: (restaurantId: string) => `/restaurants/${restaurantId}/table-sessions/walk-in/tables`,
+    openWalkIn: (restaurantId: string) => `/restaurants/${restaurantId}/table-sessions/walk-in`,
+    completeWalkIn: (restaurantId: string, sessionId: number) => `/restaurants/${restaurantId}/table-sessions/${sessionId}/complete-walk-in`,
+    completeWalkInForRestaurant: (restaurantId: string, sessionId: number) => `/restaurants/${restaurantId}/table-sessions/${sessionId}/complete-walk-in-for-restaurant`,
     mine: (restaurantId: string) => `/restaurants/${restaurantId}/table-sessions/mine`,
     readyOrders: (restaurantId: string) => `/restaurants/${restaurantId}/table-sessions/mine/ready-orders`,
     mineDetail: (restaurantId: string, sessionId: number) => `/restaurants/${restaurantId}/table-sessions/mine/${sessionId}`,
