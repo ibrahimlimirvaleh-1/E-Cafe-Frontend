@@ -2580,5 +2580,22 @@
   "ui.walkIn.capacity": "Capacity: {{count}}",
   "ui.walkIn.alreadyClosed": "The session from the previous request is already closed. No new session was opened.",
   "ui.walkIn.closeUnknown": "The closing result is unknown. Check the same session's closure again.",
-  "ui.walkIn.retryClose": "Check closure again"
+  "ui.walkIn.retryClose": "Check closure again",
+  "ui.workspace.sent": "Sent",
+  "ui.workspace.stages": "Order stages",
+  "ui.workspace.products": "Product",
+  "ui.workspace.quantity": "Qty",
+  "ui.workspace.onPage": "Orders on this page",
+  "ui.workspace.filter": "Order status",
+  "ui.workspace.all": "All",
+  "ui.workspace.ready": "Ready",
+  "ui.workspace.active": "Active",
+  "ui.workspace.served": "Served",
+  "ui.workspace.noMatches": "No orders with this status on this page.",
+  "ui.workspace.summary": "Table summary",
+  "ui.workspace.opened": "Opened",
+  "ui.workspace.total": "Bill total",
+  "ui.workspace.remaining": "Remaining balance",
+  "ui.workspace.addOrder": "Add order",
+  "ui.workspace.viewBill": "View bill"
 }

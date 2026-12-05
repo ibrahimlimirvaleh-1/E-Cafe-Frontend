@@ -2580,5 +2580,22 @@
   "ui.walkIn.capacity": "Tutum: {{count}}",
   "ui.walkIn.alreadyClosed": "Əvvəlki sorğuya aid masa sessiyası artıq bağlanıb. Yeni sessiya açılmadı.",
   "ui.walkIn.closeUnknown": "Bağlama əməliyyatının nəticəsi bilinmir. Eyni sessiyanın bağlanmasını yenidən yoxlayın.",
-  "ui.walkIn.retryClose": "Bağlanmanı yenidən yoxla"
+  "ui.walkIn.retryClose": "Bağlanmanı yenidən yoxla",
+  "ui.workspace.sent": "Göndərilib",
+  "ui.workspace.stages": "Sifariş mərhələləri",
+  "ui.workspace.products": "Məhsul",
+  "ui.workspace.quantity": "Say",
+  "ui.workspace.onPage": "Bu səhifədəki sifarişlər",
+  "ui.workspace.filter": "Sifariş vəziyyəti",
+  "ui.workspace.all": "Hamısı",
+  "ui.workspace.ready": "Hazır",
+  "ui.workspace.active": "Aktiv",
+  "ui.workspace.served": "Təqdim edilən",
+  "ui.workspace.noMatches": "Bu səhifədə seçilmiş vəziyyətdə sifariş yoxdur.",
+  "ui.workspace.summary": "Masa xülasəsi",
+  "ui.workspace.opened": "Başlanğıc",
+  "ui.workspace.total": "Hesabın cəmi",
+  "ui.workspace.remaining": "Qalıq məbləğ",
+  "ui.workspace.addOrder": "Əlavə sifariş",
+  "ui.workspace.viewBill": "Hesaba bax"
 }

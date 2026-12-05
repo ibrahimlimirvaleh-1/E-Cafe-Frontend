@@ -224,7 +224,7 @@ try {
   const pendingBillGets = waiter.state.billGets
   send(waiter, changed(9, 1, 11, 501))
   for (let attempt = 0; waiter.state.billGets === pendingBillGets && attempt < 30; attempt += 1) await wait(100)
-  await waiter.page.getByRole('button', { name: 'Hesab' }).click()
+  await waiter.page.getByRole('button', { name: 'Hesab', exact: true }).click()
   await waiter.page.getByText('7.00 AZN').first().waitFor()
   assert.equal(await waiter.page.getByRole('button', { name: 'Xidməti bitir' }).isDisabled(), true)
   assert.equal(waiter.state.paymentPosts, 0)

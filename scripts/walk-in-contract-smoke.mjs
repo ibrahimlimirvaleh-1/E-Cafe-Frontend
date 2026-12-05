@@ -57,9 +57,12 @@ api.clearWalkInIntent('fixture');check(api.readWalkInIntent('fixture'),null)
 memory.set('fixture',JSON.stringify(request));check(api.readWalkInIntent('fixture'),request)
 delete globalThis.window
 const messages=JSON.parse(fs.readFileSync('docs/walk-in-ui-messages.json','utf8'))
+const workspace=JSON.parse(fs.readFileSync('docs/waiter-workspace-ui-messages.json','utf8'))
 for(const lang of ['az','en','ru']){
   const catalog=JSON.parse(fs.readFileSync(`src/shared/i18n/catalog/${lang}.json`,'utf8'))
   check(Object.keys(messages[lang]),Object.keys(messages.az))
   for(const [key,text] of Object.entries(messages[lang]))check(catalog[key],text)
+  check(Object.keys(workspace[lang]),Object.keys(workspace.az))
+  for(const [key,text] of Object.entries(workspace[lang]))check(catalog[key],text)
 }
 console.log(`PASS ${cases} walk-in contract checks: query/abort, validated options, sanitized stable intent/payload, open/closed replay identity, bodyless closure, numeric/named errors and AZ/EN/RU handoff`)

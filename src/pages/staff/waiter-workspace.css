@@ -1,0 +1,123 @@
+.waiter-sessions-view .waiter-sessions-list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.waiter-sessions-view .waiter-session-row { align-content: start; padding: 20px; gap: 14px; height: 100%; }
+.waiter-sessions-view .waiter-session-row-heading { flex-wrap: wrap; align-items: start; }
+.waiter-sessions-view .waiter-session-table { font-size: 22px; overflow-wrap: anywhere; }
+.waiter-sessions-view .waiter-session-table svg { color: var(--on-surface-variant); }
+.waiter-sessions-view .waiter-session-row-meta { gap: 8px; flex-direction: column; }
+.waiter-session-card-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-top: 12px; border-top: 1px solid var(--outline-variant); color: var(--on-surface-variant); font-size: 12px; }
+.waiter-orders-page .waiter-orders-layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 28px; align-items: start; min-width: 0; }
+.waiter-orders-page .waiter-orders-layout.is-wide { grid-template-columns: minmax(0, 1fr); }
+.waiter-orders-main { display: grid; gap: 16px; min-width: 0; }
+.waiter-session-rail { position: sticky; top: 104px; display: grid; gap: 14px; min-width: 0; padding-left: 24px; border-left: 1px solid var(--outline-variant); }
+.waiter-session-rail header { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--secondary); }
+.waiter-session-rail header span { color: var(--on-surface-variant); font-size: 12px; }
+.waiter-session-rail h2 { margin: 4px 0 0; color: var(--on-surface); font-size: 21px; overflow-wrap: anywhere; }
+.waiter-session-rail dl { display: grid; gap: 14px; padding-block: 16px; margin: 0; border-block: 1px solid var(--outline-variant); }
+.waiter-session-rail dl > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 10px; font-size: 12px; }
+.waiter-session-rail dt { display: flex; align-items: start; gap: 6px; color: var(--on-surface-variant); }
+.waiter-session-rail dt svg { flex: 0 0 auto; }
+.waiter-session-rail dd { margin: 0; text-align: right; color: var(--on-surface); overflow-wrap: anywhere; }
+.waiter-rail-deadline { display: flex; gap: 9px; color: var(--secondary); font-size: 12px; }
+.waiter-rail-deadline svg { flex: 0 0 auto; }
+.waiter-rail-deadline strong { display: block; margin-top: 4px; color: var(--on-surface); font-weight: 600; }
+.waiter-rail-amount, .waiter-rail-balance { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; color: var(--on-surface-variant); font-size: 13px; }
+.waiter-rail-amount strong { color: var(--on-surface); font-size: 22px; text-align: right; overflow-wrap: anywhere; }
+.waiter-rail-balance strong { color: var(--on-surface); font-size: 14px; text-align: right; }
+.waiter-session-rail > .ui-button { width: 100%; min-width: 0; white-space: normal; }
+.waiter-session-rail > .ui-button-primary { background: var(--secondary-container); color: var(--on-secondary-container); border-color: var(--secondary-container); }
+.waiter-orders-page .waiter-orders-history { border-top: 0; margin: 0; padding: 0; gap: 16px; }
+.waiter-orders-page .waiter-orders-history-list { display: grid; gap: 16px; max-height: none; overflow: visible; border: 0; scrollbar-gutter: auto; }
+.waiter-orders-page .waiter-order-row { border: 1px solid var(--outline-variant); border-radius: 8px; background: var(--surface-lowest); overflow: hidden; }
+.waiter-orders-page .waiter-order-row:hover { background: var(--surface-lowest); }
+.waiter-orders-page .waiter-order-row.is-selected { border-color: var(--secondary); }
+.waiter-orders-page .waiter-order-row.is-awaiting-approval { border-left: 3px solid var(--warning); }
+.waiter-orders-page .waiter-order-row-main { grid-template-columns: 24px minmax(0, 1fr) auto; gap: 12px; padding: 18px; }
+.waiter-orders-page .waiter-order-row-main > svg { color: var(--on-surface-variant); }
+.waiter-orders-page .waiter-order-row-main > :nth-child(n) { grid-column: auto; grid-row: auto; }
+.waiter-orders-page .waiter-order-row-main > :last-child { white-space: normal; max-width: 180px; }
+.waiter-orders-page .waiter-order-history-id strong { font-size: 15px; }
+.waiter-orders-page .waiter-order-history-id small { line-height: 1.45; font-size: 12px; }
+.waiter-order-card-status { padding: 5px 8px; border-radius: 4px; color: var(--on-surface-variant); background: var(--surface-low); font-size: 12px; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.waiter-order-card-status.status-2004, .waiter-order-card-status.status-2005, .waiter-order-card-status.status-2006 { color: var(--success); background: var(--success-bg); }
+.waiter-order-card-status.status-2002, .waiter-order-card-status.status-2003, .waiter-order-card-status.status-2009 { color: var(--warning); background: var(--warning-bg); }
+.waiter-order-card-status.status-2007 { color: var(--error); background: var(--error-container); }
+.waiter-order-contents { padding-inline: 18px; min-width: 0; }
+.waiter-order-stages { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 0 0 16px; padding: 0; list-style: none; }
+.waiter-order-stages li { display: flex; align-items: start; gap: 3px; padding-top: 8px; border-top: 2px solid var(--outline-variant); font-size: 11px; line-height: 1.4; color: var(--on-surface-variant); overflow-wrap: anywhere; }
+.waiter-order-stages li svg { flex: 0 0 auto; }
+.waiter-order-stages .is-past { color: var(--success); border-color: var(--success); }
+.waiter-order-stages .is-current { color: var(--secondary); border-color: var(--secondary); font-weight: 700; }
+.waiter-order-products { width: 100%; table-layout: fixed; border-collapse: collapse; color: var(--on-surface); font-size: 13px; }
+.waiter-order-products th { color: var(--on-surface-variant); font-weight: 500; }
+.waiter-order-products th, .waiter-order-products td { padding: 10px 6px; border-bottom: 1px solid var(--outline-variant); text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.waiter-order-products th:first-child, .waiter-order-products td:first-child { text-align: left; padding-left: 0; width: 43%; }
+.waiter-order-products th:nth-child(2) { width: 10%; }
+.waiter-order-products th:last-child, .waiter-order-products td:last-child { padding-right: 0; }
+.waiter-order-products td strong { font-weight: 500; }
+.waiter-order-products td small { display: block; color: var(--on-surface-variant); font-size: 11px; margin-top: 4px; }
+.waiter-order-products td .waiter-product-mobile-price { display: none; }
+.waiter-order-products caption { position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+.waiter-order-card-note { color: var(--on-surface-variant); font-size: 12px; overflow-wrap: anywhere; }
+.waiter-order-card-total { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 18px; color: var(--on-surface-variant); font-size: 12px; }
+.waiter-order-card-total strong { color: var(--on-surface); font-size: 16px; font-variant-numeric: tabular-nums; }
+.waiter-orders-page .waiter-order-row-actions { padding: 0 18px 16px; }
+.waiter-order-filters { display: grid; gap: 7px; min-width: 0; }
+.waiter-order-filters > span { font-size: 11px; color: var(--on-surface-variant); }
+.waiter-order-filters > div { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 6px; background: var(--surface-low); }
+.waiter-order-filters button { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 40px; padding: 8px 10px; min-width: 0; border: 0; border-radius: 4px; background: transparent; color: var(--on-surface-variant); font: inherit; font-size: 12px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.waiter-order-filters button[aria-pressed=true] { background: var(--surface-lowest); color: var(--on-surface); }
+.waiter-order-filters button span { flex: 0 0 auto; padding: 2px 5px; background: var(--outline-variant); border-radius: 3px; font-size: 10px; }
+.waiter-order-filters button:focus-visible { outline: 2px solid var(--secondary); outline-offset: 1px; }
+.waiter-orders-page .waiter-orders-compose { padding-top: 0; grid-template-columns: minmax(0, 1fr) minmax(320px, 380px); }
+.waiter-orders-page .waiter-orders-menu-list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; max-height: none; overflow: visible; scrollbar-gutter: auto; }
+.waiter-orders-page .waiter-orders-menu-item { grid-template-columns: minmax(0, 1fr) 40px; align-content: start; padding: 14px; gap: 12px; border: 1px solid var(--outline-variant); border-radius: 8px; background: var(--surface-lowest); }
+.waiter-product-art { position: relative; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 6px; background: var(--warning-bg); color: var(--secondary); overflow: hidden; }
+.waiter-product-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.waiter-product-art img[hidden] { display: none; }
+.waiter-orders-page .waiter-orders-menu-item > .waiter-product-art, .waiter-orders-page .waiter-orders-menu-item > div { grid-column: 1 / -1; }
+.waiter-orders-page .waiter-orders-menu-item > div { min-height: 45px; }
+.waiter-orders-page .waiter-orders-menu-item > strong { white-space: normal; overflow-wrap: anywhere; }
+.waiter-orders-page .waiter-orders-menu-item > .ui-button { justify-self: end; width: 40px; height: 40px; }
+.waiter-orders-page .waiter-orders-cart { position: sticky; top: 104px; }
+@media (max-width: 1100px) {
+  .waiter-sessions-view .waiter-sessions-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .waiter-orders-page .waiter-orders-menu-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+  .waiter-orders-page .waiter-orders-layout { grid-template-columns: minmax(0, 1fr); }
+  .waiter-session-rail { position: static; padding: 20px 0 0; border-left: 0; border-top: 1px solid var(--outline-variant); }
+  .waiter-orders-page .waiter-orders-compose { grid-template-columns: minmax(0, 1fr); }
+  .waiter-orders-page .waiter-orders-cart { position: static; }
+  .waiter-session-rail dl { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .waiter-session-rail dl > div { grid-template-columns: minmax(0, 1fr); }
+  .waiter-session-rail dd { text-align: left; }
+  .waiter-orders-page .waiter-orders-menu-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .waiter-sessions-view .waiter-sessions-list { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .waiter-sessions-view .waiter-session-row { padding: 16px; }
+  .waiter-orders-page .waiter-order-row-main { grid-template-columns: 20px minmax(0, 1fr); padding: 14px; gap: 10px; }
+  .waiter-orders-page .waiter-order-row-main > .waiter-order-card-status { grid-column: 2; text-align: left; justify-self: start; max-width: 100%; }
+  .waiter-order-contents { padding-inline: 14px; }
+  .waiter-order-stages { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .waiter-order-stages li { display: block; font-size: 11px; }
+  .waiter-order-stages li svg { display: none; }
+  .waiter-order-products { font-size: 12px; }
+  .waiter-order-products .waiter-product-unit { display: none; }
+  .waiter-order-products td .waiter-product-mobile-price { display: block; }
+  .waiter-order-products th:first-child { width: 52%; }
+  .waiter-order-products th:nth-child(2) { width: 14%; }
+  .waiter-order-card-total { padding-inline: 14px; }
+  .waiter-orders-page .waiter-order-row-actions { padding: 0 14px 14px; }
+  .waiter-order-filters > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .waiter-order-filters button { min-height: 44px; }
+  .waiter-session-rail dl { grid-template-columns: minmax(0, 1fr); }
+  .waiter-session-rail dl > div { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .waiter-session-rail dd { text-align: right; }
+  .waiter-orders-page .waiter-orders-menu-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .waiter-orders-page .waiter-orders-menu-item { padding: 12px; gap: 10px; }
+  .waiter-orders-page .waiter-orders-menu-item > .ui-button { width: 44px; height: 44px; }
+}
+@media (max-width: 360px) {
+  .waiter-orders-page .waiter-orders-menu-list { grid-template-columns: minmax(0, 1fr); }
+}

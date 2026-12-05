@@ -63,14 +63,14 @@ async function fixture(role=4,language='az'){
   if(p.endsWith('/table-sessions/mine/ready-orders'))return response(route,{items:[],pageIndex:1,totalPages:0,totalCount:0})
   if(p.endsWith('/table-sessions/close-reviews'))return response(route,{items:state.open?[{...session(),requiresCloseReview:true,closeReviewDueAt:stamp}]:[],pageIndex:1,totalPages:1,totalCount:state.open?1:0})
   if(p.endsWith('/table-sessions/mine/22'))return state.hideClosed&&!state.open?failure(route,'NotFound',404):response(route,session())
-  if(p.endsWith('/public/restaurants/1/menu'))return response(route,[{id:1,name:'Drinks',isActive:true,items:[{id:1,name:'Tea',price:5,isActive:true}]}])
+  if(p.endsWith('/public/restaurants/1/menu'))return response(route,[{id:1,name:'Drinks',isActive:true,items:[{id:1,name:'Tea',price:5,isActive:true,imageUrl:state.photoUrl}]}])
   if(p.endsWith('/table-sessions/22/orders')&&req.method()==='POST'){state.phase=2001;return response(route,order())}
   if(p.endsWith('/table-sessions/22/orders'))return response(route,{items:state.phase?[order()]:[],pageIndex:1,totalPages:1,totalCount:state.phase?1:0})
   if(p.endsWith('/table-sessions/22/orders/501'))return response(route,order())
   if(p.endsWith('/orders/501/send-to-kitchen')){state.phase=2002;return response(route,order())}
   if(p.endsWith('/orders/501/serve')){state.phase=2005;return response(route,order())}
   if(p.endsWith('/table-sessions/22/bill')){
-   const total=state.phase?5:0,unserved=Boolean(state.phase&&state.phase!==2005),pending=state.payment?.statusId===3001
+   const total=state.billTotal??(state.phase?5:0),unserved=Boolean(state.phase&&state.phase!==2005),pending=state.payment?.statusId===3001
    return response(route,{tableSessionId:22,restaurantId:1,reservationId:null,currencyCode:'AZN',totalAmount:total,depositCreditAmount:0,paidAmount:state.paid?total:0,remainingAmount:state.paid?0:total,hasUnservedOrders:unserved,isOpen:state.open,enabled:true,isTest:true,canPay:total>0&&!state.paid&&!pending&&!unserved,canClose:(!total||state.paid)&&!unserved&&!pending&&!state.payment?.requiresRefund,latestPayment:state.payment})
   }
   if(p.endsWith('/bill/checkout')){state.payment={id:91,tableSessionId:22,amount:5,currencyCode:'AZN',statusId:3001,status:'Pending',isTest:true,requiresRefund:false};return response(route,state.payment)}
@@ -250,6 +250,56 @@ try{
   await other.getByRole('button',{name:'Masa aç',exact:true}).click();await other.getByRole('radio').first().waitFor()
   check(await other.getByRole('dialog').getByText(messages.az['ui.walkIn.pending']).count(),0,'old session intent isolated from new login')
   check(state.opens.length,1);check(state.errors,[]);await context.close()
+ }
+ {
+  const {page,context,state}=await fixture();state.open=true;state.phase=2004;state.billTotal=129.75
+  await page.goto(`${origin}/waiter/restaurants/1/sessions/22/orders`)
+  await page.locator('.waiter-order-products').waitFor()
+  await page.locator('.waiter-session-rail').getByText('129.75 AZN',{exact:true}).first().waitFor()
+  check(await page.locator('.waiter-order-products tbody tr').count(),1,'products visible without detail click')
+  check(await page.locator('.waiter-order-stages [aria-current=step]').innerText(),'Hazırdır')
+  const filters=page.getByRole('group',{name:'Sifariş vəziyyəti',exact:true})
+  await filters.getByRole('button',{name:/^Aktiv/}).click()
+  check(await page.locator('.waiter-order-row').count(),0,'local filter does not fabricate data')
+  await filters.getByRole('button',{name:/^Hazır/}).click()
+  check(await page.locator('.waiter-order-row').count(),1)
+  check(state.requests.filter(r=>r.method==='POST'&&!r.path.endsWith('/user/refresh')).length,0,'presentation makes no mutations')
+  await page.locator('.waiter-session-rail').getByRole('button',{name:'Əlavə sifariş'}).click()
+  await page.getByRole('button',{name:'Tea əlavə et'}).waitFor()
+  check(state.requests.some(r=>r.path.endsWith('/orders')&&r.method==='POST'),false,'CTA only opens existing compose')
+  await context.close()
+ }
+ for(const phase of [2001,2007,2009,9999]){
+  const {page,context,state}=await fixture();state.open=true;state.phase=phase
+  await page.goto(`${origin}/waiter/restaurants/1/sessions/22/orders`);await page.locator('.waiter-order-products').waitFor()
+  check(await page.locator('.waiter-order-stages').count(),0,'unsent/cancelled/pending/unknown orders do not claim kitchen progress')
+  check(state.errors,[]);await context.close()
+ }
+ {
+  const {page,context,state}=await fixture();state.open=true;state.photoUrl='/ecafe-icon.png'
+  await page.goto(`${origin}/waiter/restaurants/1/sessions/22/orders?tab=new`)
+  const image=page.locator('.waiter-product-art img');await image.waitFor()
+  await image.evaluate(el=>el.complete?undefined:new Promise(resolve=>el.addEventListener('load',resolve,{once:true})))
+  check(await image.evaluate(el=>el.naturalWidth>0),true,'API-supplied local image loads')
+  state.photoUrl='/missing-product.png';await page.getByRole('button',{name:'Menyunu yenilə'}).click()
+  await page.locator('.waiter-product-art img[hidden]').waitFor({state:'attached'})
+  check(await page.locator('.waiter-product-art > svg').isVisible(),true,'broken image has a library icon fallback')
+  await context.close()
+ }
+ for(const language of ['az','en','ru']){
+  const {page,context,state}=await fixture(4,language);state.open=true;state.phase=2004
+  for(const view of ['tables','orders','new','bill']){
+   await page.goto(view==='tables'?`${origin}/waiter?view=tables`:`${origin}/waiter/restaurants/1/sessions/22/orders?tab=${view}`)
+   await page.locator(view==='tables'?'.waiter-session-row':view==='orders'?'.waiter-order-products':view==='new'?'.waiter-orders-menu-item':'.session-bill').first().waitFor()
+   await page.addStyleTag({content:'*,*::before,*::after{transition:none!important;animation:none!important}'})
+   for(const [width,height] of [[1440,1000],[390,900],[320,900]])for(const theme of ['light','dark']){
+    await page.setViewportSize({width,height});await page.evaluate(value=>document.documentElement.dataset.theme=value,theme)
+    check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,`${view} ${language} ${width} no horizontal overflow`)
+    check(await page.locator('.staff-page').evaluate(node=>[...node.querySelectorAll('button,input,select,table')].filter(el=>el.getClientRects().length).every(el=>{const r=el.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1})),true,'visible controls fit')
+    await page.screenshot({path:path.join(shots,`workspace-${view}-${language}-${width}-${theme}.png`),fullPage:true})
+   }
+  }
+  check(state.errors,[]);await context.close()
  }
  for(const language of ['az','en','ru']){
   const {page,context,state}=await fixture(4,language),dialog=await start(page,language);await choose(dialog)
