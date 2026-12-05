@@ -213,6 +213,8 @@ export const endpoints = {
       `/restaurants/${restaurantId}/table-sessions/${sessionId}/orders/${orderId}/serve`,
     cancelOrder: (restaurantId: string, sessionId: number, orderId: number) =>
       `/restaurants/${restaurantId}/table-sessions/${sessionId}/orders/${orderId}/cancel`,
+    cancelOrderItems: (restaurantId: string, sessionId: number, orderId: number) =>
+      `/restaurants/${restaurantId}/table-sessions/${sessionId}/orders/${orderId}/cancel-items`,
     cancellationRequest: (restaurantId: string, sessionId: number, orderId: number) =>
       `/restaurants/${restaurantId}/table-sessions/${sessionId}/orders/${orderId}/cancellation-request`,
     forwardCancellationRequest: (restaurantId: string, sessionId: number, orderId: number) =>
@@ -230,6 +232,7 @@ export const endpoints = {
     orders: (sessionId: number) => `/public/table-sessions/${sessionId}/orders`,
     orderDetail: (sessionId: number, orderId: number) => `/public/table-sessions/${sessionId}/orders/${orderId}`,
     cancelOrder: (sessionId: number, orderId: number) => `/public/table-sessions/${sessionId}/orders/${orderId}/cancel`,
+    cancelOrderItems: (sessionId: number, orderId: number) => `/public/table-sessions/${sessionId}/orders/${orderId}/cancel-items`,
     cancellationRequest: (sessionId: number, orderId: number) =>
       `/public/table-sessions/${sessionId}/orders/${orderId}/cancellation-request`,
   },

@@ -100,9 +100,10 @@ function commonRoute(roleId, route, pathname) {
   if (pathname === '/api/v1/profile') return response(route, { userId: String(roleId), name: 'QA', surname: 'User', roleId, restaurantId: roleId === 5 ? null : 1, isActive: true, profiles: [{ restaurantId: roleId === 5 ? null : 1, restaurantName: 'Test Restaurant', roleId, roleName: roleId === 5 ? 'Customer' : roleId === 4 ? 'Waiter' : 'Kitchen', isActive: true }] })
   if (pathname === '/api/v1/localization/preference') return response(route, { language: 'az' })
   if (pathname.startsWith('/api/v1/localization/dictionaries/')) return response(route, { language: 'az', version: 'v1', fallbackLanguage: 'az', messages: {} })
-  if (pathname.endsWith('/notifications')) {
+  if (pathname.endsWith('/notifications') || pathname.endsWith('/notifications/paged')) {
     const orderId = roleId === 5 ? 301 : roleId === 4 ? 401 : 501
-    return response(route, [{ id: `notification-${roleId}`, restaurantId: 1, title: 'Ləğv sorğusu', message: 'Sifariş yeniləndi', typeId: 1, typeName: 'OrderCancellationRequest', channelId: 1, statusId: 1, isRead: true, payloadJson: JSON.stringify({ section: 'order-cancellation-request', restaurantId: 1, tableSessionId: roleId === 5 ? 21 : 11, orderId }), relatedEntityType: 'Order', relatedEntityId: orderId, createdAt: now }])
+    const items = [{ id: `notification-${roleId}`, restaurantId: 1, title: 'Ləğv sorğusu', message: 'Sifariş yeniləndi', typeId: 1, typeName: 'OrderCancellationRequest', channelId: 1, statusId: 1, isRead: true, payloadJson: JSON.stringify({ section: 'order-cancellation-request', restaurantId: 1, tableSessionId: roleId === 5 ? 21 : 11, orderId }), relatedEntityType: 'Order', relatedEntityId: orderId, createdAt: now }]
+    return response(route, pathname.endsWith('/paged') ? { items, pageIndex: 1, totalPages: 1, totalCount: 1, hasPreviousPage: false, hasNextPage: false } : items)
   }
   if (pathname.endsWith('/unread-count')) return response(route, { count: 0 })
   return null

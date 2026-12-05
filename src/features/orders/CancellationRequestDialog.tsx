@@ -10,10 +10,11 @@ import { Button } from '../../shared/ui/Button'
 import type { CancellationOperation, RequestableOrder } from './useCancellationRequestAction'
 import { CancellationRequestInfo } from './CancellationRequestInfo'
 import { parseStockReturnQuantity, remainingStockQuantity, scaledStockQuantity } from './stockReturnQuantity'
+import { remainingOrderQuantity } from './orderItemCancellation'
 import './cancellation-request.css'
 
 type Props = {
-  order: RequestableOrder & { items: { name: string; quantity: number }[] }
+  order: RequestableOrder & { items: { name: string; quantity: number; cancelledQuantity?: number }[] }
   operation: CancellationOperation
   busy: boolean
   error: string
@@ -167,7 +168,7 @@ export function CancellationRequestDialog({ order, operation, busy, error, uncer
             return <div className="cancellation-stock-row" key={ingredient.inventoryItemId}><strong className="cancellation-stock-name">{ingredient.name}</strong><span data-label={i18n.t('ui.partialStockReturn.consumed')}>{ingredient.consumedQuantity} {unit}</span><label data-label={i18n.t('ui.partialStockReturn.return')}><input ref={(element) => { if (element) inputRefs.current.set(ingredient.inventoryItemId, element); else inputRefs.current.delete(ingredient.inventoryItemId) }} type="text" inputMode="decimal" autoComplete="off" value={raw} disabled={busy} aria-label={i18n.t('ui.partialStockReturn.returnFor', { name: ingredient.name })} aria-invalid={validation?.target === ingredient.inventoryItemId} onChange={(event) => { setReturnInputs((current) => ({ ...current, [ingredient.inventoryItemId]: event.target.value })); setValidation(null) }} /><small>{unit}</small></label><span data-label={i18n.t('ui.partialStockReturn.usedOrLost')}>{validQuantity ? `${remainingStockQuantity(ingredient.consumedQuantity, parsed)} ${unit}` : i18n.t('ui.partialStockReturn.awaitingQuantity')}</span>{validation?.target === ingredient.inventoryItemId ? <small className="order-cancel-error cancellation-stock-row-error" role="alert">{validation.message}</small> : null}</div>
           })}</div> : null}
         </section> : null}
-        <ul className="cancellation-request-products">{order.items.map((item, index) => <li key={`${item.name}:${index}`}>{item.quantity} × {item.name}</li>)}</ul>
+        {!order.cancellationRequest?.items ? <ul className="cancellation-request-products">{order.items.filter(item => remainingOrderQuantity(item) > 0).map((item, index) => <li key={`${item.name}:${index}`}>{remainingOrderQuantity(item)} × {item.name}</li>)}</ul> : null}
         {order.cancellationRequest ? <CancellationRequestInfo request={order.cancellationRequest} /> : null}
       </div>
       <footer className="reservation-action-dialog-actions"><Button type="button" variant="secondary" disabled={busy} onClick={onClose}>{i18n.t('ui.common.close')}</Button><Button type="button" variant={isApproval ? 'danger' : 'primary'} disabled={busy} onClick={confirm}>{busy ? i18n.t('ui.cancellationRequest.wait') : isLocked ? i18n.t('ui.orderCancel.retry') : decisionChoice === null ? i18n.t('ui.cancellationRequest.chooseDecision') : i18n.t(`ui.cancellationRequest.confirm.${operation}`)}</Button></footer>

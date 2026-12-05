@@ -10,7 +10,7 @@ export type CancellableOrder = {
   cancelledAt: string | null
   cancellationReason: string | null
   subtotal: number
-  items: { name: string; quantity: number }[]
+  items: { name: string; quantity: number; cancelledQuantity?: number }[]
 }
 
 type Intent<T> = { scope: string; order: T; tableName: string; visible: boolean; uncertainReason: string | null }
