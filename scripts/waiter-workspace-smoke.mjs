@@ -199,7 +199,8 @@ try {
   await actionToast.waitFor({ state: 'detached', timeout: 6500 })
   await unsentRow.evaluate((node) => { node.dataset.refreshIdentity = 'preserved' })
   const scrollBeforeRefresh = await page.evaluate(() => scrollY)
-  await page.getByRole('button', { name: 'Sifarişləri yenilə' }).click()
+  // Trigger refresh without Playwright scrolling the expanded card list to the toolbar.
+  await page.getByRole('button', { name: 'Sifarişləri yenilə' }).evaluate(button => button.click())
   await page.waitForTimeout(350)
   assert.equal(await unsentRow.getAttribute('data-refresh-identity'), 'preserved')
   assert.equal(await page.evaluate(() => scrollY), scrollBeforeRefresh)
@@ -235,7 +236,7 @@ try {
   assert.equal(await page.locator('.waiter-orders-cart-line').count(), 0)
   await page.getByRole('button', { name: 'Tea əlavə et' }).click()
   assert.equal(await page.locator('.waiter-orders-cart-line').count(), 1)
-  await page.getByRole('button', { name: 'Hesab' }).click()
+  await page.getByRole('button', { name: 'Hesab', exact: true }).click()
   assert.equal(await page.getByRole('button', { name: 'Xidməti bitir' }).count(), 0)
   await page.getByRole('link', { name: 'Açıq masalar' }).click()
   pendingPayment = true
@@ -248,7 +249,7 @@ try {
   await page.getByRole('link', { name: 'Açıq masalar' }).click()
   pendingPayment = false
   await page.locator('.waiter-session-row').first().click()
-  await page.getByRole('button', { name: 'Hesab' }).click()
+  await page.getByRole('button', { name: 'Hesab', exact: true }).click()
   assert.equal(await page.getByRole('button', { name: 'Xidməti bitir' }).isDisabled(), true)
   assert.equal(completePosts, 0)
   await page.getByRole('button', { name: /Yeni sifariş · 1/ }).click()
@@ -261,7 +262,7 @@ try {
   assert.equal(await page.locator('.waiter-orders-cart-line').count(), 0)
   assert.equal(createPosts, 1)
   billScenario = 'unpaid7'
-  await page.getByRole('button', { name: 'Hesab' }).click()
+  await page.getByRole('button', { name: 'Hesab', exact: true }).click()
   await page.getByRole('button', { name: 'Hesabı yenilə' }).click()
   await page.getByText('7.00 AZN').first().waitFor()
   assert.equal(await page.getByRole('button', { name: 'Xidməti bitir' }).isDisabled(), true)
@@ -272,7 +273,7 @@ try {
   await page.getByRole('button', { name: /^Yeni sifariş/ }).click()
   await page.getByText('Hesab hələ təsdiqlənməyib.', { exact: false }).waitFor()
   assert.equal(await page.getByRole('button', { name: 'Tea əlavə et' }).isDisabled(), true)
-  await page.getByRole('button', { name: 'Hesab' }).click()
+  await page.getByRole('button', { name: 'Hesab', exact: true }).click()
   billScenario = 'covered7'
   await page.getByRole('button', { name: 'Hesabı yenilə' }).click()
   await page.getByText('7.00 AZN depozit hesabı tam qarşılayır. Əlavə ödəniş tələb olunmur.').waitFor()

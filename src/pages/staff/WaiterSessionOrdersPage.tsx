@@ -1,5 +1,5 @@
 import { i18n } from '../../shared/i18n/i18n'
-import { ArrowLeft, Ban, CircleCheck, LoaderCircle, Minus, Plus, RefreshCw, Search, SendHorizontal, ShoppingBasket, Table2, Trash2, UsersRound, X } from 'lucide-react'
+import { ArrowLeft, Ban, Check, CircleCheck, Clock3, LoaderCircle, Minus, Plus, ReceiptText, RefreshCw, Search, SendHorizontal, ShoppingBasket, Table2, Trash2, UsersRound, UtensilsCrossed, Wallet, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import type { MenuItem } from '../../entities/types'
@@ -29,6 +29,7 @@ import { StatusMessage } from '../../shared/ui/StatusMessage'
 import { useOrderInvalidation } from '../../shared/realtime/useOrderInvalidation'
 import './waiter-orders.css'
 import { walkInSessionStatus } from '../../features/walkIn/walkInIntent'
+import './waiter-workspace.css'
 
 type CartLine = WaiterDraftLine
 type OrderDetail = { kind: 'found'; order: SessionOrderResponse } | { kind: 'missing' }
@@ -44,6 +45,17 @@ function money(amount: number) {
 
 function isPendingCustomerOrder(order: SessionOrderResponse) {
   return order.sourceId === 1 && order.statusId === orderStatusId.pendingWaiterConfirmation && !order.sentToKitchenAt
+}
+
+function OrderContents({ order, sentAt }: { order: SessionOrderResponse; sentAt: string | null }) {
+  const stages: number[] = [orderStatusId.created, orderStatusId.accepted, orderStatusId.preparing, orderStatusId.ready, orderStatusId.served]
+  const position = order.statusId === orderStatusId.closed ? stages.length - 1 : stages.indexOf(order.statusId)
+  const labels = ['ui.workspace.sent', 'ui.orderStatus.accepted', 'ui.orderStatus.preparing', 'ui.orderStatus.ready', 'ui.orderStatus.served']
+  return <div className="waiter-order-contents">
+    {sentAt && position >= 0 ? <ol className="waiter-order-stages" aria-label={i18n.t('ui.workspace.stages')}>{labels.map((key, index) => <li key={key} className={index < position || order.statusId === orderStatusId.closed ? 'is-past' : index === position ? 'is-current' : ''} aria-current={index === position ? 'step' : undefined}>{index < position ? <Check size={12} aria-hidden="true" /> : null}<span>{i18n.t(key)}</span></li>)}</ol> : null}
+    <table className="waiter-order-products"><caption className="visually-hidden">{i18n.t('ui.workspace.products')} #{order.id}</caption><thead><tr><th scope="col">{i18n.t('ui.workspace.products')}</th><th scope="col">{i18n.t('ui.workspace.quantity')}</th><th scope="col" className="waiter-product-unit">{i18n.t('ui.pages.admin.menu_management_page.qiymet_67850f')}</th><th scope="col">{i18n.t('ui.pages.staff.waiter_session_orders_page.mebleg_3d95ed')}</th></tr></thead><tbody>{order.items.map(line => <tr key={line.id}><td><strong>{line.name}</strong><small className="waiter-product-mobile-price">{money(line.unitPrice)}</small>{line.note ? <small>{line.note}</small> : null}</td><td>{line.quantity}</td><td className="waiter-product-unit">{money(line.unitPrice)}</td><td>{money(line.lineTotal)}</td></tr>)}</tbody></table>
+    {order.note ? <p className="waiter-order-card-note">{order.note}</p> : null}
+  </div>
 }
 
 // Seçilmiş sifarişin dəyişməz məzmununu göstərir; onClose yalnız detalı bağlayır.
@@ -109,6 +121,7 @@ function SessionOrderWorkspace({ userId, restaurantId, sessionId }: { userId: st
   const [search, setSearch] = useState('')
   const [categoryId, setCategoryId] = useState('all')
   const [page, setPage] = useState(1)
+  const [orderFilter, setOrderFilter] = useState<'all' | 'ready' | 'active' | 'served'>('all')
   const [reloadKey, setReloadKey] = useState(0)
   const [menuRevision, setMenuRevision] = useState(0)
   const [ordersRevision, setOrdersRevision] = useState(0)
@@ -267,6 +280,12 @@ function SessionOrderWorkspace({ userId, restaurantId, sessionId }: { userId: st
     return priority(left) - priority(right)
   })
   const pendingCustomerCount = visibleOrders.filter(isPendingCustomerOrder).length
+  const filterOrders = (filter: typeof orderFilter) => visibleOrders.filter(record => {
+    const order = displayOrder(record)
+    const activeStatuses: number[] = [orderStatusId.created, orderStatusId.accepted, orderStatusId.preparing, orderStatusId.pendingWaiterConfirmation, orderStatusId.scheduled]
+    return filter === 'all' || (filter === 'ready' ? order.statusId === orderStatusId.ready : filter === 'served' ? order.statusId === orderStatusId.served || order.statusId === orderStatusId.closed : activeStatuses.includes(order.statusId))
+  })
+  const filteredOrders = filterOrders(orderFilter)
   const pendingBody = pendingIntent ? JSON.parse(pendingIntent.payload) as CreateSessionOrderRequest : null
   const uncertainOrderConfirmed = uncertainOrderId !== null && Boolean(
     (selectedOrderRecord?.id === uncertainOrderId && selectedOrderRecord.sentToKitchenAt) ||
@@ -500,6 +519,7 @@ function SessionOrderWorkspace({ userId, restaurantId, sessionId }: { userId: st
     {sessionUnavailable && detail.error ? <StatusMessage tone="danger" autoHideMs={false}>{detail.error}</StatusMessage> : null}
     {sessionUnavailable && menu.error ? <StatusMessage tone="danger" autoHideMs={false}>{menu.error}</StatusMessage> : null}
     {session.data && !sessionUnavailable ? <div className="waiter-orders-session"><span><Table2 size={17} aria-hidden="true" /><strong>{session.data.tableName || `Masa-${session.data.tableNo}`}</strong></span><span>{session.data.reservationId === null ? i18n.t('ui.walkIn.label') : session.data.customerName || 'Ad qeyd olunmayıb'}</span><span><UsersRound size={16} aria-hidden="true" />{session.data.peopleCount == null ?i18n.t('ui.pages.staff.waiter_session_orders_page.qonaq_sayi_qeyd_olunmayib_98c6e4') : i18n.t('ui.count.guests', { count: session.data.peopleCount })}</span>{session.data.reservationId === null && session.data.mustVacateAt ? <span>{i18n.t('ui.walkIn.departBy')} {formatReservationDateTime(session.data.mustVacateAt, session.data.timeZone)}</span> : null}</div> : null}
+    <div className={`waiter-orders-layout${activeTab !== 'orders' ? ' is-wide' : ''}`}><div className="waiter-orders-main">
     {session.data && !sessionUnavailable ? <div className="waiter-workspace-tabs" role="group" aria-label={i18n.t('ui.waiter.workspaceTabs')}>
       <button type="button" aria-pressed={activeTab === 'orders'} className={activeTab === 'orders' ? 'is-active' : ''} onClick={() => setActiveTab('orders')}>{i18n.t('ui.pages.staff.waiter_session_orders_page.sifarisler_0b5f10')}</button>
       <button type="button" aria-pressed={activeTab === 'new'} className={activeTab === 'new' ? 'is-active' : ''} onClick={() => setActiveTab('new')}>{i18n.t('ui.pages.staff.waiter_session_orders_page.yeni_sifaris_aac4a7')}{itemCount ? ` · ${itemCount}` : ''}</button>
@@ -532,7 +552,7 @@ function SessionOrderWorkspace({ userId, restaurantId, sessionId }: { userId: st
         {menu.isLoading ? <p role="status">{i18n.t('ui.pages.staff.waiter_session_orders_page.menyu_yuklenir_b8bb64')}</p> : null}
         {menu.error ? <StatusMessage tone="danger" autoHideMs={false}>{menu.error}</StatusMessage> : null}
         {menu.hasData && !menu.error && visibleItems.length === 0 ? <p className="waiter-orders-muted">{i18n.t('ui.pages.staff.waiter_session_orders_page.uygun_mehsul_tapilmadi_5efc83')}</p> : null}
-        <div className="waiter-orders-menu-list">{visibleItems.map((item) => <div className="waiter-orders-menu-item" key={item.id}><div><strong>{item.name}</strong><span>{item.categoryName || 'Menyu'}</span></div><strong>{money(item.price)}</strong><Button type="button" variant="secondary" disabled={!canEdit} onClick={() => addItem(item)} title={`${item.name} əlavə et`} aria-label={`${item.name} əlavə et`}><Plus size={17} /></Button></div>)}</div>
+        <div className="waiter-orders-menu-list">{visibleItems.map((item) => <div className="waiter-orders-menu-item" key={item.id}><span className="waiter-product-art"><UtensilsCrossed size={24} aria-hidden="true" />{item.image && !item.image.startsWith('https://images.unsplash.com/photo-1546069901-ba9599a7e63c') ? <img key={item.image} src={item.image} alt="" loading="lazy" onError={event => { event.currentTarget.hidden = true }} /> : null}</span><div><strong>{item.name}</strong><span>{item.categoryName || 'Menyu'}</span></div><strong>{money(item.price)}</strong><Button type="button" variant="secondary" disabled={!canEdit} onClick={() => addItem(item)} title={`${item.name} əlavə et`} aria-label={`${item.name} əlavə et`}><Plus size={17} /></Button></div>)}</div>
       </section>
       <section className="waiter-orders-cart" aria-label={i18n.t('ui.pages.staff.waiter_session_orders_page.yeni_sifaris_aac4a7')}>
         <div className="waiter-orders-section-heading"><div><h2>{i18n.t('ui.pages.staff.waiter_session_orders_page.yeni_sifaris_aac4a7')}</h2><span>{i18n.t('ui.count.items', { count: itemCount })}</span></div><ShoppingBasket size={18} aria-hidden="true" /></div>
@@ -548,11 +568,15 @@ function SessionOrderWorkspace({ userId, restaurantId, sessionId }: { userId: st
       <div className="waiter-orders-section-heading"><div><h2>{i18n.t('ui.pages.staff.waiter_session_orders_page.sifarisler_0b5f10')}</h2><span>{orderPage ? `${orderPage.totalCount} sifariş` : ''}</span>{pendingCustomerCount > 0 ? <span className="waiter-orders-pending-count">{i18n.t('ui.waiter.pendingCustomerOrders', { count: pendingCustomerCount })}</span> : null}</div><Button type="button" variant="secondary" title={i18n.t('ui.pages.staff.waiter_session_orders_page.sifarisleri_yenile_870c48')} aria-label={i18n.t('ui.pages.staff.waiter_session_orders_page.sifarisleri_yenile_870c48')} onClick={() => setOrdersRevision((value) => value + 1)}><RefreshCw size={17} /></Button></div>
       {orders.isLoading && !orderPage ? <p role="status">{i18n.t('ui.pages.staff.waiter_session_orders_page.sifarisler_yuklenir_917624')}</p> : null}
       {orders.error ? <StatusMessage tone="danger" autoHideMs={false}>{i18n.t('ui.pages.staff.waiter_session_orders_page.sifaris_siyahisi_yenilenmedi_085ed1')} {orders.error}</StatusMessage> : null}
+      {orderPage ? <div className="waiter-order-filters"><span>{i18n.t('ui.workspace.onPage')}</span><div role="group" aria-label={i18n.t('ui.workspace.filter')}>{(['all', 'ready', 'active', 'served'] as const).map(filter => <button type="button" key={filter} aria-pressed={orderFilter === filter} onClick={() => setOrderFilter(filter)}>{i18n.t(`ui.workspace.${filter}`)}<span>{filterOrders(filter).length}</span></button>)}</div></div> : null}
       {orderPage && visibleOrders.length === 0 ? <p className="waiter-orders-muted">{i18n.t('ui.pages.staff.waiter_session_orders_page.bu_masa_ucun_sifaris_yoxdur_67bbfa')}</p> : null}
-      {visibleOrders.length > 0 ? <div className="waiter-orders-history-list"><div className="waiter-orders-history-columns" aria-hidden="true"><span>{i18n.t('ui.pages.staff.waiter_session_orders_page.sifaris_23da3b')}</span><span>{i18n.t('ui.pages.staff.waiter_session_orders_page.yaradilib_526f2e')}</span><span>{i18n.t('ui.pages.staff.waiter_session_orders_page.miqdar_77c299')}</span><span>{i18n.t('ui.pages.staff.waiter_session_orders_page.mebleg_3d95ed')}</span></div>{visibleOrders.map((record) => {
+      {orderPage && visibleOrders.length > 0 && filteredOrders.length === 0 ? <p className="waiter-orders-muted">{i18n.t('ui.workspace.noMatches')}</p> : null}
+      {filteredOrders.length > 0 ? <div className="waiter-orders-history-list">{filteredOrders.map((record) => {
         const order = displayOrder(record)
         return <div className={`waiter-order-row${selectedOrderId === order.id ? ' is-selected' : ''}${isPendingCustomerOrder(order) ? ' is-awaiting-approval' : ''}`} key={order.id}>
-          <button type="button" className="waiter-order-row-main" onClick={() => setSelectedOrderId(selectedOrderId === order.id ? null : order.id)}><span className="waiter-order-history-id"><strong>{i18n.t('ui.pages.staff.waiter_session_orders_page.sifaris_96cfd8')}{order.id}</strong><small>{orderKitchenLabel(order.statusId, sentOrderTimes[order.id] || order.sentToKitchenAt)}</small></span><span>{formatReservationDateTime(order.openedAt, session.data?.timeZone)}</span><span>{i18n.t('ui.count.items', { count: order.items.reduce((sum, line) => sum + line.quantity, 0) })}</span><strong>{money(order.subtotal)}</strong></button>
+          <button type="button" className="waiter-order-row-main" aria-expanded={selectedOrderId === order.id} onClick={() => setSelectedOrderId(selectedOrderId === order.id ? null : order.id)}><ReceiptText size={21} aria-hidden="true" /><span className="waiter-order-history-id"><strong>{i18n.t('ui.pages.staff.waiter_session_orders_page.sifaris_96cfd8')}{order.id}</strong><small>{formatReservationDateTime(order.openedAt, session.data?.timeZone)}</small></span><span className={`waiter-order-card-status status-${order.statusId}`}>{orderKitchenLabel(order.statusId, sentOrderTimes[order.id] || order.sentToKitchenAt)}</span></button>
+          <OrderContents order={order} sentAt={sentOrderTimes[order.id] || order.sentToKitchenAt} />
+          <div className="waiter-order-card-total"><span>{i18n.t('ui.pages.staff.waiter_session_orders_page.mehsul_cemi_82c1ba')}</span><strong>{money(order.subtotal)}</strong></div>
           {order.cancellationRequest ? <CancellationRequestInfo request={order.cancellationRequest} timeZone={session.data?.timeZone} /> : null}
           {isPendingCustomerOrder(order) || order.statusId === orderStatusId.created && !order.sentToKitchenAt || order.canMarkServed || order.canCancel || order.canForwardCancellationRequest || order.canRequestCancellation || cancel.intent?.uncertainReason && cancel.intent.order.id === order.id || cancellationRequest.intent?.uncertain && cancellationRequest.intent.order.id === order.id ? <div className="waiter-order-row-actions">
             {isPendingCustomerOrder(order) || order.statusId === orderStatusId.created && !order.sentToKitchenAt ? <Button type="button" variant={isPendingCustomerOrder(order) ? 'primary' : 'secondary'} disabled={busy || sessionUnavailable || !session.data || Boolean(session.error) || sendingOrderId !== null || cancellationBlocksSend(order.id) || requestBlocksOrder(order.id)} onClick={() => void sendToKitchen(order.id)}>{sendingOrderId === order.id ? <LoaderCircle className="waiter-order-dispatch-spinner" size={16} /> : <SendHorizontal size={16} />}{sendingOrderId === order.id ? i18n.t(isPendingCustomerOrder(order) ? 'ui.waiter.approvingAndSending' : 'ui.pages.staff.waiter_session_orders_page.gonderilir_e1bb27') : uncertainOrderId === order.id ? i18n.t('ui.pages.staff.waiter_session_orders_page.eyni_sifarisi_tekrar_gonder_a76b51') : i18n.t(isPendingCustomerOrder(order) ? 'ui.waiter.approveAndSend' : 'ui.pages.staff.waiter_session_orders_page.metbexe_gonder_784c49')}</Button> : null}
@@ -562,9 +586,19 @@ function SessionOrderWorkspace({ userId, restaurantId, sessionId }: { userId: st
           </div> : null}
         </div>
       })}</div> : null}
-      {orderPage ? <PaginationControls ariaLabel={i18n.t('ui.pages.staff.waiter_session_orders_page.masa_sifarisi_sehifeleri_5776fb')} pageIndex={orderPage.pageIndex} totalPages={orderPage.totalPages} totalCount={orderPage.totalCount} pageSize={20} hasPreviousPage={orderPage.hasPreviousPage} hasNextPage={orderPage.hasNextPage} onPageChange={(next) => { setPage(next); setSelectedOrderId(null) }} /> : null}
+      {orderPage ? <PaginationControls ariaLabel={i18n.t('ui.pages.staff.waiter_session_orders_page.masa_sifarisi_sehifeleri_5776fb')} pageIndex={orderPage.pageIndex} totalPages={orderPage.totalPages} totalCount={orderPage.totalCount} pageSize={20} hasPreviousPage={orderPage.hasPreviousPage} hasNextPage={orderPage.hasNextPage} onPageChange={(next) => { setPage(next); setSelectedOrderId(null); setOrderFilter('all') }} /> : null}
       {selectedOrderId !== null ? <aside className="waiter-orders-detail" aria-label={i18n.t('ui.pages.staff.waiter_session_orders_page.sifaris_detali_f143a4')}>{detail.isLoading && !selectedOrder ? <p role="status">{i18n.t('ui.pages.staff.waiter_session_orders_page.sifaris_detali_yuklenir_d98e58')}</p> : null}{detail.error ? <StatusMessage tone="danger" autoHideMs={false}>{detail.error}</StatusMessage> : null}{selectedOrder ? <OrderSummary order={selectedOrder} timeZone={session.data?.timeZone} onClose={() => setSelectedOrderId(null)} /> : null}</aside> : null}
     </section> : null}
+    </div>
+    {activeTab === 'orders' && session.data && !sessionUnavailable ? <aside className="waiter-session-rail" aria-label={i18n.t('ui.workspace.summary')}>
+      <header><div><span>{i18n.t('ui.workspace.summary')}</span><h2>{session.data.tableName || `Masa-${session.data.tableNo}`}</h2></div><Table2 size={28} aria-hidden="true" /></header>
+      <dl><div><dt><UsersRound size={15} />{i18n.t('ui.walkIn.guests')}</dt><dd>{session.data.peopleCount ?? '—'}</dd></div><div><dt><Clock3 size={15} />{i18n.t('ui.workspace.opened')}</dt><dd>{formatReservationDateTime(session.data.openedAt, session.data.timeZone)}</dd></div><div><dt><ReceiptText size={15} />{i18n.t('ui.pages.staff.waiter_session_orders_page.sifarisler_0b5f10')}</dt><dd>{orderPage?.totalCount ?? '—'}</dd></div></dl>
+      {session.data.mustVacateAt ? <div className="waiter-rail-deadline"><Clock3 size={17} /><div>{i18n.t('ui.walkIn.departBy')}<strong>{formatReservationDateTime(session.data.mustVacateAt, session.data.timeZone)}</strong></div></div> : null}
+      <div className="waiter-rail-amount"><span>{i18n.t('ui.workspace.total')}</span><strong>{bill ? `${bill.totalAmount.toFixed(2)} ${bill.currencyCode}` : '—'}</strong></div>
+      <div className="waiter-rail-balance"><span>{i18n.t('ui.workspace.remaining')}</span><strong>{bill ? `${bill.remainingAmount.toFixed(2)} ${bill.currencyCode}` : '—'}</strong></div>
+      <Button type="button" onClick={() => setActiveTab('new')}><Plus size={17} />{i18n.t('ui.workspace.addOrder')}</Button><Button type="button" variant="secondary" onClick={() => setActiveTab('bill')}><Wallet size={17} />{i18n.t('ui.workspace.viewBill')}</Button>
+    </aside> : null}
+    </div>
     {cancel.intent?.visible ? <OrderCancellationDialog key={cancel.intent.order.id} order={cancel.intent.order} tableName={cancel.intent.tableName} busy={cancel.busy} error={cancel.error} uncertainReason={cancel.intent.uncertainReason} onClose={cancel.close} onConfirm={(reason) => void cancel.submit(reason)} /> : null}
     {cancellationRequest.intent?.visible ? <CancellationRequestDialog key={`${cancellationRequest.intent.order.id}:${cancellationRequest.intent.operation}`} order={cancellationRequest.intent.order} operation={cancellationRequest.intent.operation} busy={cancellationRequest.busy} error={cancellationRequest.error} uncertainReason={cancellationRequest.intent.uncertain ? cancellationRequest.intent.reason : null} onClose={cancellationRequest.close} onConfirm={(reason) => void cancellationRequest.submit(reason)} /> : null}
   </main>

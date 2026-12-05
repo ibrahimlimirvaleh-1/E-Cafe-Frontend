@@ -2580,5 +2580,22 @@
   "ui.walkIn.capacity": "Вместимость: {{count}}",
   "ui.walkIn.alreadyClosed": "Сессия из предыдущего запроса уже закрыта. Новая сессия не создавалась.",
   "ui.walkIn.closeUnknown": "Результат закрытия неизвестен. Повторно проверьте закрытие той же сессии.",
-  "ui.walkIn.retryClose": "Проверить закрытие"
+  "ui.walkIn.retryClose": "Проверить закрытие",
+  "ui.workspace.sent": "Отправлен",
+  "ui.workspace.stages": "Этапы заказа",
+  "ui.workspace.products": "Продукт",
+  "ui.workspace.quantity": "Кол-во",
+  "ui.workspace.onPage": "Заказы на этой странице",
+  "ui.workspace.filter": "Статус заказа",
+  "ui.workspace.all": "Все",
+  "ui.workspace.ready": "Готовые",
+  "ui.workspace.active": "Активные",
+  "ui.workspace.served": "Поданные",
+  "ui.workspace.noMatches": "На этой странице нет заказов с выбранным статусом.",
+  "ui.workspace.summary": "Сводка стола",
+  "ui.workspace.opened": "Открыт",
+  "ui.workspace.total": "Итого по счёту",
+  "ui.workspace.remaining": "Остаток к оплате",
+  "ui.workspace.addOrder": "Добавить заказ",
+  "ui.workspace.viewBill": "Посмотреть счёт"
 }

@@ -17,6 +17,7 @@ import './waiter-sessions.css'
 import { useAuth } from '../../shared/auth/AuthContext'
 import { WalkInDialog } from '../../features/walkIn/WalkInDialog'
 import { walkInSessionStatus } from '../../features/walkIn/walkInIntent'
+import './waiter-workspace.css'
 
 const emptySessions: PaginatedResponse<WaiterTableSessionResponse> = {
   items: [], pageIndex: 1, totalPages: 1, totalCount: 0, hasPreviousPage: false, hasNextPage: false,
@@ -187,6 +188,7 @@ export function WaiterTableSessionsView({ restaurantId, restaurantName, restaura
         {session.reservationId === null && session.mustVacateAt ? <span className="waiter-session-deadline">{i18n.t('ui.walkIn.departBy')} {sessionTime(session.mustVacateAt, session.timeZone)}</span> : null}
         {session.customerName ? <span className="waiter-session-customer">{session.customerName}</span> : null}
         {session.readyOrderCount > 0 || session.unsentOrderCount > 0 ? <span className="waiter-session-counts">{session.readyOrderCount > 0 ? <span className="is-ready">{i18n.t('ui.waiter.readyCount', { count: session.readyOrderCount })}</span> : null}{session.unsentOrderCount > 0 ? <span>{i18n.t('ui.waiter.unsentCount', { count: session.unsentOrderCount })}</span> : null}</span> : null}
+        <span className="waiter-session-card-footer"><span>{i18n.t('ui.pages.staff.waiter_session_orders_page.sifarisler_0b5f10')}</span><ArrowRight size={17} aria-hidden="true" /></span>
       </button>)}
     </div> : null}
     {sessions.hasData && !sessions.error ? <PaginationControls ariaLabel={i18n.t('ui.pages.staff.waiter_table_sessions_view.masa_sessiyasi_sehifeleri_a19e6e')} pageIndex={sessions.data.pageIndex} totalPages={sessions.data.totalPages} hasNextPage={sessions.data.hasNextPage} hasPreviousPage={sessions.data.hasPreviousPage} totalCount={sessions.data.totalCount} pageSize={20} onPageChange={setPage} /> : null}
