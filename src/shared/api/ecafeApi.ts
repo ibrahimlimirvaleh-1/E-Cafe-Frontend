@@ -356,6 +356,23 @@ export type WaiterReadyOrderResponse = {
   readyAt: string
 }
 
+export type WalkInTableOptionResponse = {
+  tableId: number
+  tableNo: number
+  tableName: string | null
+  capacity: number
+  mustVacateAt: string
+  timeZone: string
+}
+
+export type OpenWalkInRequest = {
+  requestId: string
+  tableId: number
+  peopleCount: number
+  expectedMustVacateAt: string
+  customerConsent: true
+}
+
 export type CreateSessionOrderRequest = {
   note?: string
   items: { itemId: number; quantity: number; note?: string; expectedUnitPrice: number }[]
@@ -2525,6 +2542,31 @@ export const ecafeApi = {
   },
 
   tableSessions: {
+    walkInTables: async (restaurantId: string, peopleCount: number, pageNumber: number, signal?: AbortSignal) => {
+      if (!Number.isSafeInteger(peopleCount) || peopleCount < 1 || peopleCount > 100 || !Number.isSafeInteger(pageNumber) || pageNumber < 1) throw new Error(i18n.t('ui.walkIn.requestInvalid'))
+      const query = new URLSearchParams({ peopleCount: String(peopleCount), pageNumber: String(pageNumber), pageSize: '20' })
+      const result = await httpClient<unknown>(`${endpoints.tableSessions.walkInTables(restaurantId)}?${query}`, { signal })
+      const page = asPaginated(result.data, record => {
+        const option: WalkInTableOptionResponse = { tableId: num(record.tableId), tableNo: num(record.tableNo), tableName: record.tableName == null ? null : str(record.tableName), capacity: num(record.capacity), mustVacateAt: str(record.mustVacateAt), timeZone: str(record.timeZone) }
+        if (!Number.isSafeInteger(option.tableId) || option.tableId <= 0 || !Number.isSafeInteger(option.capacity) || option.capacity < peopleCount || !Number.isFinite(Date.parse(option.mustVacateAt)) || !/(Z|[+-]\d{2}:\d{2})$/i.test(option.mustVacateAt) || !option.timeZone) throw new Error(i18n.t('ui.walkIn.invalidResponse'))
+        try { new Intl.DateTimeFormat('en', { timeZone: option.timeZone }) } catch { throw new Error(i18n.t('ui.walkIn.invalidResponse')) }
+        return option
+      })
+      if (page.pageIndex !== pageNumber || page.items.length > 20 || new Set(page.items.map(item => item.tableId)).size !== page.items.length) throw new Error(i18n.t('ui.walkIn.invalidResponse'))
+      return page
+    },
+    openWalkIn: async (restaurantId: string, request: OpenWalkInRequest, signal?: AbortSignal) => {
+      const result = await httpClient<unknown>(endpoints.tableSessions.openWalkIn(restaurantId), { method: 'POST', signal, body: JSON.stringify({ requestId: request.requestId, tableId: request.tableId, peopleCount: request.peopleCount, expectedMustVacateAt: request.expectedMustVacateAt, customerConsent: request.customerConsent }) })
+      return mapWaiterTableSession((result.data || {}) as AnyRecord)
+    },
+    completeWalkIn: async (restaurantId: string, sessionId: number) => {
+      const result = await httpClient<unknown>(endpoints.tableSessions.completeWalkIn(restaurantId, sessionId), { method: 'POST' })
+      return mapWaiterTableSession((result.data || {}) as AnyRecord)
+    },
+    completeWalkInForRestaurant: async (restaurantId: string, sessionId: number) => {
+      const result = await httpClient<unknown>(endpoints.tableSessions.completeWalkInForRestaurant(restaurantId, sessionId), { method: 'POST' })
+      return mapWaiterTableSession((result.data || {}) as AnyRecord)
+    },
     getBill: async (sessionId: number, signal?: AbortSignal) =>
       (await httpClient<SessionBillResponse>(endpoints.tableSessions.bill(sessionId), { signal })).data,
     checkoutBill: async (sessionId: number, key: string) =>
