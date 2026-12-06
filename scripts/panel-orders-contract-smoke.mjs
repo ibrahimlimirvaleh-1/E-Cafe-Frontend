@@ -32,7 +32,8 @@ check(api.workspaceDateError('2026-01-01', '2026-04-02'), null)
 check(api.workspaceDateError('2026-01-01', '2026-04-03'), 'dateRange')
 check(api.workspaceDateError('', ''), null)
 check(api.workspaceDateError('9999-12-31', '9999-12-31'), 'dateRange')
-for (const query of [{ statusId: 12 }, { sourceId: 7 }, { statusGroup: 'all' }, { tableId: -1 }, { search: 'x'.repeat(101) }, { from: '2026-12-06' }]) { assert.throws(() => api.workspaceOrderQuery(query)); cases++ }
+for (const query of [{ statusId: 12 }, { sourceId: -1 }, { sourceId: 1.5 }, { sourceId: 2147483648 }, { statusGroup: 'all' }, { tableId: -1 }, { search: 'x'.repeat(101) }, { from: '2026-12-06' }]) { assert.throws(() => api.workspaceOrderQuery(query)); cases++ }
+check(api.workspaceOrderQuery({ sourceId: 7 }).params.get('sourceId'), '7')
 const controller = new AbortController()
 value = page()
 const loaded = await api.workspaceOrdersApi.list('1', { pageNumber: 1, pageSize: 20, from: '2026-12-01', to: '2026-12-06', statusId: 2003, statusGroup: 'active', sourceId: 2, tableId: 7, search: '  501  ' }, controller.signal)
@@ -65,6 +66,15 @@ value = page(restaurants, 1, 1, 1); await assert.rejects(api.workspaceOrdersApi.
 value = page(restaurants, 1, 1, 100); await api.workspaceOrdersApi.restaurants({ pageSize: 500, search: ' Branch ' }); check(last.url, '/orders/workspace/restaurants?pageNumber=1&pageSize=100&search=Branch')
 for (const rid of ['abc', '-1', '0', '1/secret', '9999999999999999999']) { await assert.rejects(api.workspaceOrdersApi.list(rid)); cases++ }
 value = [{ id: 7, restaurantId: 1, name: 'Terrace-7', tableNo: 7 }]; check(await api.workspaceOrdersApi.tables('1'), [{ id: 7, name: 'Terrace-7' }])
+const sourceOptions = [{ id: 1, code: 'customer', name: 'Customer from server' }, { id: 2, code: 'waiter', name: 'Waiter from server' }]
+value = sourceOptions; check(await api.workspaceOrdersApi.sources('1', controller.signal), sourceOptions)
+check(last.url, '/restaurants/1/orders/workspace/sources'); check(last.init.signal, controller.signal); check(last.init.cache, 'no-store'); check(last.init.method, undefined)
+value = [{ id: 37, code: 'future-source', name: 'Future capability' }]; check(await api.workspaceOrdersApi.sources('1'), value)
+value = []; check(await api.workspaceOrdersApi.sources('1'), [])
+for (const bad of [null, {}, { items: sourceOptions }, [sourceOptions[0], sourceOptions[0]], [{ ...sourceOptions[0], id: -1 }], [{ ...sourceOptions[0], id: 1.5 }], [{ ...sourceOptions[0], name: '' }], [{ ...sourceOptions[0], code: ' ' }], [{ ...sourceOptions[0], name: null }], [sourceOptions[0], { ...sourceOptions[0], id: 2 }]]) {
+  value = bad; await assert.rejects(api.workspaceOrdersApi.sources('1')); cases++
+}
+for (const sourceId of [3, 4]) { value = page([{ ...order, sourceId }]); check((await api.workspaceOrdersApi.list('1')).items[0].sourceId, sourceId) }
 for (const role of ['1', '2', '3', '4', '5', '6']) {
   const user = { userId: '42', roleId: role, restaurantId: '1', profiles: [{ restaurantId: '1', roleId: role }], restaurantRoles: [{ restaurantId: '1', roleId: role }], permissions: [] }
   check(api.canAccessAdminModule(user, 'orders', '1'), ['1', '2', '3'].includes(role))

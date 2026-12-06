@@ -12,6 +12,8 @@
   "ui.panelOrders.source": "Source",
   "ui.panelOrders.allStatuses": "All statuses",
   "ui.panelOrders.allSources": "All sources",
+  "ui.panelOrders.sourcesLoading": "Loading sources",
+  "ui.panelOrders.sourcesFailed": "The source filter could not be loaded. Try again.",
   "ui.panelOrders.allTables": "All tables",
   "ui.panelOrders.table": "Table",
   "ui.panelOrders.tableNumber": "Table {{number}}",

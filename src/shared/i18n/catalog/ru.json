@@ -12,6 +12,8 @@
   "ui.panelOrders.source": "Источник",
   "ui.panelOrders.allStatuses": "Все статусы",
   "ui.panelOrders.allSources": "Все источники",
+  "ui.panelOrders.sourcesLoading": "Загрузка источников",
+  "ui.panelOrders.sourcesFailed": "Не удалось загрузить фильтр источников. Попробуйте ещё раз.",
   "ui.panelOrders.allTables": "Все столы",
   "ui.panelOrders.table": "Стол",
   "ui.panelOrders.tableNumber": "Стол {{number}}",
