@@ -13,6 +13,7 @@ export type WorkspaceOrderQuery = {
 export type WorkspaceRestaurant = { id: string; name: string; branchName: string; timeZone: string }
 export type WorkspaceRestaurantQuery = { pageNumber?: number; pageSize?: number; search?: string; restaurantId?: number }
 export type WorkspaceTable = { id: number; name: string }
+export type WorkspaceOrderSource = { id: number; code: string; name: string }
 export type WorkspaceOrder = {
   id: number; restaurantId: number; tableId: number; tableName: string
   tableSessionId: number | null; reservationId: number | null; waiterUserId: number | null
@@ -59,7 +60,7 @@ export function workspaceOrderQuery(query: WorkspaceOrderQuery = {}) {
   if (workspaceDateError(query.from, query.to) || search.length > 100 ||
     query.statusId !== undefined && !statusIds.includes(query.statusId) ||
     query.statusGroup !== undefined && !groupIds.includes(query.statusGroup) ||
-    query.sourceId !== undefined && ![1, 2, 3, 4].includes(query.sourceId) ||
+    query.sourceId !== undefined && (!Number.isSafeInteger(query.sourceId) || query.sourceId <= 0 || query.sourceId > 2147483647) ||
     query.tableId !== undefined && (!Number.isSafeInteger(query.tableId) || query.tableId <= 0)) throw new Error(i18n.t('ui.panelOrders.invalidFilters'))
   const params = new URLSearchParams({ pageNumber: String(pageNumber), pageSize: String(pageSize) })
   if (query.from && query.to) { params.set('from', query.from); params.set('to', query.to) }
@@ -116,6 +117,17 @@ export function parseWorkspaceOrderDetail(value: unknown, restaurantId: string, 
 }
 function pathId(value: string) { if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) <= 0 || Number(value) > 2147483647) invalid(); return value }
 export const workspaceOrdersApi = {
+  sources: async (restaurantId: string, signal?: AbortSignal): Promise<WorkspaceOrderSource[]> => {
+    const result = await httpClient<unknown>(endpoints.workspaceOrders.sources(pathId(restaurantId)), { signal, cache: 'no-store' })
+    if (!Array.isArray(result.data)) return invalid()
+    const sources = result.data.map(value => {
+      const row = record(value), code = text(row.code), name = text(row.name)
+      if (!code.trim() || !name.trim()) return invalid()
+      return { id: id(row.id), code, name }
+    })
+    if (new Set(sources.map(source => source.id)).size !== sources.length || new Set(sources.map(source => source.code)).size !== sources.length) return invalid()
+    return sources
+  },
   list: async (restaurantId: string, query: WorkspaceOrderQuery = {}, signal?: AbortSignal): Promise<PaginatedResponse<WorkspaceOrder>> => {
     const { params, pageNumber, pageSize } = workspaceOrderQuery(query)
     const result = await httpClient<unknown>(endpoints.workspaceOrders.list(pathId(restaurantId)) + '?' + params, { signal, cache: 'no-store' })

@@ -12,6 +12,8 @@
   "ui.panelOrders.source": "Mənbə",
   "ui.panelOrders.allStatuses": "Bütün statuslar",
   "ui.panelOrders.allSources": "Bütün mənbələr",
+  "ui.panelOrders.sourcesLoading": "Mənbələr yüklənir",
+  "ui.panelOrders.sourcesFailed": "Mənbə filtri yüklənmədi. Yenidən cəhd edin.",
   "ui.panelOrders.allTables": "Bütün masalar",
   "ui.panelOrders.table": "Masa",
   "ui.panelOrders.tableNumber": "Masa {{number}}",

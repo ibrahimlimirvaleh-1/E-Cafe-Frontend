@@ -34,9 +34,9 @@ function details(order, state) {
     timeZone: order.restaurantId === 250 ? 'America/New_York' : 'Asia/Baku' }
 }
 const paginate = (items, pageNumber, size) => ({ items: items.slice((pageNumber - 1) * size, pageNumber * size), pageIndex: pageNumber, totalCount: items.length, totalPages: Math.ceil(items.length / size), hasPreviousPage: pageNumber > 1, hasNextPage: pageNumber < Math.ceil(items.length / size) })
-async function fixture({ role = 3, language = 'az', globalRole = role, target = '/admin/orders?restaurantId=1' } = {}) {
+async function fixture({ role = 3, language = 'az', globalRole = role, sourceOptions = null, sourceError = 0, target = '/admin/orders?restaurantId=1' } = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' })
-  const state = { role, globalRole, user: '42', currentRestaurant: 1, requests: [], holds: [], sockets: [], errors: [], count: 47, listError: 0, detailError: 0, optionsError: 0, tablesError: 0, malformed: false, bill: 'normal', denied: new Set() }
+  const state = { role, globalRole, language, user: '42', currentRestaurant: 1, requests: [], holds: [], sockets: [], errors: [], count: 47, listError: 0, detailError: 0, optionsError: 0, tablesError: 0, sourceOptions, sourceError, malformed: false, bill: 'normal', denied: new Set() }
   const profiles = [1, 5].includes(role) ? [] : [1, 2, 3].map(restaurantId => ({ restaurantId, restaurantName: 'Restaurant ' + restaurantId, roleId: restaurantId === 3 && role === 2 ? 3 : role, roleName: 'QA', isActive: true }))
   const profile = () => ({ userId: state.user, name: state.user === '84' ? 'Fresh' : 'QA', surname: 'Orders', roleId: state.globalRole, restaurantId: [1, 5].includes(state.role) ? null : state.currentRestaurant, isActive: true, profiles: [1, 5].includes(state.role) ? [] : profiles, permissions: ['ViewReports'] })
   const token = () => 'header.' + Buffer.from(JSON.stringify({ ...profile(), roleId: String(state.globalRole), restaurantRoles: profile().profiles.map(p => p.restaurantId + ':' + p.roleId), sessionId: 'mock-' + state.user + '-' + state.globalRole, sessionVersion: 1, exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url') + '.signature'
@@ -61,7 +61,7 @@ async function fixture({ role = 3, language = 'az', globalRole = role, target = 
     if (p.endsWith('/user/refresh') || p.endsWith('/user/login')) return json(route, { accessToken: token() })
     if (p.includes('/user/logout')) return route.fulfill({ status: 204 })
     if (p.endsWith('/profile')) return json(route, profile())
-    if (p.includes('/localization/preference')) return json(route, { language })
+    if (p.includes('/localization/preference')) { if (req.method() !== 'GET') state.language = JSON.parse(req.postData() || '{}').language || state.language; return json(route, { language: state.language }) }
     if (p.includes('/localization/dictionaries/')) return json(route, { language: p.split('/').at(-1), version: 'mock', fallbackLanguage: 'az', messages: {} })
     if (p.endsWith('/announcements/pending')) return json(route, { roleId: Number(record.role) || state.role, restaurantId: Number(record.scope) || null, items: [], hasMore: false })
     if (p.endsWith('/notifications/paged')) return json(route, paginate([], 1, 6))
@@ -75,6 +75,10 @@ async function fixture({ role = 3, language = 'az', globalRole = role, target = 
       if (read('restaurantId')) all = all.filter(item => item.id === rid)
       if (record.search) all = all.filter(item => (item.name + ' ' + item.branchName).toLowerCase().includes(record.search.toLowerCase()))
       data = paginate(all, pageNumber, size)
+    } else if (/\/restaurants\/\d+\/orders\/workspace\/sources$/.test(p)) {
+      error = !allowed ? 403 : state.sourceError
+      const dictionary = catalogs[record.language?.split('-')[0]] || catalogs[language]
+      data = state.sourceOptions ?? [{ id: 1, code: 'customer', name: dictionary['ui.panelOrders.source.customer'] }, { id: 2, code: 'waiter', name: dictionary['ui.panelOrders.source.waiter'] }]
     } else if (/\/restaurants\/\d+\/orders\/workspace(?:\/\d+)?$/.test(p)) {
       const orderId = Number(p.match(/workspace\/(\d+)$/)?.[1] || 0)
       error = !allowed ? 403 : orderId ? state.detailError : state.listError
@@ -109,6 +113,7 @@ async function fixture({ role = 3, language = 'az', globalRole = role, target = 
   }
 }
 const rows = fixture => fixture.page.locator('.workspace-orders-table tbody tr')
+const sourceSelect = fixture => fixture.page.locator('.workspace-orders-filters select').nth(1)
 async function loaded(fixture, id = 1048) {
   try { await fixture.page.locator('.workspace-orders-table tbody tr').first().locator('td').first().getByText('#' + id, { exact: true }).waitFor({ state: 'attached' }) }
   catch (error) { console.error('Fixture state', fixture.page.url(), fixture.state.requests.slice(-10), await fixture.page.locator('main').textContent()); throw error }
@@ -122,6 +127,8 @@ async function capture(fixture, name) {
 try {
   for (const language of ['az', 'en', 'ru']) {
     const f = await fixture({ language }); await loaded(f)
+    await sourceSelect(f).locator('option[value="2"]').waitFor({ state: 'attached' })
+    check(await sourceSelect(f).locator('option').allTextContents(), [f.t('allSources'), f.t('source.customer'), f.t('source.waiter')], 'Only API creation sources, not legacy System/Admin options')
     check(await rows(f).count(), 20)
     for (const width of [320, 390, 768, 1440]) for (const theme of ['light', 'dark']) {
       await f.page.setViewportSize({ width, height: 1000 }); await f.page.evaluate(theme => document.documentElement.dataset.theme = theme, theme)
@@ -324,6 +331,96 @@ try {
     f.state.detailError = 403; await f.page.getByRole('button', { name: f.t('refresh'), exact: true }).click()
     await f.page.getByText(f.t('denied'), { exact: true }).waitFor(); check(await f.page.locator('.workspace-order-sheet').count(), 0)
     await f.close()
+  }
+  {
+    const supplied = [{ id: 1, code: 'customer', name: 'Server guest label' }, { id: 2, code: 'waiter', name: 'Server waiter label' }]
+    const f = await fixture({ sourceOptions: supplied }); await loaded(f)
+    await sourceSelect(f).locator('option[value="2"]').waitFor({ state: 'attached' })
+    check(await sourceSelect(f).locator('option').allTextContents(), [f.t('allSources'), ...supplied.map(item => item.name)], 'Labels are server data, not local hardcoded names')
+    check(await rows(f).locator('td:nth-child(5)').allTextContents().then(values => values.includes(f.t('source.system')) && values.includes(f.t('source.admin'))), true, 'Legacy source facts stay in unfiltered history')
+    await f.close()
+  }
+  {
+    const f = await fixture({ sourceOptions: [{ id: 37, code: 'future', name: 'Future server capability' }] }); await loaded(f)
+    await sourceSelect(f).selectOption('37')
+    await f.page.getByText(f.t('empty'), { exact: true }).waitFor()
+    check(f.state.requests.filter(req => req.path.endsWith('/workspace')).at(-1).sourceId, '37', 'No separate client source allowlist')
+    await f.close()
+  }
+  for (const sourceError of [500, 'network', 404]) {
+    const f = await fixture({ sourceError }); await loaded(f)
+    await f.page.getByText(f.t('sourcesFailed'), { exact: true }).waitFor()
+    check(await sourceSelect(f).isDisabled(), true)
+    check(await sourceSelect(f).locator('option').allTextContents(), [f.t('allSources')], 'No static fallback on API failure')
+    f.state.sourceError = 0; await f.page.getByRole('button', { name: f.t('retry'), exact: true }).click()
+    await sourceSelect(f).locator('option[value="2"]').waitFor({ state: 'attached' }); check(await sourceSelect(f).isEnabled(), true)
+    await f.close()
+  }
+  {
+    const f = await fixture({ sourceOptions: [] }); await loaded(f)
+    check(await sourceSelect(f).isDisabled(), true); check(await sourceSelect(f).locator('option').count(), 1)
+    await f.close()
+  }
+  {
+    const f = await fixture({ sourceOptions: [{ id: 1, code: 'customer', name: '' }] }); await loaded(f)
+    await f.page.getByText(f.t('sourcesFailed'), { exact: true }).waitFor(); check(await sourceSelect(f).isDisabled(), true)
+    check(await rows(f).count(), 20, 'Malformed metadata cannot add choices or break unfiltered history')
+    await f.close()
+  }
+  {
+    const f = await fixture({ target: '/admin/orders?restaurantId=1&sourceId=3' })
+    await f.page.getByText(f.t('invalidFilters'), { exact: true }).waitFor()
+    check(f.state.requests.filter(req => req.path.endsWith('/workspace')).length, 0, 'Unavailable legacy source cannot be submitted as a filter')
+    await f.close()
+  }
+  {
+    const f = await fixture({ target: '/admin/orders?restaurantId=1&sourceId=2', sourceError: 500 })
+    await f.page.getByText(f.t('sourcesFailed'), { exact: true }).waitFor()
+    check(f.state.requests.filter(req => req.path.endsWith('/workspace')).length, 0, 'Filtered request waits for metadata validation')
+    f.state.sourceError = 0; await f.page.getByRole('button', { name: f.t('retry'), exact: true }).click(); await loaded(f)
+    check(await rows(f).count(), 13); await f.close()
+  }
+  {
+    const f = await fixture(); await loaded(f); await sourceSelect(f).locator('option[value="2"]').waitFor({ state: 'attached' })
+    const held = f.hold(req => req.path.endsWith('/workspace/sources') && req.language === 'en')
+    await f.page.locator('.language-switcher-trigger').click(); await f.page.locator('.language-switcher-option[lang=en]').click()
+    await until(() => held.used)
+    check(await sourceSelect(f).isDisabled(), true); check(await sourceSelect(f).locator('option').count(), 1, 'Clear previous-language choices immediately')
+    await f.page.locator('.language-switcher-trigger').click(); await f.page.locator('.language-switcher-option[lang=ru]').click()
+    await sourceSelect(f).getByRole('option', { name: catalogs.ru['ui.panelOrders.source.waiter'], exact: true }).waitFor({ state: 'attached' })
+    held.release.resolve(); await f.page.waitForTimeout(50)
+    check(await sourceSelect(f).locator('option').allTextContents(), [catalogs.ru['ui.panelOrders.allSources'], catalogs.ru['ui.panelOrders.source.customer'], catalogs.ru['ui.panelOrders.source.waiter']], 'Late English metadata cannot overwrite Russian choices')
+    await f.close()
+  }
+  {
+    const f = await fixture(); await loaded(f); await sourceSelect(f).locator('option[value="2"]').waitFor({ state: 'attached' })
+    const held = f.hold(req => req.path.endsWith('/workspace/sources') && req.rid === 2)
+    f.state.sourceOptions = [{ id: 2, code: 'waiter', name: 'Old branch label' }]
+    await f.page.locator('.restaurant-select-trigger').click(); await f.page.getByRole('option', { name: 'Restaurant 002 · Branch 2', exact: true }).click()
+    await until(() => held.used); await loaded(f, 2048)
+    check(await sourceSelect(f).locator('option').count(), 1, 'Old branch choices are not retained while new choices load')
+    f.state.sourceOptions = [{ id: 1, code: 'customer', name: 'Current branch label' }]
+    await f.page.locator('.restaurant-select-trigger').click(); await f.page.getByRole('option', { name: 'Restaurant 001 · Branch 1', exact: true }).click(); await loaded(f)
+    await sourceSelect(f).getByRole('option', { name: 'Current branch label' }).waitFor({ state: 'attached' })
+    held.release.resolve(); await f.page.waitForTimeout(50)
+    check(await sourceSelect(f).locator('option').allTextContents(), [f.t('allSources'), 'Current branch label'], 'ABA scope prevents old restaurant metadata overwrite')
+    await f.close()
+  }
+  {
+    const f = await fixture({ sourceError: 403 }); await f.page.getByText(f.t('denied'), { exact: true }).waitFor()
+    check(await rows(f).count(), 0); check(await sourceSelect(f).locator('option[value="1"], option[value="2"]').count(), 0)
+    await f.close()
+  }
+  {
+    const f = await fixture(); await loaded(f)
+    const held = f.hold(req => req.path.endsWith('/workspace/sources') && req.language === 'en')
+    await f.page.locator('.language-switcher-trigger').click(); await f.page.locator('.language-switcher-option[lang=en]').click(); await until(() => held.used)
+    await f.go('/login'); await f.page.locator('input[type=email]').fill('fresh@example.com'); await f.page.locator('input[type=password]').fill('FreshPassword123!')
+    f.state.user = '84'; f.state.role = 5; f.state.globalRole = 5
+    await f.page.locator('.auth-card button[type=submit]').click(); await f.page.locator('.user-pill strong').getByText('Fresh Orders', { exact: true }).waitFor()
+    held.release.resolve(); await f.page.waitForTimeout(50)
+    check(await sourceSelect(f).count(), 0, 'Pending old-user metadata cannot restore finance UI')
+    check(await f.page.locator('.user-pill strong').textContent(), 'Fresh Orders'); await f.close()
   }
   console.log(`PASS ${checks} workspace order browser checks; ${screenshots} screenshots; mocked HTTP/WebSocket only`)
 } finally { await browser.close() }

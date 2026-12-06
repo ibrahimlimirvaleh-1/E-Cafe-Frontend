@@ -96,6 +96,7 @@ function ScopedWorkspaceOrders({ allowed }: { allowed: boolean }) {
 function WorkspaceOrderList({ restaurant }: { restaurant: WorkspaceRestaurant }) {
   const [params, setParams] = useSearchParams()
   const [revision, setRevision] = useState(0)
+  const [sourceRevision, setSourceRevision] = useState(0)
   const [search, setSearch] = useState(params.get('search') || '')
   const language = getCurrentLanguage(), restaurantId = restaurant.id
   const pageNumber = positiveId(params.get('pageNumber')) || 1
@@ -107,14 +108,16 @@ function WorkspaceOrderList({ restaurant }: { restaurant: WorkspaceRestaurant })
   const tableId = positiveId(params.get('tableId')) || undefined
   const committedSearch = params.get('search') || ''
   const query: WorkspaceOrderQuery = { pageNumber, pageSize, from, to, statusId, sourceId, tableId, search: committedSearch, ...(group !== 'all' ? { statusGroup: group as WorkspaceStatusGroup } : {}) }
+  const sources = useWorkspaceOrderRead('workspace-sources:' + restaurantId + ':' + language, true, sourceRevision, signal => workspaceOrdersApi.sources(restaurantId, signal))
+  const sourceUnavailable = Boolean(sourceId && sources.data && !sources.data.some(source => source.id === sourceId))
   const invalidDate = workspaceDateError(from, to)
   const invalidFilter = Boolean(
     params.get('statusId') && (!statusId || !workspaceOrderStatuses.includes(statusId)) ||
-    params.get('sourceId') && (!sourceId || ![1, 2, 3, 4].includes(sourceId)) ||
+    params.get('sourceId') && (!sourceId || sourceUnavailable) ||
     params.get('tableId') && !tableId ||
     params.get('statusGroup') && !orderGroups.some(value => value === params.get('statusGroup')) ||
     committedSearch.trim().length > 100)
-  const valid = !invalidDate && !invalidFilter
+  const valid = !invalidDate && !invalidFilter && !sources.denied && (!sourceId || Boolean(sources.data && !sources.error))
   const queryKey = JSON.stringify([restaurantId, query, language])
   const orders = useWorkspaceOrderRead(queryKey, valid, revision, signal => workspaceOrdersApi.list(restaurantId, query, signal))
   const tables = useWorkspaceOrderRead('workspace-tables:' + restaurantId + ':' + language, true, 0, signal => workspaceOrdersApi.tables(restaurantId, signal))
@@ -146,14 +149,15 @@ function WorkspaceOrderList({ restaurant }: { restaurant: WorkspaceRestaurant })
       <label><span>{i18n.t('ui.panelOrders.from')}</span><LocalizedDateInput aria-label={i18n.t('ui.panelOrders.from')} value={from} onChange={event => update({ from: event.target.value, ...(!to && event.target.value ? { to: event.target.value } : {}) })} /></label>
       <label><span>{i18n.t('ui.panelOrders.to')}</span><LocalizedDateInput aria-label={i18n.t('ui.panelOrders.to')} value={to} onChange={event => update({ to: event.target.value, ...(!from && event.target.value ? { from: event.target.value } : {}) })} /></label>
       <label><span>{i18n.t('ui.panelOrders.status')}</span><select value={statusId || ''} onChange={event => update({ statusId: event.target.value })}><option value="">{i18n.t('ui.panelOrders.allStatuses')}</option>{workspaceOrderStatuses.map(status => <option key={status} value={status}>{orderKitchenLabel(status, null)}</option>)}</select></label>
-      <label><span>{i18n.t('ui.panelOrders.source')}</span><select value={sourceId || ''} onChange={event => update({ sourceId: event.target.value })}><option value="">{i18n.t('ui.panelOrders.allSources')}</option>{[1, 2, 3, 4].map(source => <option key={source} value={source}>{workspaceSourceLabel(source)}</option>)}</select></label>
+      <label><span>{i18n.t('ui.panelOrders.source')}</span><select value={sourceId || ''} disabled={sources.loading || sources.refreshing || Boolean(sources.error) || !sources.data?.length} onChange={event => update({ sourceId: event.target.value })}><option value="">{i18n.t(sources.loading ? 'ui.panelOrders.sourcesLoading' : 'ui.panelOrders.allSources')}</option>{!sources.loading && !sources.error ? sources.data?.map(source => <option key={source.id} value={source.id}>{source.name}</option>) : null}</select></label>
       <label><span>{i18n.t('ui.panelOrders.table')}</span><select value={tableId || ''} disabled={tables.loading || Boolean(tables.error)} onChange={event => update({ tableId: event.target.value })}><option value="">{i18n.t('ui.panelOrders.allTables')}</option>{tables.data?.map(table => <option key={table.id} value={table.id}>{table.name}</option>)}</select></label>
     </div>
     {invalidDate || invalidFilter ? <Feedback message={i18n.t('ui.panelOrders.' + (invalidDate || 'invalidFilters'))} /> : null}
+    {sources.error ? <Feedback message={sources.denied ? sources.error : i18n.t('ui.panelOrders.sourcesFailed')} retry={sources.denied ? undefined : () => setSourceRevision(value => value + 1)} /> : null}
     {tables.error ? <StatusMessage tone="warning" autoHideMs={false}>{i18n.t('ui.panelOrders.tablesFailed')}</StatusMessage> : null}
     <div className="workspace-orders-filter-summary"><span aria-live="polite">{orders.data ? i18n.t('ui.panelOrders.found', { count: orders.data.totalCount }) : '—'}</span><span>{i18n.t(from ? 'ui.panelOrders.newestFirst' : 'ui.panelOrders.defaultPeriod')}</span>{activeFilters ? <button type="button" onClick={reset}>{i18n.t('ui.panelOrders.reset')}</button> : null}<Button type="button" variant="secondary" disabled={!valid || orders.loading || orders.denied} title={i18n.t('ui.panelOrders.refresh')} aria-label={i18n.t('ui.panelOrders.refresh')} onClick={refresh}><RefreshCw size={16} className={orders.refreshing ? 'workspace-order-spinning' : undefined} /></Button></div>
     {orders.error ? <Feedback message={orders.error} retry={orders.denied ? undefined : refresh} /> : null}
-    {orders.loading ? <Skeleton /> : null}
+    {orders.loading || sourceId && sources.loading ? <Skeleton /> : null}
     {!orders.loading && valid && !orders.error && orders.data?.items.length === 0 ? <Empty onReset={reset} /> : null}
     {orders.data && orders.data.items.length > 0 ? <div aria-busy={orders.refreshing} className="workspace-orders-results">
       <table className="workspace-orders-table"><caption className="visually-hidden">{i18n.t('ui.panelOrders.list')}</caption><thead><tr><th>{i18n.t('ui.panelOrders.orderTime')}</th><th>{i18n.t('ui.panelOrders.table')}</th><th>{i18n.t('ui.panelOrders.status')}</th><th className="workspace-orders-waiter">{i18n.t('ui.panelOrders.waiter')}</th><th>{i18n.t('ui.panelOrders.source')}</th><th className="workspace-orders-money">{i18n.t('ui.panelOrders.amount')}</th><th><span className="visually-hidden">{i18n.t('ui.panelOrders.details')}</span></th></tr></thead><tbody>{orders.data.items.map(order => <tr key={order.id}><td><Link to={detailUrl(order.id)}>#{order.id}</Link><small>{formatReservationDateTime(order.openedAt, restaurant.timeZone)}</small></td><td><strong>{order.tableName}</strong><small>{order.tableSessionId ? i18n.t('ui.panelOrders.sessionNumber', { id: order.tableSessionId }) : '—'}</small></td><td><Badge tone={workspaceOrderTone(order.statusId)}>{orderKitchenLabel(order.statusId, order.sentToKitchenAt)}</Badge><RequestMark order={order} /></td><td className="workspace-orders-waiter">{waiterLabel(order)}</td><td>{workspaceSourceLabel(order.sourceId)}</td><td className="workspace-orders-money">{workspaceMoney(order.subtotal)}{order.cancelledQuantity > 0 && order.remainingQuantity > 0 ? <small>{i18n.t('ui.panelOrders.partialCancellation')}</small> : null}</td><td><Link className="workspace-orders-open" to={detailUrl(order.id)} title={i18n.t('ui.panelOrders.openOrder', { id: order.id })} aria-label={i18n.t('ui.panelOrders.openOrder', { id: order.id })}><ArrowRight size={16} /></Link></td></tr>)}</tbody></table>
