@@ -18,6 +18,7 @@ import { AdminModuleDetailPage } from '../pages/admin/AdminModuleDetailPage'
 import { AdminModuleFormPage } from '../pages/admin/AdminModuleFormPage'
 import { AdminModuleListPage } from '../pages/admin/AdminModuleListPage'
 import { AuditLogPage } from '../pages/admin/AuditLogPage'
+import { WorkspaceOrdersPage } from '../pages/admin/WorkspaceOrdersPage'
 import { ContractDetailPage } from '../pages/admin/contracts/ContractDetailPage'
 import { ContractFormPage } from '../pages/admin/contracts/ContractFormPage'
 import { ContractListPage } from '../pages/admin/contracts/ContractListPage'
@@ -59,7 +60,7 @@ import { WaiterOrdersPage } from '../pages/staff/WaiterOrdersPage'
 import { StitchFramePage } from '../pages/stitch/StitchFramePage'
 import { StitchIndexPage } from '../pages/stitch/StitchIndexPage'
 
-const customAdminRoutes = ['restaurants', 'contracts', 'restaurant-groups', 'staff', 'tables', 'categories', 'menu', 'inventory', 'inventory-movements', 'recipes', 'outbox', 'audit-logs', 'reservations']
+const customAdminRoutes = ['restaurants', 'contracts', 'restaurant-groups', 'staff', 'tables', 'categories', 'menu', 'inventory', 'inventory-movements', 'recipes', 'outbox', 'audit-logs', 'reservations', 'orders']
 
 function RestaurantCatalogEntry() {
   const { user } = useAuth()
@@ -98,14 +99,17 @@ function AdminModuleAccessGuard({ moduleKey, children }: { moduleKey: keyof type
   const { restaurantId } = useParams()
   const [searchParams] = useSearchParams()
   const scopedRestaurantId = restaurantId || searchParams.get('restaurantId')
+  const workspaceScopeTransition = moduleKey === 'orders' && Boolean(scopedRestaurantId && user &&
+    canAccessAdminModule(user, 'orders') && user.profiles.some(profile =>
+      profile.restaurantId === scopedRestaurantId && profile.roleId === user.roleId && profile.isActive !== false))
 
   useEffect(() => {
     if (scopedRestaurantId && user?.restaurantId !== scopedRestaurantId) {
-      selectProfileForRestaurant(scopedRestaurantId)
+      if (moduleKey !== 'orders' || workspaceScopeTransition) selectProfileForRestaurant(scopedRestaurantId)
     }
-  }, [scopedRestaurantId, selectProfileForRestaurant, user?.restaurantId])
+  }, [moduleKey, scopedRestaurantId, selectProfileForRestaurant, user?.restaurantId, workspaceScopeTransition])
 
-  if (!canAccessAdminModule(user, moduleKey, scopedRestaurantId)) {
+  if (!canAccessAdminModule(user, moduleKey, scopedRestaurantId) && !workspaceScopeTransition) {
     return <Navigate to={getHomePathForUser(user)} replace />
   }
 
@@ -230,6 +234,10 @@ export function AppRouter() {
         <Route path="reservations">
           <Route index element={<AdminProtected moduleKey="reservations"><RestaurantReservationsPage /></AdminProtected>} />
           <Route path=":reservationId" element={<AdminProtected moduleKey="reservations"><RestaurantReservationDetailPage /></AdminProtected>} />
+        </Route>
+        <Route path="orders">
+          <Route index element={<AdminProtected moduleKey="orders"><WorkspaceOrdersPage /></AdminProtected>} />
+          <Route path=":orderId" element={<AdminProtected moduleKey="orders"><WorkspaceOrdersPage /></AdminProtected>} />
         </Route>
         {adminRouteConfig
           .filter((config) => !customAdminRoutes.includes(config.key))

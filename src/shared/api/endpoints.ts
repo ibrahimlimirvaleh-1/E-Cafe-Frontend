@@ -1,6 +1,11 @@
 export type KitchenProgressAction = 'accept' | 'start' | 'ready'
 
 export const endpoints = {
+  workspaceOrders: {
+    restaurants: '/orders/workspace/restaurants',
+    list: (restaurantId: string) => `/restaurants/${restaurantId}/orders/workspace`,
+    detail: (restaurantId: string, orderId: number) => `/restaurants/${restaurantId}/orders/workspace/${orderId}`,
+  },
   dashboard: {
     platform: '/dashboard/platform',
     owner: '/dashboard/owner',

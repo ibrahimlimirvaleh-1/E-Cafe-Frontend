@@ -1,4 +1,4 @@
-import { ChevronDown, Store } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, Store } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { Restaurant } from '../../entities/types'
 import { useAuth } from '../auth/AuthContext'
@@ -6,6 +6,13 @@ import { canAccessRestaurant } from '../auth/authz'
 import { restaurantOptionLabel } from './RestaurantContextCard'
 
 type RestaurantSelectFieldProps = {
+  remote?: {
+    search: string; onSearchChange: (search: string) => void; searchLabel: string
+    pageIndex: number; totalPages: number; hasPreviousPage: boolean; hasNextPage: boolean
+    onPageChange: (page: number) => void; loading: boolean; loadingLabel: string
+    previousLabel: string; nextLabel: string; selectedLabel?: string
+    error?: string; onRetry: () => void; retryLabel: string
+  }
   disabled?: boolean
   emptyOption?: { label: string; value: string } | null
   error?: string
@@ -28,6 +35,7 @@ export function RestaurantSelectField({
   placeholder = 'Restoran seçin...',
   required = false,
   restaurants = [],
+  remote,
   value,
 }: RestaurantSelectFieldProps) {
   const { user } = useAuth()
@@ -47,11 +55,11 @@ export function RestaurantSelectField({
   )
   const fallbackOption = emptyOption === undefined ? { label: placeholder, value: '' } : emptyOption
   const selectedOption = restaurantOptions.find((option) => option.value === value)
-  const selectedLabel = selectedOption?.label ?? (fallbackOption?.value === value ? fallbackOption.label : '')
-  const shouldRenderReadOnly = !disabled && !fallbackOption && restaurantOptions.length === 1
+  const selectedLabel = remote?.selectedLabel || selectedOption?.label || (fallbackOption?.value === value ? fallbackOption.label : '')
+  const shouldRenderReadOnly = !remote && !disabled && !fallbackOption && restaurantOptions.length === 1
 
   useEffect(() => {
-    if (!value || disabled) {
+    if (!value || disabled || remote) {
       return
     }
 
@@ -61,7 +69,7 @@ export function RestaurantSelectField({
     if (!hasSelectedRestaurant && !hasFallbackValue) {
       onChange(fallbackOption?.value ?? '')
     }
-  }, [disabled, fallbackOption?.value, onChange, restaurantOptions, value])
+  }, [disabled, fallbackOption?.value, onChange, restaurantOptions, value, Boolean(remote)])
 
   useEffect(() => {
     if (!isOpen) {
@@ -94,6 +102,9 @@ export function RestaurantSelectField({
       setIsOpen((current) => !current)
     }
   }
+  useEffect(() => {
+    if (isOpen && remote) rootRef.current?.querySelector<HTMLInputElement>('input[type=search]')?.focus()
+  }, [isOpen, Boolean(remote)])
 
   return (
     <div className={`ui-field restaurant-select-field${error ? ' ui-field-invalid' : ''}`} ref={rootRef}>
@@ -122,7 +133,11 @@ export function RestaurantSelectField({
         </button>
       )}
       {isOpen ? (
-        <div className="restaurant-select-options" id={listboxId} role="listbox">
+        <div className={`restaurant-select-options${remote ? ' restaurant-select-options-remote' : ''}`} id={remote ? undefined : listboxId} role={remote ? undefined : 'listbox'} onKeyDown={event => {
+          if (event.key === 'Escape') { event.preventDefault(); setIsOpen(false); rootRef.current?.querySelector<HTMLButtonElement>('.restaurant-select-trigger')?.focus() }
+        }}>
+          {remote ? <div className="restaurant-select-remote-search"><input type="search" maxLength={100} value={remote.search} aria-label={remote.searchLabel} placeholder={remote.searchLabel} onChange={event => remote.onSearchChange(event.target.value)} /></div> : null}
+          <div id={remote ? listboxId : undefined} role={remote ? 'listbox' : undefined} className={remote ? 'restaurant-select-remote-items' : undefined}>
           {fallbackOption ? (
             <button
               aria-selected={fallbackOption.value === value}
@@ -150,6 +165,8 @@ export function RestaurantSelectField({
               </button>
             )
           })}
+          </div>
+          {remote ? <div className="restaurant-select-remote-footer">{remote.error ? <p role="alert">{remote.error}</p> : null}{remote.error ? <button type="button" onClick={remote.onRetry}>{remote.retryLabel}</button> : <><button type="button" aria-label={remote.previousLabel} title={remote.previousLabel} disabled={remote.loading || !remote.hasPreviousPage} onClick={() => remote.onPageChange(Math.max(1, remote.pageIndex - 1))}><ChevronLeft size={16} /></button><span role="status">{remote.loading ? remote.loadingLabel : remote.pageIndex + ' / ' + Math.max(1, remote.totalPages)}</span><button type="button" aria-label={remote.nextLabel} title={remote.nextLabel} disabled={remote.loading || !remote.hasNextPage} onClick={() => remote.onPageChange(remote.pageIndex + 1)}><ChevronRight size={16} /></button></>}</div> : null}
         </div>
       ) : null}
       {error ? <small className="ui-field-error">{error}</small> : null}
