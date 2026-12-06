@@ -54,6 +54,9 @@ function ScopedWorkspaceOrders({ allowed }: { allowed: boolean }) {
   const restaurantId = requested ? positiveId(requested) ? requested : '' : user?.restaurantId || ''
   const selected = useWorkspaceOrderRead('workspace-restaurant-lookup:' + restaurantId + ':' + language, allowed && Boolean(restaurantId), revision, signal => workspaceOrdersApi.restaurants({ restaurantId: Number(restaurantId), pageSize: 1 }, signal))
   const restaurant = selected.data?.items.find(item => item.id === restaurantId)
+  const singleRestaurant = Boolean(restaurant && options.data?.totalCount === 1 && optionsQuery.pageNumber === 1 &&
+    !optionsQuery.search && !restaurantSearch.trim() && !options.loading && !options.error && !options.denied &&
+    restaurants.length === 1 && restaurants[0].id === restaurantId)
   const scopeReady = Boolean(allowed && restaurant && !options.denied && !selected.denied && (isPlatformAdmin(user) || restaurantId === user?.restaurantId))
   const orderId = orderParam === undefined ? null : positiveId(orderParam) || 0
   useEffect(() => {
@@ -79,8 +82,8 @@ function ScopedWorkspaceOrders({ allowed }: { allowed: boolean }) {
   }
   return <main className="admin-page workspace-orders-page">
     <header className="workspace-orders-heading"><div><h1>{orderId ? i18n.t('ui.panelOrders.detailTitle', { id: orderId }) : i18n.t('ui.panelOrders.title')}</h1><p>{restaurant ? [restaurant.name, restaurant.branchName].filter(Boolean).join(' · ') : i18n.t('ui.panelOrders.subtitle')}</p></div>
-      {allowed ? <RestaurantSelectField label={i18n.t('ui.panelOrders.restaurant')} options={restaurants.map(item => ({ value: item.id, label: [item.name, item.branchName].filter(Boolean).join(' · ') }))} value={restaurantId} onChange={selectRestaurant} emptyOption={{ value: '', label: i18n.t('ui.panelOrders.chooseRestaurant') }} disabled={options.denied || selected.denied}
-        remote={{ search: restaurantSearch, onSearchChange: setRestaurantSearch, searchLabel: i18n.t('ui.pages.customer.restaurant_catalog_page.restoran_axtar_d0fa67'),
+      {allowed ? <RestaurantSelectField label={i18n.t('ui.panelOrders.restaurant')} options={restaurants.map(item => ({ value: item.id, label: [item.name, item.branchName].filter(Boolean).join(' · ') }))} value={restaurantId} onChange={selectRestaurant} emptyOption={singleRestaurant ? null : { value: '', label: i18n.t('ui.panelOrders.chooseRestaurant') }} disabled={options.denied || selected.denied}
+        remote={singleRestaurant ? undefined : { search: restaurantSearch, onSearchChange: setRestaurantSearch, searchLabel: i18n.t('ui.pages.customer.restaurant_catalog_page.restoran_axtar_d0fa67'),
           pageIndex: optionsQuery.pageNumber, totalPages: options.data?.totalPages || 0, hasPreviousPage: options.data?.hasPreviousPage || false, hasNextPage: options.data?.hasNextPage || false,
           onPageChange: value => setOptionsQuery(current => ({ ...current, pageNumber: value })), loading: options.loading || options.refreshing || restaurantSearch.trim() !== optionsQuery.search,
           loadingLabel: i18n.t('ui.pages.admin.restaurant_management_page.restoranlar_yuklenir_c633c2'), previousLabel: i18n.t('ui.shared.ui.pagination_controls.evvelki_sehife_f04d3f'),
