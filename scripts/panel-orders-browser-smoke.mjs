@@ -34,7 +34,7 @@ function details(order, state) {
     timeZone: order.restaurantId === 250 ? 'America/New_York' : 'Asia/Baku' }
 }
 const paginate = (items, pageNumber, size) => ({ items: items.slice((pageNumber - 1) * size, pageNumber * size), pageIndex: pageNumber, totalCount: items.length, totalPages: Math.ceil(items.length / size), hasPreviousPage: pageNumber > 1, hasNextPage: pageNumber < Math.ceil(items.length / size) })
-async function fixture({ role = 3, language = 'az', globalRole = role, sourceOptions = null, sourceError = 0, target = '/admin/orders?restaurantId=1' } = {}) {
+async function fixture({ role = 3, language = 'az', globalRole = role, restaurantCount = 300, sourceOptions = null, sourceError = 0, target = '/admin/orders?restaurantId=1' } = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' })
   const state = { role, globalRole, language, user: '42', currentRestaurant: 1, requests: [], holds: [], sockets: [], errors: [], count: 47, listError: 0, detailError: 0, optionsError: 0, tablesError: 0, sourceOptions, sourceError, malformed: false, bill: 'normal', denied: new Set() }
   const profiles = [1, 5].includes(role) ? [] : [1, 2, 3].map(restaurantId => ({ restaurantId, restaurantName: 'Restaurant ' + restaurantId, roleId: restaurantId === 3 && role === 2 ? 3 : role, roleName: 'QA', isActive: true }))
@@ -70,7 +70,7 @@ async function fixture({ role = 3, language = 'az', globalRole = role, sourceOpt
     const allowed = [1, 2, 3].includes(state.role) && !state.denied.has(rid || Number(record.scope) || 1)
     if (p === '/api/v1/orders/workspace/restaurants') {
       error = state.optionsError || (!allowed ? 403 : 0)
-      let all = Array.from({ length: 300 }, (_, index) => ({ id: index + 1, name: 'Restaurant ' + String(index + 1).padStart(3, '0'), branchName: 'Branch ' + (index + 1), timeZone: index + 1 === 250 ? 'America/New_York' : 'Asia/Baku' }))
+      let all = Array.from({ length: restaurantCount }, (_, index) => ({ id: index + 1, name: 'Restaurant ' + String(index + 1).padStart(3, '0'), branchName: 'Branch ' + (index + 1), timeZone: index + 1 === 250 ? 'America/New_York' : 'Asia/Baku' }))
       if (state.role !== 1) all = all.filter(item => profiles.some(profile => profile.restaurantId === item.id && profile.roleId === state.role))
       if (read('restaurantId')) all = all.filter(item => item.id === rid)
       if (record.search) all = all.filter(item => (item.name + ' ' + item.branchName).toLowerCase().includes(record.search.toLowerCase()))
@@ -122,7 +122,7 @@ async function capture(fixture, name) {
   check(await fixture.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, name + ' horizontal overflow')
   const visibleText = await fixture.page.locator('main').textContent()
   check(visibleText.includes('ui.panelOrders.'), false, name + ' untranslated keys')
-  await fixture.page.screenshot({ path: path.join(shots, name + '.png'), fullPage: true }); screenshots++
+  await fixture.page.screenshot({ path: path.join(shots, name + '.png'), fullPage: true, animations: 'disabled' }); screenshots++
 }
 try {
   for (const language of ['az', 'en', 'ru']) {
@@ -200,6 +200,7 @@ try {
     await f.page.locator('.restaurant-select-trigger').click()
     await f.page.locator('.restaurant-select-remote-search input').fill('Restaurant 299')
     await f.page.getByRole('option', { name: 'Restaurant 299 · Branch 299', exact: true }).waitFor()
+    check(await f.page.locator('.restaurant-select-trigger').count(), 1, 'Single search result must retain dropdown/search')
     await f.page.getByRole('option', { name: 'Restaurant 299 · Branch 299', exact: true }).click(); await loaded(f, 299048)
     check(f.state.requests.some(req => req.path.endsWith('/workspace/restaurants') && req.search === 'Restaurant 299' && req.pageNumber === 1), true)
     await f.close()
@@ -330,6 +331,21 @@ try {
     const f = await fixture(); await loaded(f); await f.go('/admin/orders/1048?restaurantId=1'); await f.page.locator('.workspace-order-sheet').waitFor()
     f.state.detailError = 403; await f.page.getByRole('button', { name: f.t('refresh'), exact: true }).click()
     await f.page.getByText(f.t('denied'), { exact: true }).waitFor(); check(await f.page.locator('.workspace-order-sheet').count(), 0)
+    await f.close()
+  }
+  for (const role of [1, 2, 3]) {
+    const f = await fixture({ role, restaurantCount: 1 }); await loaded(f)
+    await f.page.locator('.restaurant-select-readonly').waitFor()
+    check(await f.page.locator('.restaurant-select-readonly').textContent(), 'Restaurant 001 · Branch 1')
+    check(await f.page.locator('.restaurant-select-trigger').count(), 0, 'No dropdown when only selected restaurant exists')
+    await f.page.locator('.restaurant-select-readonly').click()
+    check(await f.page.locator('.restaurant-select-options').count(), 0)
+    for (const width of [320, 1440]) for (const theme of ['light', 'dark']) {
+      await f.page.setViewportSize({ width, height: 1000 }); await f.page.evaluate(theme => document.documentElement.dataset.theme = theme, theme)
+      await capture(f, 'single-restaurant-' + role + '-' + width + '-' + theme)
+    }
+    await f.go('/admin/orders/1048?restaurantId=1'); await f.page.locator('.workspace-order-sheet').waitFor()
+    check(await f.page.locator('.restaurant-select-trigger').count(), 0, 'Single restaurant detail is readonly too')
     await f.close()
   }
   {
