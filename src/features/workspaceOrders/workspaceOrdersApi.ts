@@ -24,10 +24,12 @@ export type WorkspaceOrder = {
   cancellationRequestStatusId: number | null
 }
 export type WorkspaceOrderLine = { id: number; itemId: number; name: string; quantity: number; cancelledQuantity: number; unitPrice: number; lineTotal: number; note: string | null }
+export type WorkspaceOrderSession = { id: number; statusId: number; openedAt: string; closedAt: string | null }
 export type WorkspaceOrderDetail = {
   order: WorkspaceOrder; items: WorkspaceOrderLine[]; note: string | null; cancellationReason: string | null
   cancellationRequest: OrderCancellationRequestResponse | null
   bill: { totalAmount: number | null; depositCreditAmount: number | null; paidAmount: number | null; remainingAmount: number | null; hasPendingPayment: boolean; requiresReview: boolean } | null
+  session?: WorkspaceOrderSession | null
   timeZone: string
 }
 const invalid = (): never => { throw new Error(i18n.t('ui.panelOrders.invalidResponse')) }
@@ -113,7 +115,16 @@ export function parseWorkspaceOrderDetail(value: unknown, restaurantId: string, 
     bill = { totalAmount: amount(source.totalAmount), depositCreditAmount: amount(source.depositCreditAmount),
       paidAmount: amount(source.paidAmount), remainingAmount: amount(source.remainingAmount), hasPendingPayment: flag(source.hasPendingPayment), requiresReview: flag(source.requiresReview) }
   }
-  return { order, items, note: nullableText(row.note), cancellationReason: nullableText(row.cancellationReason), cancellationRequest: parseCancellation(row.cancellationRequest), bill, timeZone: timeZone(row.timeZone) }
+  let session: WorkspaceOrderDetail['session']
+  if (row.session === null) {
+    if (order.tableSessionId !== null) return invalid()
+    session = null
+  } else if (row.session !== undefined) {
+    const source = record(row.session), sessionId = id(source.id), statusId = id(source.statusId)
+    if (sessionId !== order.tableSessionId || ![7001, 7002, 7003].includes(statusId)) return invalid()
+    session = { id: sessionId, statusId, openedAt: date(source.openedAt), closedAt: nullableDate(source.closedAt) }
+  }
+  return { order, items, note: nullableText(row.note), cancellationReason: nullableText(row.cancellationReason), cancellationRequest: parseCancellation(row.cancellationRequest), bill, ...(session === undefined ? {} : { session }), timeZone: timeZone(row.timeZone) }
 }
 function pathId(value: string) { if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) <= 0 || Number(value) > 2147483647) invalid(); return value }
 export const workspaceOrdersApi = {
