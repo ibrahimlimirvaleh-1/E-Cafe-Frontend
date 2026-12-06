@@ -28,15 +28,16 @@ function details(order, state) {
   return { order, items: [{ id: 91, itemId: 5, name: 'Tea', quantity: 3, cancelledQuantity: cancelled ? 3 : 1, unitPrice: 4, lineTotal: cancelled ? 0 : 8, note: null },
     { id: 92, itemId: 5, name: 'Americano', quantity: 2, cancelledQuantity: cancelled ? 2 : 0, unitPrice: 7.5, lineTotal: cancelled ? 0 : 15, note: 'No sugar' },
     { id: 93, itemId: 8, name: 'Chocolate cake', quantity: 1, cancelledQuantity: cancelled ? 1 : 0, unitPrice: 10, lineTotal: cancelled ? 0 : 10, note: null }],
+    session: { id: order.tableSessionId, statusId: 7001, openedAt: '2026-12-06T00:20:00Z', closedAt: null },
     note: 'Drinks before dessert. <script>untrusted()</script>', cancellationReason: cancelled ? 'Guest changed plans' : null,
     cancellationRequest: order.cancellationRequestStatusId ? { id: 61, statusId: 2, reason: 'Fewer guests', requestedAt: '2026-12-06T00:40:00Z', forwardedAt: null, resolvedAt: null, decisionReason: null, ingredientsUnused: null, stockReturnMode: null, stockReturnedAt: null, items: [{ orderItemId: 92, quantity: 1, name: 'Americano' }] } : null,
     bill: state.bill === 'none' ? null : { totalAmount: state.bill === 'review' ? null : 100, depositCreditAmount: state.bill === 'review' ? null : 10, paidAmount: state.bill === 'review' ? null : 20, remainingAmount: state.bill === 'review' ? null : 70, hasPendingPayment: state.bill === 'pending', requiresReview: state.bill === 'review' },
-    timeZone: order.restaurantId === 250 ? 'America/New_York' : 'Asia/Baku' }
+    timeZone: order.restaurantId === 250 ? 'America/New_York' : 'Asia/Baku', ...state.detailPatch }
 }
 const paginate = (items, pageNumber, size) => ({ items: items.slice((pageNumber - 1) * size, pageNumber * size), pageIndex: pageNumber, totalCount: items.length, totalPages: Math.ceil(items.length / size), hasPreviousPage: pageNumber > 1, hasNextPage: pageNumber < Math.ceil(items.length / size) })
 async function fixture({ role = 3, language = 'az', globalRole = role, restaurantCount = 300, sourceOptions = null, sourceError = 0, target = '/admin/orders?restaurantId=1' } = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' })
-  const state = { role, globalRole, language, user: '42', currentRestaurant: 1, requests: [], holds: [], sockets: [], errors: [], count: 47, listError: 0, detailError: 0, optionsError: 0, tablesError: 0, sourceOptions, sourceError, malformed: false, bill: 'normal', denied: new Set() }
+  const state = { role, globalRole, language, user: '42', currentRestaurant: 1, requests: [], holds: [], sockets: [], errors: [], count: 47, listError: 0, detailError: 0, optionsError: 0, tablesError: 0, sourceOptions, sourceError, malformed: false, bill: 'normal', detailPatch: {}, denied: new Set() }
   const profiles = [1, 5].includes(role) ? [] : [1, 2, 3].map(restaurantId => ({ restaurantId, restaurantName: 'Restaurant ' + restaurantId, roleId: restaurantId === 3 && role === 2 ? 3 : role, roleName: 'QA', isActive: true }))
   const profile = () => ({ userId: state.user, name: state.user === '84' ? 'Fresh' : 'QA', surname: 'Orders', roleId: state.globalRole, restaurantId: [1, 5].includes(state.role) ? null : state.currentRestaurant, isActive: true, profiles: [1, 5].includes(state.role) ? [] : profiles, permissions: ['ViewReports'] })
   const token = () => 'header.' + Buffer.from(JSON.stringify({ ...profile(), roleId: String(state.globalRole), restaurantRoles: profile().profiles.map(p => p.restaurantId + ':' + p.roleId), sessionId: 'mock-' + state.user + '-' + state.globalRole, sessionVersion: 1, exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url') + '.signature'
@@ -437,6 +438,49 @@ try {
     held.release.resolve(); await f.page.waitForTimeout(50)
     check(await sourceSelect(f).count(), 0, 'Pending old-user metadata cannot restore finance UI')
     check(await f.page.locator('.user-pill strong').textContent(), 'Fresh Orders'); await f.close()
+  }
+  for (const language of ['az', 'en', 'ru']) {
+    const f = await fixture({ language }); await loaded(f)
+    const served = { ...records(1)[0], statusId: 2005, readyAt: '2026-12-06T00:50:00Z', servedAt: '2026-12-06T01:10:00Z' }
+    const open = { id: 11, statusId: 7001, openedAt: '2026-12-06T00:20:00Z', closedAt: null }
+    const closed = { ...open, statusId: 7002, closedAt: '2026-12-06T03:00:00Z' }
+    const unpaid = { totalAmount: 100, depositCreditAmount: 0, paidAmount: 0, remainingAmount: 100, requiresReview: false, hasPendingPayment: false }
+    const stateText = key => catalogs[language]['ui.orderDetailState.' + key]
+    const cases = [
+      { name: 'open-unpaid', session: open, bill: unpaid, sessionState: 'open', payment: 'unpaid', capture: true },
+      { name: 'closed-settled', session: closed, bill: { ...unpaid, paidAmount: 100, remainingAmount: 0 }, sessionState: 'closed', payment: 'settled', capture: true },
+      { name: 'open-deposit-settled', session: open, bill: { ...unpaid, depositCreditAmount: 100, remainingAmount: 0 }, sessionState: 'open', payment: 'settled' },
+      { name: 'partial', session: open, bill: { ...unpaid, depositCreditAmount: 10, remainingAmount: 90 }, sessionState: 'open', payment: 'partial' },
+      { name: 'pending', session: open, bill: { ...unpaid, hasPendingPayment: true }, sessionState: 'open', payment: 'pending' },
+      { name: 'review', session: open, bill: { ...unpaid, totalAmount: null, depositCreditAmount: null, paidAmount: null, remainingAmount: null, requiresReview: true }, sessionState: 'open', payment: 'review' },
+      { name: 'unknown-amount', session: open, bill: { ...unpaid, paidAmount: null }, sessionState: 'open', payment: 'review' },
+      { name: 'zero', session: open, bill: { ...unpaid, totalAmount: 0, remainingAmount: 0 }, sessionState: 'open', payment: 'notRequired' },
+      { name: 'cancelled-session', session: { ...closed, statusId: 7003 }, bill: unpaid, sessionState: 'cancelled', payment: 'unpaid' },
+      { name: 'absent', session: null, bill: null, order: { ...served, tableSessionId: null }, sessionState: 'absent', payment: 'unavailable' },
+      { name: 'old-api', session: undefined, bill: null, order: { ...served, statusId: 2006, closedAt: '2026-12-06T02:00:00Z' }, sessionState: 'unknown', payment: 'unavailable' },
+      { name: 'legacy-no-served-time', session: closed, bill: unpaid, order: { ...served, statusId: 2006, servedAt: null, closedAt: '2026-12-06T02:00:00Z' }, sessionState: 'closed', payment: 'unpaid' },
+    ]
+    for (const scenario of cases) {
+      f.state.detailPatch = { order: scenario.order || served, session: scenario.session, bill: scenario.bill }
+      await f.go('/admin/orders/1048?restaurantId=1'); await f.page.locator('.workspace-order-sheet').waitFor()
+      check(await f.page.locator('.workspace-order-session-state .ui-badge').textContent(), stateText('session.' + scenario.sessionState), scenario.name)
+      check(await f.page.locator('.workspace-order-settlement-state .ui-badge').textContent(), stateText('payment.' + scenario.payment), scenario.name)
+      check(await f.page.locator('.workspace-order-timeline').getByText(f.t('stage.closed'), { exact: true }).count(), 0, 'No Closed service stage')
+      const times = await f.page.locator('.workspace-order-timeline time').allTextContents()
+      check(scenario.name === 'legacy-no-served-time' ? times.at(-1) === '—' : times.at(-1).endsWith('05:10'), true, 'Only actual servedAt, never order/session closedAt')
+      check(await f.page.locator('.workspace-order-detail-toolbar button').count(), 1, 'Toolbar remains refresh-only')
+      check(await f.page.locator('.workspace-order-context button').count(), 0, 'No payment or session mutation controls')
+      if (scenario.name === 'review') check(await f.page.locator('.workspace-order-bill dd').allTextContents(), ['—', '—', '—', '—'])
+      if (scenario.name === 'zero') check(await f.page.locator('.workspace-order-settlement-state .ui-badge-success').count(), 0, 'Zero bill is not Paid')
+      if (scenario.name === 'absent' || scenario.name === 'old-api') check(await f.page.locator('.workspace-order-session-state dl').count(), 0)
+      if (scenario.session) check(await f.page.locator('.workspace-order-session-state dd').last().textContent().then(text => scenario.session.closedAt ? text.endsWith('07:00') : text === '—'), true)
+      if (scenario.capture) for (const width of [320, 1440]) for (const theme of ['light', 'dark']) {
+        await f.page.setViewportSize({ width, height: 1000 }); await f.page.evaluate(theme => document.documentElement.dataset.theme = theme, theme)
+        await capture(f, 'state-' + scenario.name + '-' + language + '-' + width + '-' + theme)
+      }
+      await f.go('/admin/orders?restaurantId=1'); await loaded(f)
+    }
+    await f.close()
   }
   console.log(`PASS ${checks} workspace order browser checks; ${screenshots} screenshots; mocked HTTP/WebSocket only`)
 } finally { await browser.close() }

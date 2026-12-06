@@ -1,0 +1,53 @@
+{
+  "az": {
+    "ui.orderDetailState.session.open": "Açıq",
+    "ui.orderDetailState.session.closed": "Bağlanıb",
+    "ui.orderDetailState.session.cancelled": "Ləğv edilib",
+    "ui.orderDetailState.session.unknown": "Məlumat yoxdur",
+    "ui.orderDetailState.session.absent": "Masa sessiyası yoxdur",
+    "ui.orderDetailState.sessionOpenedAt": "Açılıb",
+    "ui.orderDetailState.sessionClosedAt": "Bağlanıb",
+    "ui.orderDetailState.settlement": "Hesablaşma",
+    "ui.orderDetailState.payment.unavailable": "Hesab məlumatı yoxdur",
+    "ui.orderDetailState.payment.review": "Yoxlama tələb olunur",
+    "ui.orderDetailState.payment.pending": "Ödəniş gözləyir",
+    "ui.orderDetailState.payment.notRequired": "Ödəniş tələb olunmur",
+    "ui.orderDetailState.payment.partial": "Qismən hesablaşılıb",
+    "ui.orderDetailState.payment.unpaid": "Ödənilməyib",
+    "ui.orderDetailState.payment.settled": "Hesablaşma tamamlanıb"
+  },
+  "en": {
+    "ui.orderDetailState.session.open": "Open",
+    "ui.orderDetailState.session.closed": "Closed",
+    "ui.orderDetailState.session.cancelled": "Cancelled",
+    "ui.orderDetailState.session.unknown": "Unavailable",
+    "ui.orderDetailState.session.absent": "No table session",
+    "ui.orderDetailState.sessionOpenedAt": "Opened",
+    "ui.orderDetailState.sessionClosedAt": "Closed",
+    "ui.orderDetailState.settlement": "Settlement",
+    "ui.orderDetailState.payment.unavailable": "Bill unavailable",
+    "ui.orderDetailState.payment.review": "Review required",
+    "ui.orderDetailState.payment.pending": "Payment pending",
+    "ui.orderDetailState.payment.notRequired": "No payment required",
+    "ui.orderDetailState.payment.partial": "Partially settled",
+    "ui.orderDetailState.payment.unpaid": "Unpaid",
+    "ui.orderDetailState.payment.settled": "Settlement completed"
+  },
+  "ru": {
+    "ui.orderDetailState.session.open": "Открыта",
+    "ui.orderDetailState.session.closed": "Закрыта",
+    "ui.orderDetailState.session.cancelled": "Отменена",
+    "ui.orderDetailState.session.unknown": "Нет данных",
+    "ui.orderDetailState.session.absent": "Без сессии стола",
+    "ui.orderDetailState.sessionOpenedAt": "Открыта",
+    "ui.orderDetailState.sessionClosedAt": "Закрыта",
+    "ui.orderDetailState.settlement": "Расчёт",
+    "ui.orderDetailState.payment.unavailable": "Нет данных по счёту",
+    "ui.orderDetailState.payment.review": "Требуется проверка",
+    "ui.orderDetailState.payment.pending": "Ожидается оплата",
+    "ui.orderDetailState.payment.notRequired": "Оплата не требуется",
+    "ui.orderDetailState.payment.partial": "Частичный расчёт",
+    "ui.orderDetailState.payment.unpaid": "Не оплачено",
+    "ui.orderDetailState.payment.settled": "Расчёт завершён"
+  }
+}

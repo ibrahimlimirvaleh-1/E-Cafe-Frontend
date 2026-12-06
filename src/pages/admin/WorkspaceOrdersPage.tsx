@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { CancellationRequestInfo } from '../../features/orders/CancellationRequestInfo'
 import { useWorkspaceOrderRead } from '../../features/workspaceOrders/useWorkspaceOrderRead'
 import { workspaceDateError, workspaceOrdersApi, type WorkspaceOrder, type WorkspaceOrderDetail, type WorkspaceOrderQuery, type WorkspaceRestaurant, type WorkspaceStatusGroup } from '../../features/workspaceOrders/workspaceOrdersApi'
-import { workspaceMoney, workspaceOrderStatuses, workspaceOrderTone, workspaceSourceLabel } from '../../features/workspaceOrders/workspaceOrderPresentation'
+import { workspaceMoney, workspaceOrderStatuses, workspaceOrderTone, workspaceSessionState, workspaceSettlementState, workspaceSourceLabel } from '../../features/workspaceOrders/workspaceOrderPresentation'
 import { useAuth } from '../../shared/auth/AuthContext'
 import { AdminRoleIds, hasPermission, isPlatformAdmin } from '../../shared/auth/authz'
 import { i18n, getCurrentLanguage } from '../../shared/i18n/i18n'
@@ -177,15 +177,25 @@ function OrderTimeline({ order, timeZone }: { order: WorkspaceOrder; timeZone: s
     { key: 'accepted', at: order.acceptedAt, status: [orderStatusId.accepted] as number[] },
     { key: 'preparing', at: order.preparingAt, status: [orderStatusId.preparing] as number[] },
     { key: 'ready', at: order.readyAt, status: [orderStatusId.ready] as number[] },
-    { key: 'served', at: order.servedAt, status: [orderStatusId.served] as number[] },
-    { key: 'closed', at: order.closedAt, status: [orderStatusId.closed] as number[] },
+    { key: 'served', at: order.servedAt, status: [orderStatusId.served, ...(order.servedAt ? [orderStatusId.closed] : [])] as number[] },
     ...(order.cancelledAt || order.statusId === orderStatusId.cancelled ? [{ key: 'cancelled', at: order.cancelledAt, status: [orderStatusId.cancelled] as number[] }] : []),
   ]
   return <section className="workspace-order-timeline"><h2>{i18n.t('ui.panelOrders.timeline')}</h2><ol>{stages.map(stage => <li key={stage.key} className={stage.status.includes(order.statusId) ? 'is-current' : stage.at ? 'is-recorded' : ''}><span aria-hidden="true">{stage.at ? <Check size={11} /> : null}</span><div><strong>{i18n.t('ui.panelOrders.stage.' + stage.key)}</strong>{stage.status.includes(order.statusId) ? <small>{i18n.t('ui.panelOrders.currentStage')}</small> : null}<time>{stage.at ? formatReservationDateTime(stage.at, timeZone) : '—'}</time></div></li>)}</ol></section>
 }
+function OrderContextSummary({ detail }: { detail: WorkspaceOrderDetail }) {
+  const sessionState = workspaceSessionState(detail.session), settlementState = workspaceSettlementState(detail.bill)
+  const sessionTone = sessionState === 'cancelled' ? 'danger' : 'neutral'
+  const settlementTone = settlementState === 'settled' ? 'success' : ['review', 'pending', 'partial', 'unpaid'].includes(settlementState) ? 'warning' : 'neutral'
+  return <div className="workspace-order-context">
+    <section className="workspace-order-session-state"><header><h2>{i18n.t('ui.panelOrders.session')}</h2><Badge tone={sessionTone}>{i18n.t('ui.orderDetailState.session.' + sessionState)}</Badge></header>
+      {detail.session ? <dl><div><dt>{i18n.t('ui.panelOrders.session')}</dt><dd>#{detail.session.id}</dd></div><div><dt>{i18n.t('ui.orderDetailState.sessionOpenedAt')}</dt><dd>{formatReservationDateTime(detail.session.openedAt, detail.timeZone)}</dd></div><div><dt>{i18n.t('ui.orderDetailState.sessionClosedAt')}</dt><dd>{detail.session.closedAt ? formatReservationDateTime(detail.session.closedAt, detail.timeZone) : '—'}</dd></div></dl> : null}
+    </section>
+    <section className="workspace-order-settlement-state"><header><h2>{i18n.t('ui.orderDetailState.settlement')}</h2><Badge tone={settlementTone}>{i18n.t('ui.orderDetailState.payment.' + settlementState)}</Badge></header><p>{i18n.t('ui.panelOrders.sessionBillHint')}</p></section>
+  </div>
+}
 function DetailContents({ detail }: { detail: WorkspaceOrderDetail }) {
   const { order, bill } = detail
-  return <div className="workspace-order-detail-grid"><div>
+  return <><OrderContextSummary detail={detail} /><div className="workspace-order-detail-grid"><div>
     <section className="workspace-order-sheet"><dl className="workspace-order-facts"><div><dt>{i18n.t('ui.panelOrders.table')}</dt><dd>{order.tableName}</dd></div><div><dt>{i18n.t('ui.panelOrders.waiter')}</dt><dd>{waiterLabel(order)}</dd></div><div><dt>{i18n.t('ui.panelOrders.source')}</dt><dd>{workspaceSourceLabel(order.sourceId)}</dd></div><div><dt>{i18n.t('ui.panelOrders.session')}</dt><dd>{order.tableSessionId ? '#' + order.tableSessionId : '—'}</dd></div></dl>
       <h2>{i18n.t('ui.panelOrders.products')}</h2><div className="workspace-order-products"><div className="workspace-order-product-head"><span>{i18n.t('ui.panelOrders.product')}</span><span>{i18n.t('ui.panelOrders.original')}</span><span>{i18n.t('ui.panelOrders.cancelled')}</span><span>{i18n.t('ui.panelOrders.remaining')}</span><span>{i18n.t('ui.panelOrders.amount')}</span></div>{detail.items.map(item => <div className="workspace-order-product" key={item.id}><div><strong>{item.name}</strong><small>{workspaceMoney(item.unitPrice)} / {i18n.t('ui.panelOrders.unit')}{item.note ? ' · ' + item.note : ''}</small></div><span data-label={i18n.t('ui.panelOrders.original')}>{item.quantity}</span><span data-label={i18n.t('ui.panelOrders.cancelled')} className={item.cancelledQuantity ? 'is-cancelled' : ''}>{item.cancelledQuantity}</span><span data-label={i18n.t('ui.panelOrders.remaining')}>{item.quantity - item.cancelledQuantity}</span><strong className="workspace-order-product-amount">{workspaceMoney(item.lineTotal)}</strong></div>)}</div>
       <div className="workspace-order-total"><span>{i18n.t('ui.panelOrders.orderSubtotal')}</span><strong>{workspaceMoney(order.subtotal)}</strong></div>
@@ -195,7 +205,7 @@ function DetailContents({ detail }: { detail: WorkspaceOrderDetail }) {
     {detail.cancellationReason ? <section className="workspace-order-note"><h2>{i18n.t('ui.panelOrders.cancellationReason')}</h2><p>{detail.cancellationReason}</p></section> : null}
     {bill ? <section className="workspace-order-bill"><h2>{i18n.t('ui.panelOrders.sessionBill')}</h2><p>{i18n.t('ui.panelOrders.sessionBillHint')}</p>{bill.requiresReview ? <StatusMessage tone="warning" autoHideMs={false}>{i18n.t('ui.panelOrders.billReview')}</StatusMessage> : null}{bill.hasPendingPayment ? <StatusMessage tone="info" autoHideMs={false}>{i18n.t('ui.panelOrders.pendingPayment')}</StatusMessage> : null}<dl><div><dt>{i18n.t('ui.panelOrders.billTotal')}</dt><dd>{workspaceMoney(bill.totalAmount)}</dd></div><div><dt>{i18n.t('ui.panelOrders.depositCredit')}</dt><dd>{workspaceMoney(bill.depositCreditAmount)}</dd></div><div><dt>{i18n.t('ui.panelOrders.paid')}</dt><dd>{workspaceMoney(bill.paidAmount)}</dd></div><div><dt>{i18n.t('ui.panelOrders.billRemaining')}</dt><dd>{workspaceMoney(bill.remainingAmount)}</dd></div></dl></section> : null}
     </div><aside className="workspace-order-detail-aside"><OrderTimeline order={order} timeZone={detail.timeZone} /><section className="workspace-order-quantities"><h2>{i18n.t('ui.panelOrders.quantitySummary')}</h2><dl><div><dt>{i18n.t('ui.panelOrders.original')}</dt><dd>{order.originalQuantity}</dd></div><div><dt>{i18n.t('ui.panelOrders.cancelled')}</dt><dd>{order.cancelledQuantity}</dd></div><div><dt>{i18n.t('ui.panelOrders.remaining')}</dt><dd>{order.remainingQuantity}</dd></div></dl></section></aside>
-  </div>
+  </div></>
 }
 function WorkspaceOrderDetailView({ restaurant, orderId }: { restaurant: WorkspaceRestaurant; orderId: number }) {
   const [params] = useSearchParams()
