@@ -7,7 +7,7 @@ export const adminModulePermissions: Record<AdminModuleKey, string[]> = {
   'restaurant-groups': ['ManageRestaurants'],
   contracts: ['ManageRestaurantContracts', 'ViewRestaurantContracts'],
   reservations: ['ManageReservations', 'ViewAssignedReservations'],
-  orders: ['ManageOrders'],
+  orders: ['ViewReports'],
   payments: ['ManagePayments'],
   staff: ['ManageStaff'],
   tables: ['ManageTables'],
@@ -20,6 +20,7 @@ export const adminModulePermissions: Record<AdminModuleKey, string[]> = {
 }
 
 const adminModuleRoleAccess: Partial<Record<AdminModuleKey, readonly string[]>> = {
+  orders: [RoleIds.PlatformAdmin, RoleIds.Owner, RoleIds.Manager],
   restaurants: [RoleIds.PlatformAdmin, RoleIds.Owner, RoleIds.Manager],
   contracts: [RoleIds.PlatformAdmin, RoleIds.Owner],
   'restaurant-groups': [RoleIds.PlatformAdmin],

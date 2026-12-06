@@ -61,3 +61,6 @@ jobs:
 
       - name: Verify partial order item cancellation contracts
         run: node scripts/order-item-cancellation-contract-smoke.mjs
+
+      - name: Verify readonly workspace orders contracts
+        run: node scripts/panel-orders-contract-smoke.mjs
