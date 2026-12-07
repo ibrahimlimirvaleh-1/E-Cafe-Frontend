@@ -64,3 +64,6 @@ jobs:
 
       - name: Verify readonly workspace orders contracts
         run: node scripts/panel-orders-contract-smoke.mjs
+
+      - name: Verify manager refund contracts and recovery
+        run: node scripts/manager-refund-contract-smoke.mjs

@@ -19,6 +19,7 @@ import { AdminModuleFormPage } from '../pages/admin/AdminModuleFormPage'
 import { AdminModuleListPage } from '../pages/admin/AdminModuleListPage'
 import { AuditLogPage } from '../pages/admin/AuditLogPage'
 import { WorkspaceOrdersPage } from '../pages/admin/WorkspaceOrdersPage'
+import { ManagerRefundPage } from '../pages/admin/ManagerRefundPage'
 import { ContractDetailPage } from '../pages/admin/contracts/ContractDetailPage'
 import { ContractFormPage } from '../pages/admin/contracts/ContractFormPage'
 import { ContractListPage } from '../pages/admin/contracts/ContractListPage'
@@ -237,6 +238,7 @@ export function AppRouter() {
         </Route>
         <Route path="orders">
           <Route index element={<AdminProtected moduleKey="orders"><WorkspaceOrdersPage /></AdminProtected>} />
+          <Route path=":orderId/refund" element={<RequireAuth allowedRoleIds={[RoleIds.Manager]} anyPermission={['ManagePayments']}><ManagerRefundPage /></RequireAuth>} />
           <Route path=":orderId" element={<AdminProtected moduleKey="orders"><WorkspaceOrdersPage /></AdminProtected>} />
         </Route>
         {adminRouteConfig
