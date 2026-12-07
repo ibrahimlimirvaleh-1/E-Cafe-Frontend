@@ -12,7 +12,7 @@ import {
   RefreshCw,
   ShieldCheck,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { i18n, getCurrentLanguage } from '../../shared/i18n/i18n'
 import { getIntlLocale } from '../../shared/i18n/language'
@@ -23,6 +23,7 @@ import { StatusMessage } from '../../shared/ui/StatusMessage'
 import {
   managerRefundCanCheck,
   managerRefundDraftValid,
+  managerRefundQuantityError,
   type ManagerRefundStatus,
   type ManagerRefundSummary,
 } from './managerRefundView'
@@ -199,9 +200,10 @@ function RefundSelection(
   props: Pick<ManagerRefundFlowProps, 'lines' | 'draft' | 'limits' | 'busy' | 'summary' | 'onDraft'>,
 ) {
   const { lines, draft, limits, busy, summary } = props
+  const errorPrefix = useId()
   const selectedCount = Object.values(draft.quantities).reduce(
-    (sum, value) =>
-      sum + (/^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : 0),
+    (sum, raw) =>
+      sum + (!managerRefundQuantityError(raw, Number.MAX_SAFE_INTEGER) ? Number(raw) : 0),
     0,
   )
   return (
@@ -215,6 +217,11 @@ function RefundSelection(
           <legend className="visually-hidden">{t('products')}</legend>
           {lines.map(line => {
             const checked = Object.hasOwn(draft.quantities, line.orderItemId)
+            const quantityError =
+              checked && line.availableQuantity > 0
+                ? managerRefundQuantityError(draft.quantities[line.orderItemId], line.availableQuantity)
+                : null
+            const errorId = `${errorPrefix}-quantity-${line.orderItemId}`
             return (
               <div
                 className={`manager-refund-product${checked ? ' is-selected' : ''}`}
@@ -252,6 +259,8 @@ function RefundSelection(
                     value={checked ? draft.quantities[line.orderItemId] : ''}
                     disabled={!checked || busy || line.availableQuantity === 0}
                     aria-label={t('quantityFor', { name: line.name })}
+                    aria-invalid={quantityError ? true : undefined}
+                    aria-describedby={quantityError ? errorId : undefined}
                     onChange={event =>
                       props.onDraft({
                         ...draft,
@@ -260,6 +269,15 @@ function RefundSelection(
                     }
                   />
                 </label>
+                <span
+                  id={errorId}
+                  className="manager-refund-quantity-error"
+                  role="status"
+                  aria-live="polite"
+                  aria-atomic="true"
+                >
+                  {quantityError ? t(quantityError, { count: line.availableQuantity }) : null}
+                </span>
               </div>
             )
           })}
