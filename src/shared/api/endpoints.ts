@@ -1,6 +1,7 @@
 export type KitchenProgressAction = 'accept' | 'start' | 'ready'
 
 export const endpoints = {
+  managerOrderRefunds: { base: (restaurantId: number, orderId: number) => `/restaurants/${restaurantId}/orders/${orderId}/refunds` },
   workspaceOrders: {
     restaurants: '/orders/workspace/restaurants',
     sources: (restaurantId: string) => `/restaurants/${restaurantId}/orders/workspace/sources`,

@@ -67,6 +67,7 @@ async function fixture({ role = 3, language = 'az', globalRole = role, restauran
     if (p.endsWith('/announcements/pending')) return json(route, { roleId: Number(record.role) || state.role, restaurantId: Number(record.scope) || null, items: [], hasMore: false })
     if (p.endsWith('/notifications/paged')) return json(route, paginate([], 1, 6))
     if (p.endsWith('/unread-count')) return json(route, { count: 0 })
+    if (/\/orders\/\d+\/refunds$/.test(p)) return failure(route, 404)
     let data, error = 0
     const allowed = [1, 2, 3].includes(state.role) && !state.denied.has(rid || Number(record.scope) || 1)
     if (p === '/api/v1/orders/workspace/restaurants') {
