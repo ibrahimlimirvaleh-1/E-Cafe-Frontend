@@ -2753,6 +2753,8 @@
   "ui.managerRefund.paidQuantity": "Paid: {{count}} items",
   "ui.managerRefund.refundedQuantity": "Refunded: {{count}} items",
   "ui.managerRefund.quantityLimit": "Maximum: {{count}}",
+  "ui.managerRefund.quantityExceeded": "You cannot refund more than {{count}} of this product.",
+  "ui.managerRefund.quantityInvalid": "Enter a positive whole number.",
   "ui.managerRefund.quantityFor": "Quantity for {{name}}",
   "ui.managerRefund.reasonTitle": "Operation details",
   "ui.managerRefund.reason": "Reason",

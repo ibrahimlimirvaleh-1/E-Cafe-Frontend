@@ -212,6 +212,22 @@ check(
 )
 for (const quantity of ['0', '-1', '1.5', '3', '1e1', '01', ''])
   check(api.managerRefundSelection(lines, { quantities: { 91: quantity } }), null)
+for (const [raw, max, error] of [
+  ['', 1, 'quantityInvalid'], ['0', 1, 'quantityInvalid'], ['-1', 1, 'quantityInvalid'],
+  ['1.5', 2, 'quantityInvalid'], ['NaN', 2, 'quantityInvalid'], ['abc', 2, 'quantityInvalid'],
+  ['Infinity', 2, 'quantityInvalid'], ['1e1', 10, 'quantityInvalid'], ['01', 2, 'quantityInvalid'],
+  [' 1', 2, 'quantityInvalid'], ['9007199254740992', 2, 'quantityInvalid'],
+  ['9007199254740991', 2, 'quantityExceeded'], ['2', 1, 'quantityExceeded'],
+  ['3', 2, 'quantityExceeded'], ['101', 100, 'quantityExceeded'], ['1', 0, 'quantityExceeded'],
+  ['1', 1, null], ['2', 2, null], ['100', 100, null],
+]) {
+  check(api.managerRefundQuantityError(raw, max), error)
+  const bounded = [{ ...lines[0], availableQuantity: max }]
+  const draft = { quantities: { 91: raw }, reason: 'Valid reason', note: 'Valid note' }
+  check(api.managerRefundDraftValid(bounded, draft, limits), error === null)
+  check(api.managerRefundSelection(bounded, draft) !== null, error === null)
+}
+check(api.managerRefundSelection(lines, { quantities: { 91: '1', 9999: '1' } }), null)
 const handoff = JSON.parse(fs.readFileSync('docs/manager-order-refund-ui-messages.json', 'utf8'))
 for (const language of ['az', 'en', 'ru']) {
   const catalog = JSON.parse(fs.readFileSync(`src/shared/i18n/catalog/${language}.json`, 'utf8'))

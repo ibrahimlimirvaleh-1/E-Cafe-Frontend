@@ -2753,6 +2753,8 @@
   "ui.managerRefund.paidQuantity": "Оплачено: {{count}} шт.",
   "ui.managerRefund.refundedQuantity": "Возвращено: {{count}} шт.",
   "ui.managerRefund.quantityLimit": "Максимум: {{count}}",
+  "ui.managerRefund.quantityExceeded": "Нельзя вернуть более {{count}} шт. этого товара.",
+  "ui.managerRefund.quantityInvalid": "Введите положительное целое число.",
   "ui.managerRefund.quantityFor": "Количество для {{name}}",
   "ui.managerRefund.reasonTitle": "Основание операции",
   "ui.managerRefund.reason": "Причина",

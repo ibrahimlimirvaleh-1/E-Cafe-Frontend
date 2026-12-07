@@ -89,6 +89,52 @@ async function capture(f, label) {
   await f.page.screenshot({ path: path.join(shots, label + '.png'), fullPage: true, animations: 'disabled' }); screenshots++
 }
 try {
+  for (const language of ['az', 'en', 'ru']) {
+    const f = await fixture({ language, patch: c => { c.payments[0].lines[0].refundableQuantity = 1; c.payments[0].lines[1].refundableQuantity = 0 } })
+    await loaded(f.page)
+    const product = f.page.locator('.manager-refund-product').first(), quantity = product.locator('input[type=number]'), checkbox = product.locator('input[type=checkbox]')
+    const warning = product.locator('.manager-refund-quantity-error'), review = f.page.getByRole('button', { name: f.t('reviewAction'), exact: true })
+    const financialPosts = () => f.state.requests.filter(r => r.method === 'POST' && /\/refunds(?:\/quote)?$/.test(r.path))
+    check(await warning.textContent(), '', 'Untouched row has no warning')
+    check(await f.page.locator('.manager-refund-product').nth(1).locator('input[type=checkbox]').isDisabled(), true)
+    check(await f.page.locator('.manager-refund-product').nth(1).locator('.manager-refund-quantity-error').textContent(), '', 'Zero-limit disabled row has no warning')
+    check(new Set(await f.page.locator('.manager-refund-quantity-error').evaluateAll(elements => elements.map(e => e.id))).size, 2, 'Unique error IDs per line')
+    await checkbox.check(); await f.page.getByRole('textbox', { name: f.t('reason'), exact: true }).fill('Valid refund reason'); await f.page.getByRole('textbox', { name: f.t('managerNote'), exact: true }).fill('Valid manager note')
+    check(await review.isEnabled(), true)
+    await quantity.fill('2')
+    check(await quantity.inputValue(), '2', 'Over-limit value is preserved, never silently clamped')
+    check(await f.page.locator('.manager-refund-section > header > span').first().textContent(), f.t('selectedCount').replace('{{count}}', '2'), 'Entered item count semantics are unchanged')
+    check(await warning.textContent(), f.t('quantityExceeded').replace('{{count}}', '1'))
+    check(await quantity.getAttribute('aria-invalid'), 'true')
+    check(await quantity.getAttribute('aria-describedby'), await warning.getAttribute('id'))
+    check(await warning.getAttribute('role'), 'status'); check(await warning.getAttribute('aria-live'), 'polite'); check(await warning.getAttribute('aria-atomic'), 'true')
+    check(await quantity.evaluate(el => document.activeElement === el), true, 'Validation does not move keyboard focus')
+    check(await review.isDisabled(), true)
+    for (const width of [320, 390, 1440]) for (const theme of ['light', 'dark']) { await f.page.setViewportSize({ width, height: 1000 }); await f.page.evaluate(t => document.documentElement.dataset.theme = t, theme); check(await quantity.evaluate(el => getComputedStyle(el).borderTopColor), await warning.evaluate(el => getComputedStyle(el).color), 'Invalid input border uses theme error color'); await capture(f, `quantity-exceeded-${language}-${width}-${theme}`) }
+    const errorId = await warning.getAttribute('id')
+    for (const raw of ['', '0', '-1', '1.5', '1e1', '9007199254740992']) {
+      await quantity.fill(raw)
+      check(await warning.textContent(), f.t('quantityInvalid'), 'Invalid whole number is explained: ' + raw)
+      check(await quantity.getAttribute('aria-invalid'), 'true'); check(await warning.getAttribute('id'), errorId)
+      check(await quantity.evaluate(el => document.activeElement === el), true)
+      check(await review.isDisabled(), true); await review.evaluate(el => el.click()); await quantity.press('Enter')
+      check(financialPosts().length, 0, 'Invalid quantity sends neither quote nor create')
+    }
+    await quantity.fill(''); await quantity.pressSequentially('e'); check(await warning.textContent(), f.t('quantityInvalid'), 'Browser-sanitized nonnumeric input is not silently invalid')
+    await quantity.fill('2'); await checkbox.uncheck()
+    check(await warning.textContent(), '', 'Deselect clears warning'); check(await quantity.getAttribute('aria-invalid'), null); check(await quantity.getAttribute('aria-describedby'), null)
+    await checkbox.check(); check(await quantity.inputValue(), '1'); check(await warning.textContent(), ''); check(await review.isEnabled(), true)
+    await quantity.fill('2'); await quantity.fill('1')
+    check(await warning.textContent(), ''); check(await quantity.getAttribute('aria-invalid'), null); check(await quantity.getAttribute('aria-describedby'), null)
+    check(await review.isEnabled(), true); check(financialPosts().length, 0)
+    await review.click(); await f.page.locator('.manager-refund-consent input').waitFor()
+    check(financialPosts().length, 1, 'Corrected quantity permits one quote only'); check(financialPosts()[0].path.endsWith('/quote'), true); check(financialPosts()[0].body.items, [{ orderItemId: 91, quantity: 1 }]); check(createRequests(f).length, 0)
+    await f.close()
+  }
+  {
+    const f = await fixture(); await loaded(f.page); const product = f.page.locator('.manager-refund-product').first(); await product.locator('input[type=checkbox]').check(); await product.locator('input[type=number]').fill('3')
+    check(await product.locator('.manager-refund-quantity-error').textContent(), f.t('quantityExceeded').replace('{{count}}', '2'), 'Message uses server limit, not hardcoded one'); await f.close()
+  }
   { const f = await fixture({ strict: true, initial: operation('unknown') }); try { await f.page.locator('[data-outcome=unknown]').waitFor() } catch (e) { console.error('StrictMode diagnostics', f.state.errors, f.state.requests, await f.page.locator('body').textContent()); throw e } check(await f.page.locator('.manager-refund-result').count(), 1, 'Development StrictMode cleanup and second setup load operation'); check(createRequests(f).length, 0); await f.close() }
   for (const language of ['az', 'en', 'ru']) {
     const f = await fixture({ language }); await loaded(f.page)

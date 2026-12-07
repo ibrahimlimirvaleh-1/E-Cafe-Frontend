@@ -2753,6 +2753,8 @@
   "ui.managerRefund.paidQuantity": "Ödənilib: {{count}} ədəd",
   "ui.managerRefund.refundedQuantity": "Geri ödənilib: {{count}} ədəd",
   "ui.managerRefund.quantityLimit": "Maksimum: {{count}}",
+  "ui.managerRefund.quantityExceeded": "Bu məhsuldan maksimum {{count}} ədəd geri qaytara bilərsiniz.",
+  "ui.managerRefund.quantityInvalid": "Müsbət tam ədəd daxil edin.",
   "ui.managerRefund.quantityFor": "{{name}} üçün miqdar",
   "ui.managerRefund.reasonTitle": "Əməliyyatın əsası",
   "ui.managerRefund.reason": "Səbəb",

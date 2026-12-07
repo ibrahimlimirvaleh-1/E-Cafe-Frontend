@@ -2,6 +2,11 @@ import type { ManagerRefundDraft } from './types/ManagerRefundDraft'
 import type { ManagerRefundLine } from './types/ManagerRefundLine'
 import type { ManagerRefundStatus } from './types/ManagerRefundStatus'
 import type { ManagerRefundTextLimits } from './types/ManagerRefundTextLimits'
+export function managerRefundQuantityError(raw: string, availableQuantity: number) {
+  if (!/^[1-9]\d*$/.test(raw) || !Number.isSafeInteger(Number(raw))) return 'quantityInvalid'
+  return Number(raw) > availableQuantity ? 'quantityExceeded' : null
+}
+
 export function managerRefundSelection(lines: ManagerRefundLine[], draft: ManagerRefundDraft) {
   const items = Object.entries(draft.quantities).map(([id, quantity]) => ({
     orderItemId: Number(id),
@@ -13,9 +18,11 @@ export function managerRefundSelection(lines: ManagerRefundLine[], draft: Manage
     new Set(items.map(item => item.orderItemId)).size !== items.length ||
     items.some(
       item =>
-        !/^[1-9]\d*$/.test(item.raw) ||
-        !Number.isSafeInteger(item.quantity) ||
-        !lines.some(line => line.orderItemId === item.orderItemId && item.quantity <= line.availableQuantity),
+        !lines.some(
+          line =>
+            line.orderItemId === item.orderItemId &&
+            !managerRefundQuantityError(item.raw, line.availableQuantity),
+        ),
     )
   )
     return null

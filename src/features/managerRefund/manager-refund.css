@@ -36,6 +36,9 @@
 .manager-refund-product small, .manager-refund-review-line small { display: block; margin-top: 5px; color: var(--on-surface-variant); font-size: 12px; line-height: 1.6; }
 .manager-refund-quantity { display: grid; gap: 7px; font-size: 11px; color: var(--on-surface-variant); }
 .manager-refund-quantity input { min-width: 0; width: 100%; }
+.manager-refund-flow .manager-refund-quantity input[aria-invalid=true] { border-color: var(--error); }
+.manager-refund-quantity-error { grid-column: 1 / -1; color: var(--error); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.manager-refund-quantity-error:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .manager-refund-flow input[type=number], .manager-refund-flow select, .manager-refund-flow textarea { min-height: 44px; border: 1px solid var(--outline-variant); border-radius: 6px; padding: 10px 12px; color: var(--on-surface); background: var(--surface-lowest); font: inherit; font-size: 14px; box-sizing: border-box; }
 .manager-refund-flow textarea { resize: vertical; min-width: 0; width: 100%; }
 .manager-refund-fields > label { display: grid; gap: 8px; margin-top: 18px; font-size: 13px; }
