@@ -1,28 +1,25 @@
+import type { ReservationStepperProps } from './types/ReservationStepperProps'
 import { i18n } from '../../shared/i18n/i18n'
-const stepKeys = ['ui.step.time', 'ui.step.table', 'ui.step.menu', 'ui.step.confirm']
-
-type ReservationStepperProps = {
-  activeStep: number
-}
+import './reservation-stepper.css'
+const steps = [{ key: 'ui.step.time', phase: 1 }, { key: 'ui.step.table', phase: 2 }, { key: 'ui.step.confirm', phase: 4 }]
 
 export function ReservationStepper({ activeStep }: ReservationStepperProps) {
-  const steps = stepKeys.map((key) => i18n.t(key))
   return (
-    <div className="reservation-stepper" aria-label={i18n.t('ui.features.menu.reservation_stepper.rezervasiya_addimlari_474057')}>
+    <div className="reservation-stepper reservation-stepper--without-menu" aria-label={i18n.t('ui.features.menu.reservation_stepper.rezervasiya_addimlari_474057')}>
       {steps.map((step, index) => {
         const number = index + 1
-        const state = number < activeStep ? 'complete' : number === activeStep ? 'active' : 'upcoming'
+        const state = step.phase < activeStep ? 'complete' : step.phase === activeStep ? 'active' : 'upcoming'
 
         return (
           <div
-            aria-current={number === activeStep ? 'step' : undefined}
+            aria-current={step.phase === activeStep ? 'step' : undefined}
             className={`reservation-step ${state}`}
             data-step={number}
-            key={step}
+            key={step.key}
           >
             <span>{number}</span>
             <div>
-              <strong>{step}</strong>
+              <strong>{i18n.t(step.key)}</strong>
             </div>
           </div>
         )

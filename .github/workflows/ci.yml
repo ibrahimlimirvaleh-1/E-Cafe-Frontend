@@ -67,3 +67,6 @@ jobs:
 
       - name: Verify manager refund contracts and recovery
         run: node scripts/manager-refund-contract-smoke.mjs
+
+      - name: Verify reservation preselection setting boundaries
+        run: node scripts/preselection-contract-smoke.mjs

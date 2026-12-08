@@ -1,0 +1,4 @@
+.reservation-stepper.reservation-stepper--without-menu { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; overflow: visible; margin-inline: 0; padding-inline: 0; }
+.reservation-stepper--without-menu .reservation-step { min-width: 0; flex: initial; }
+.reservation-stepper--without-menu .reservation-step strong { max-width: 100%; overflow-wrap: anywhere; }
+@media (max-width: 600px) { .reservation-stepper--without-menu .reservation-step strong { font-size: 12px; } }

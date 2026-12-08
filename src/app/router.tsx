@@ -27,6 +27,7 @@ import { InventoryCreatePage, InventoryManagementPage, InventoryMovementCreatePa
 import { CategoryCreatePage, MenuItemCreatePage, MenuManagementPage } from '../pages/admin/MenuManagementPage'
 import { RestaurantGroupCreatePage, RestaurantGroupsPage } from '../pages/admin/RestaurantGroupsPage'
 import { RestaurantDetailPage } from '../pages/admin/RestaurantDetailPage'
+import { ReservationPreselectionSettingsPage } from '../pages/admin/ReservationPreselectionSettingsPage'
 import { RestaurantReservationDetailPage } from '../pages/admin/RestaurantReservationDetailPage'
 import { RestaurantReservationsPage } from '../pages/admin/RestaurantReservationsPage'
 import { RestaurantEditPage } from '../pages/admin/RestaurantEditPage'
@@ -191,6 +192,7 @@ export function AppRouter() {
           <Route path=":contractId" element={<AdminProtected moduleKey="contracts"><ContractDetailPage /></AdminProtected>} />
         </Route>
         <Route path="restaurants">
+          <Route path=":restaurantId/reservation-settings" element={<RequireAuth allowedRoleIds={[RoleIds.Manager]} anyPermission={['EditRestaurantInfo']}><ReservationPreselectionSettingsPage /></RequireAuth>} />
           <Route index element={<AdminProtected moduleKey="restaurants"><RestaurantManagementPage /></AdminProtected>} />
           <Route path="new" element={<AdminProtected moduleKey="restaurants"><RestaurantCreatePage /></AdminProtected>} />
           <Route path=":restaurantId" element={<AdminProtected moduleKey="restaurants"><RestaurantDetailPage /></AdminProtected>} />

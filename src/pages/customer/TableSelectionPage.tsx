@@ -115,28 +115,6 @@ export function TableSelectionPage() {
     return current
   }
 
-  const handlePreorder = async () => {
-    if (!selectedTableId || displayedDepositAmount === undefined) {
-      return
-    }
-    setIsCreatingReservation(true)
-    try {
-      const current = await refreshSelectionAvailability()
-      if (!current) return
-      const nextParams = new URLSearchParams(searchParams)
-      nextParams.set('tableId', selectedTableId)
-      nextParams.set('shownDepositAmount', String(current.depositAmount ?? displayedDepositAmount))
-      if (selectedTable?.mustVacateAt && acceptsLimitedSeating) {
-        nextParams.set('acceptsLimitedSeating', 'true')
-      }
-      navigate(`/restaurants/${restaurantId}/menu?${nextParams.toString()}`)
-    } catch (error) {
-      await handleCreateError(error)
-    } finally {
-      setIsCreatingReservation(false)
-    }
-  }
-
   const createReservation = async (depositAmount: number) => {
     if (!selectedTableId) return
     const reservation = await ecafeApi.reservations.create(restaurantId, {
@@ -313,7 +291,6 @@ export function TableSelectionPage() {
           setSelectedTableId(null)
           setAcceptsLimitedSeating(false)
         }}
-        onPreorder={handlePreorder}
         onSkip={handleReservationOnly}
         limitedSeatingMessage={limitedSeatingMessage}
         acceptsLimitedSeating={acceptsLimitedSeating}
