@@ -88,6 +88,20 @@ async function capture(f, label) {
   check(await f.page.locator('.manager-refund-actions').evaluate(el => [...el.children].filter(e => e.getBoundingClientRect().width).every(e => { const r = e.getBoundingClientRect(); return r.height >= 44 && e.scrollWidth <= e.clientWidth + 2 })), true, label + ' action sizing')
   await f.page.screenshot({ path: path.join(shots, label + '.png'), fullPage: true, animations: 'disabled' }); screenshots++
 }
+async function captureQuantityFeedback(f, quantity, warning, language) {
+  for (const width of [320, 390, 1440]) {
+    for (const theme of ['light', 'dark']) {
+      await f.page.setViewportSize({ width, height: 1000 })
+      await f.page.evaluate(value => document.documentElement.dataset.theme = value, theme)
+      check(
+        await quantity.evaluate(element => getComputedStyle(element).borderTopColor),
+        await warning.evaluate(element => getComputedStyle(element).color),
+        'Invalid input border uses theme error color',
+      )
+      await capture(f, `quantity-exceeded-${language}-${width}-${theme}`)
+    }
+  }
+}
 try {
   for (const language of ['az', 'en', 'ru']) {
     const f = await fixture({ language, patch: c => { c.payments[0].lines[0].refundableQuantity = 1; c.payments[0].lines[1].refundableQuantity = 0 } })
@@ -110,7 +124,7 @@ try {
     check(await warning.getAttribute('role'), 'status'); check(await warning.getAttribute('aria-live'), 'polite'); check(await warning.getAttribute('aria-atomic'), 'true')
     check(await quantity.evaluate(el => document.activeElement === el), true, 'Validation does not move keyboard focus')
     check(await review.isDisabled(), true)
-    for (const width of [320, 390, 1440]) for (const theme of ['light', 'dark']) { await f.page.setViewportSize({ width, height: 1000 }); await f.page.evaluate(t => document.documentElement.dataset.theme = t, theme); check(await quantity.evaluate(el => getComputedStyle(el).borderTopColor), await warning.evaluate(el => getComputedStyle(el).color), 'Invalid input border uses theme error color'); await capture(f, `quantity-exceeded-${language}-${width}-${theme}`) }
+    await captureQuantityFeedback(f, quantity, warning, language)
     const errorId = await warning.getAttribute('id')
     for (const raw of ['', '0', '-1', '1.5', '1e1', '9007199254740992']) {
       await quantity.fill(raw)

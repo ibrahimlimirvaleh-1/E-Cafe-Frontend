@@ -21,7 +21,7 @@ globalThis.__refundHttp = async (url, init) => {
 const result = await build({
   stdin: {
     contents:
-      "export * from './src/features/managerRefund/managerRefundApi'; export * from './src/features/managerRefund/managerRefundView'; export * from './src/features/managerRefund/managerRefundIntent'; export * from './src/features/managerRefund/managerRefundModel'",
+      "export {managerRefundEnteredQuantityCount} from './src/features/managerRefund/managerRefundQuantity'; export * from './src/features/managerRefund/managerRefundApi'; export * from './src/features/managerRefund/managerRefundView'; export * from './src/features/managerRefund/managerRefundIntent'; export * from './src/features/managerRefund/managerRefundModel'",
     resolveDir: process.cwd(),
   },
   bundle: true,
@@ -228,6 +228,14 @@ for (const [raw, max, error] of [
   check(api.managerRefundSelection(bounded, draft) !== null, error === null)
 }
 check(api.managerRefundSelection(lines, { quantities: { 91: '1', 9999: '1' } }), null)
+check(api.managerRefundSelection(lines, { quantities: { 91: '1', '091': '1' } }), null)
+check(api.managerRefundSelection(lines, { quantities: { 92: '1', 91: '2' } }), [
+  { orderItemId: 91, quantity: 2 }, { orderItemId: 92, quantity: 1 },
+])
+check(api.managerRefundEnteredQuantityCount({}), 0)
+check(api.managerRefundEnteredQuantityCount({ 91: '3', 92: '2' }), 5)
+check(api.managerRefundEnteredQuantityCount({ 91: '9007199254740992', 92: '1.5', 93: '', 94: '01' }), 0)
+check(api.managerRefundEnteredQuantityCount({ 91: '2', 92: '0', 93: '-1', 94: '1e1', 95: 'abc' }), 2)
 const handoff = JSON.parse(fs.readFileSync('docs/manager-order-refund-ui-messages.json', 'utf8'))
 for (const language of ['az', 'en', 'ru']) {
   const catalog = JSON.parse(fs.readFileSync(`src/shared/i18n/catalog/${language}.json`, 'utf8'))

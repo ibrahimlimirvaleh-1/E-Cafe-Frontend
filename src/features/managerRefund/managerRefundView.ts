@@ -2,34 +2,33 @@ import type { ManagerRefundDraft } from './types/ManagerRefundDraft'
 import type { ManagerRefundLine } from './types/ManagerRefundLine'
 import type { ManagerRefundStatus } from './types/ManagerRefundStatus'
 import type { ManagerRefundTextLimits } from './types/ManagerRefundTextLimits'
-export function managerRefundQuantityError(raw: string, availableQuantity: number) {
-  if (!/^[1-9]\d*$/.test(raw) || !Number.isSafeInteger(Number(raw))) return 'quantityInvalid'
-  return Number(raw) > availableQuantity ? 'quantityExceeded' : null
+import { managerRefundQuantityError } from './managerRefundQuantity'
+import type { RefundItems } from './types/RefundItems'
+
+export { managerRefundQuantityError } from './managerRefundQuantity'
+
+export function managerRefundSelection(lines: ManagerRefundLine[], draft: ManagerRefundDraft): RefundItems | null {
+  const entries = Object.entries(draft.quantities)
+  if (entries.length === 0) return null
+
+  const selectedIds = new Set<number>()
+  const items: RefundItems = []
+  for (const [rawId, rawQuantity] of entries) {
+    const orderItemId = Number(rawId)
+    if (selectedIds.has(orderItemId)) return null
+
+    const refundableLine = lines.find(line =>
+      line.orderItemId === orderItemId &&
+      managerRefundQuantityError(rawQuantity, line.availableQuantity) === null,
+    )
+    if (!refundableLine) return null
+
+    selectedIds.add(orderItemId)
+    items.push({ orderItemId, quantity: Number(rawQuantity) })
+  }
+  return items.sort((left, right) => left.orderItemId - right.orderItemId)
 }
 
-export function managerRefundSelection(lines: ManagerRefundLine[], draft: ManagerRefundDraft) {
-  const items = Object.entries(draft.quantities).map(([id, quantity]) => ({
-    orderItemId: Number(id),
-    quantity: Number(quantity),
-    raw: quantity,
-  }))
-  if (
-    !items.length ||
-    new Set(items.map(item => item.orderItemId)).size !== items.length ||
-    items.some(
-      item =>
-        !lines.some(
-          line =>
-            line.orderItemId === item.orderItemId &&
-            !managerRefundQuantityError(item.raw, line.availableQuantity),
-        ),
-    )
-  )
-    return null
-  return items
-    .map(({ orderItemId, quantity }) => ({ orderItemId, quantity }))
-    .sort((a, b) => a.orderItemId - b.orderItemId)
-}
 export function managerRefundDraftValid(
   lines: ManagerRefundLine[],
   draft: ManagerRefundDraft,

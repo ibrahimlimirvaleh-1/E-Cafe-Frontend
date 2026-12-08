@@ -12,7 +12,7 @@ import {
   RefreshCw,
   ShieldCheck,
 } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { i18n, getCurrentLanguage } from '../../shared/i18n/i18n'
 import { getIntlLocale } from '../../shared/i18n/language'
@@ -23,10 +23,11 @@ import { StatusMessage } from '../../shared/ui/StatusMessage'
 import {
   managerRefundCanCheck,
   managerRefundDraftValid,
-  managerRefundQuantityError,
   type ManagerRefundStatus,
   type ManagerRefundSummary,
 } from './managerRefundView'
+import { ManagerRefundQuantityField } from './ManagerRefundQuantityField'
+import { managerRefundEnteredQuantityCount } from './managerRefundQuantity'
 import './manager-refund.css'
 
 const t = (key: string, values?: Record<string, string | number>) => i18n.t('ui.managerRefund.' + key, values)
@@ -200,12 +201,7 @@ function RefundSelection(
   props: Pick<ManagerRefundFlowProps, 'lines' | 'draft' | 'limits' | 'busy' | 'summary' | 'onDraft'>,
 ) {
   const { lines, draft, limits, busy, summary } = props
-  const errorPrefix = useId()
-  const selectedCount = Object.values(draft.quantities).reduce(
-    (sum, raw) =>
-      sum + (!managerRefundQuantityError(raw, Number.MAX_SAFE_INTEGER) ? Number(raw) : 0),
-    0,
-  )
+  const selectedCount = managerRefundEnteredQuantityCount(draft.quantities)
   return (
     <>
       <section className="manager-refund-section">
@@ -217,11 +213,6 @@ function RefundSelection(
           <legend className="visually-hidden">{t('products')}</legend>
           {lines.map(line => {
             const checked = Object.hasOwn(draft.quantities, line.orderItemId)
-            const quantityError =
-              checked && line.availableQuantity > 0
-                ? managerRefundQuantityError(draft.quantities[line.orderItemId], line.availableQuantity)
-                : null
-            const errorId = `${errorPrefix}-quantity-${line.orderItemId}`
             return (
               <div
                 className={`manager-refund-product${checked ? ' is-selected' : ''}`}
@@ -248,36 +239,17 @@ function RefundSelection(
                     <small>{t('refundedQuantity', { count: line.refundedQuantity })}</small>
                   </span>
                 </label>
-                <label className="manager-refund-quantity">
-                  <span>{t('quantityLimit', { count: line.availableQuantity })}</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={line.availableQuantity}
-                    step={1}
-                    inputMode="numeric"
-                    value={checked ? draft.quantities[line.orderItemId] : ''}
-                    disabled={!checked || busy || line.availableQuantity === 0}
-                    aria-label={t('quantityFor', { name: line.name })}
-                    aria-invalid={quantityError ? true : undefined}
-                    aria-describedby={quantityError ? errorId : undefined}
-                    onChange={event =>
-                      props.onDraft({
-                        ...draft,
-                        quantities: { ...draft.quantities, [line.orderItemId]: event.target.value },
-                      })
-                    }
-                  />
-                </label>
-                <span
-                  id={errorId}
-                  className="manager-refund-quantity-error"
-                  role="status"
-                  aria-live="polite"
-                  aria-atomic="true"
-                >
-                  {quantityError ? t(quantityError, { count: line.availableQuantity }) : null}
-                </span>
+                <ManagerRefundQuantityField
+                  name={line.name}
+                  availableQuantity={line.availableQuantity}
+                  rawQuantity={checked ? draft.quantities[line.orderItemId] : ''}
+                  selected={checked}
+                  disabled={busy}
+                  onQuantityChange={rawQuantity => props.onDraft({
+                    ...draft,
+                    quantities: { ...draft.quantities, [line.orderItemId]: rawQuantity },
+                  })}
+                />
               </div>
             )
           })}
