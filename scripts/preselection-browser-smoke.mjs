@@ -1,0 +1,120 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright')
+const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}) })
+const origin = 'https://preselection.test', dist = path.resolve('dist'), shots = path.join(dist, 'preselection')
+fs.mkdirSync(shots, { recursive: true })
+const catalogs = Object.fromEntries(['az', 'en', 'ru'].map(l => [l, JSON.parse(fs.readFileSync(`src/shared/i18n/catalog/${l}.json`, 'utf8'))]))
+let checks = 0, screenshots = 0
+const check = (a, e, message) => { assert.deepEqual(a, e, message); checks++ }
+const defer = () => { let resolve; const promise = new Promise(r => resolve = r); return { resolve, promise } }
+const setting = () => ({ restaurantId: 1, enabled: false, ready: false, canEnable: false, canCreateSelection: false, existingSelectionSupported: false, version: 1, unavailableReasonCode: 'PreselectionFlowNotReady', blockers: ['selectionStorage', 'selectionRevisionAndHistory', 'arrivalConsentAndOrderConversion'] })
+const target = '/admin/restaurants/1/reservation-settings'
+const reservedAt = '2026-12-08T18:00:00+04:00'
+async function fixture({ language = 'az', role = 3, globalRole = role, initial = setting(), route = target } = {}) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' })
+  const state = { role, globalRole, user: '42', setting: structuredClone(initial), requests: [], errors: [], holds: [], getError: 0, putError: 0, malformed: false, lost: false, availabilityAllowed: true, sockets: [] }
+  const profile = () => ({ userId: state.user, name: state.user === '84' ? 'Fresh' : 'QA', surname: 'Preselection', roleId: state.globalRole, restaurantId: [1, 5].includes(state.role) ? null : 1, isActive: true, profiles: [1, 5].includes(state.role) ? [] : [1, 2].map(restaurantId => ({ restaurantId, restaurantName: 'Local restaurant ' + restaurantId, roleId: state.role, roleName: 'QA', isActive: true })), permissions: ['EditRestaurantInfo', 'ViewRestaurantInfo'] })
+  const token = () => 'header.' + Buffer.from(JSON.stringify({ ...profile(), roleId: String(state.globalRole), restaurantRoles: profile().profiles.map(p => p.restaurantId + ':' + p.roleId), sessionId: 'synthetic-preselection-' + state.user, sessionVersion: 1, exp: Date.parse('2026-12-08T11:00:00Z') / 1000 })).toString('base64url') + '.synthetic'
+  await context.addInitScript(({ language, role }) => { localStorage.setItem('ecafe.language', language); if (![1, 5].includes(role)) localStorage.setItem('ecafe.activeProfile.42', '1:' + role) }, { language, role })
+  await context.routeWebSocket('**/hubs/user-events*', socket => { state.sockets.push(socket); socket.onMessage(raw => { if (String(raw).includes('protocol')) socket.send('{}\x1e') }) })
+  const ping = setInterval(() => { for (const socket of state.sockets) { try { socket.send('{"type":6}\x1e') } catch {} } }, 5000)
+  const json = (route, data) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data }) })
+  const error = (route, status, code = 'AccessDenied') => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ code, message: 'Local synthetic error' }) })
+  await context.route('**/*', async route => {
+    const req = route.request(), url = new URL(req.url()), p = url.pathname
+    if (url.origin !== origin) return route.abort()
+    if (p === '/hubs/user-events/negotiate') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ negotiateVersion: 1, connectionId: 'fake', connectionToken: 'fake', availableTransports: [{ transport: 'WebSockets', transferFormats: ['Text', 'Binary'] }] }) })
+    if (!p.startsWith('/api/v1/')) { const file = path.resolve(dist, path.extname(p) ? p.slice(1) : 'index.html'); if (!file.startsWith(dist + path.sep) || !fs.existsSync(file)) return route.fulfill({ status: 404 }); return route.fulfill({ body: fs.readFileSync(file), contentType: { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml' }[path.extname(file)] || 'application/octet-stream' }) }
+    const record = { path: p, method: req.method(), body: req.postDataJSON(), role: req.headers()['x-active-role-id'], scope: req.headers()['x-active-restaurant-id'] }; state.requests.push(record)
+    if (p.endsWith('/user/refresh') || p.endsWith('/user/login')) return json(route, { accessToken: token() })
+    if (p.includes('/user/logout')) return route.fulfill({ status: 204 })
+    if (p.endsWith('/profile')) return json(route, profile())
+    if (p.includes('/localization/preference')) return json(route, { language })
+    if (p.includes('/localization/dictionaries/')) return json(route, { language, version: 'mock', fallbackLanguage: 'az', messages: {} })
+    if (p.endsWith('/announcements/pending')) return json(route, { roleId: Number(record.role) || role, restaurantId: Number(record.scope) || null, items: [], hasMore: false })
+    if (p.endsWith('/notifications/paged')) return json(route, { items: [], pageIndex: 1, totalCount: 0, totalPages: 0, hasNextPage: false, hasPreviousPage: false })
+    if (p.endsWith('/unread-count')) return json(route, { count: 0 })
+    if (p.endsWith('/reservation-preselection')) {
+      const snapshot = structuredClone(state.setting), held = state.holds.find(h => !h.used && h.match(record))
+      if (held) { held.used = true; held.started.resolve(); await held.release.promise }
+      if (p.includes('/public/')) { if (state.getError) return error(route, state.getError); const { restaurantId, ready, canCreateSelection, existingSelectionSupported, unavailableReasonCode } = snapshot; return json(route, { restaurantId, enabled: snapshot.enabled && ready, ready, canCreateSelection, existingSelectionSupported, unavailableReasonCode }) }
+      if (record.role !== '3' || record.scope !== '1' || !p.includes('/restaurants/1/')) return error(route, 403)
+      if (req.method() === 'GET') return state.getError ? error(route, state.getError) : json(route, state.malformed ? { ...snapshot, restaurantId: 99 } : snapshot)
+      if (state.putError) return error(route, state.putError, state.putError === 409 ? 'PreselectionSettingChanged' : 'SessionInvalid')
+      if (record.body.enabled && !state.setting.ready) return error(route, 409, 'PreselectionFlowNotReady')
+      if (record.body.expectedVersion !== state.setting.version) return error(route, 409, 'PreselectionSettingChanged')
+      state.setting.enabled = record.body.enabled; state.setting.version++; state.setting.canCreateSelection = state.setting.ready && state.setting.existingSelectionSupported && state.setting.enabled
+      return state.lost ? route.abort('failed') : json(route, state.setting)
+    }
+    if (p.endsWith('/restaurants/1/menu')) return json(route, [{ id: 9, name: 'Drinks', items: [{ id: 7, name: 'Latte', price: 6, isActive: true, description: 'Coffee and milk', imageUrl: '' }] }])
+    if (p.endsWith('/tables/availability')) return json(route, { reservedAt, restaurantTimeZone: 'Asia/Baku', isRestaurantOpen: true, isReservationArrivalAllowed: state.availabilityAllowed, hasAvailableTable: state.availabilityAllowed, availableCount: state.availabilityAllowed ? 1 : 0, depositAmount: 0, messageCode: '', tables: state.availabilityAllowed ? [{ id: 1, tableNo: 1, name: 'Table-1', capacity: 4, isAvailable: true, mustVacateAt: '2026-12-08T15:00:00Z', availableUntil: '2026-12-08T15:00:00Z' }] : [] })
+    if (p === '/api/v1/restaurants/1/reservations' && req.method() === 'POST') return json(route, { id: 208, restaurantId: 1, tableId: 1, tableName: 'Table-1', restaurantName: 'Local restaurant', reservedAt, peopleCount: 2, statusId: 1004, depositAmount: 0, timeZone: 'Asia/Baku' })
+    if (p === '/api/v1/public/reservations/208') return json(route, { id: 208, restaurantId: 1, tableId: 1, tableName: 'Table-1', restaurantName: 'Local restaurant', reservedAt, noShowDeadlineAt: '2026-12-08T14:15:00Z', peopleCount: 2, statusId: 1004, depositAmount: 0, timeZone: 'Asia/Baku' })
+    return json(route, [])
+  })
+  const page = await context.newPage(); page.setDefaultTimeout(10000); await page.clock.setFixedTime(new Date('2026-12-08T10:00:00Z')); page.on('pageerror', e => state.errors.push(e.message)); await page.goto(origin + route)
+  return { page, state, context, t: key => catalogs[language]['ui.preselection.' + key],
+    hold(match) { const h = { match, started: defer(), release: defer(), used: false }; state.holds.push(h); return h },
+    async go(route) { await page.evaluate(route => { history.pushState({}, '', route); dispatchEvent(new PopStateEvent('popstate')) }, route) },
+    async close() { for (const h of state.holds) h.release.resolve(); clearInterval(ping); await context.close(); check(state.errors, []); check(state.requests.filter(r => /cancel-items|refunds|send-to-kitchen|simulate|inventory/.test(r.path)), [], 'No financial/stock/kitchen mutations') },
+  }
+}
+const writes = f => f.state.requests.filter(r => r.path.endsWith('/reservation-preselection') && r.method === 'PUT')
+async function loaded(f) { await f.page.getByRole('switch').waitFor() }
+async function capture(f, name) { check(await f.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, name + ' overflow'); check((await f.page.locator('main').textContent()).includes('ui.preselection.'), false); await f.page.screenshot({ path: path.join(shots, name + '.png'), fullPage: true, animations: 'disabled' }); screenshots++ }
+const ready = { ...setting(), ready: true, enabled: true, canEnable: true, canCreateSelection: true, existingSelectionSupported: true, unavailableReasonCode: null, blockers: [] }
+try {
+  for (const language of ['az', 'en', 'ru']) {
+    const f = await fixture({ language }); await loaded(f); check(await f.page.getByRole('switch').isDisabled(), true); await f.page.getByText(f.t('notReady'), { exact: true }).waitFor(); check(await f.page.locator('.preselection-blockers li').count(), 3)
+    for (const width of [320, 390, 1440]) for (const theme of ['light', 'dark']) { await f.page.setViewportSize({ width, height: 1000 }); await f.page.evaluate(t => document.documentElement.dataset.theme = t, theme); await capture(f, `unready-${language}-${width}-${theme}`) }
+    check(writes(f).length, 0); await f.close()
+    const r = await fixture({ language, initial: ready }); await loaded(r); await r.page.getByRole('switch').click(); await r.page.locator('.preselection-close-confirm').waitFor(); check(writes(r).length, 0); check(await r.page.getByRole('switch').isChecked(), true)
+    check(await r.page.locator('.preselection-close-confirm h3').evaluate(el => document.activeElement === el), true)
+    for (const width of [320, 390, 1440]) for (const theme of ['light', 'dark']) { await r.page.setViewportSize({ width, height: 1000 }); await r.page.evaluate(t => document.documentElement.dataset.theme = t, theme); await capture(r, `confirm-off-${language}-${width}-${theme}`) }
+    await r.page.keyboard.press('Escape'); check(await r.page.locator('.preselection-close-confirm').count(), 0); check(await r.page.getByRole('switch').evaluate(el => document.activeElement === el), true)
+    await r.page.getByRole('switch').click(); await r.page.getByRole('button', { name: r.t('cancel'), exact: true }).click(); check(writes(r).length, 0)
+    await r.page.getByRole('switch').click(); await r.page.getByRole('button', { name: r.t('closeAction'), exact: true }).click(); await r.page.getByText(r.t('disabledSaved'), { exact: true }).waitFor(); check(writes(r).length, 1); check(writes(r)[0].body, { enabled: false, expectedVersion: 1 }); check(await r.page.getByRole('switch').isChecked(), false); await r.close()
+  }
+  for (const role of [1, 2, 4, 5, 6]) { const f = await fixture({ role }); await f.page.waitForTimeout(400); check(f.state.requests.filter(r => r.path.endsWith('/reservation-preselection')).length, 0, 'Role ' + role + ' cannot read manager settings'); await f.close() }
+  { const f = await fixture({ route: target.replace('/1/', '/2/') }); await f.page.getByText(f.t('denied'), { exact: true }).waitFor(); check(f.state.requests.some(r => r.path.endsWith('/reservation-preselection')), false); await f.close() }
+  { const f = await fixture({ globalRole: 2 }); await loaded(f); check(f.state.requests.find(r => r.path.endsWith('/reservation-preselection')).role, '3'); await f.close() }
+  {
+    const f = await fixture({ initial: { ...ready, enabled: false, canCreateSelection: false } }); await loaded(f); const held = f.hold(r => r.method === 'PUT'); await f.page.getByRole('switch').click(); await held.started.promise; check(await f.page.getByRole('switch').isDisabled(), true); check(await f.page.getByRole('switch').isChecked(), false, 'No optimistic success'); held.release.resolve(); await f.page.getByText(f.t('enabledSaved'), { exact: true }).waitFor(); check(writes(f).length, 1); await f.close()
+  }
+  for (const status of [409, 401, 403, 503]) {
+    const f = await fixture({ initial: ready }); await loaded(f); f.state.putError = status; await f.page.getByRole('switch').click(); await f.page.getByRole('button', { name: f.t('closeAction'), exact: true }).click(); await f.page.getByText(f.t([401, 403].includes(status) ? 'denied' : status === 409 ? 'changed' : 'saveUncertain'), { exact: true }).waitFor(); check(writes(f).length, 1); check(await f.page.getByText(f.t('disabledSaved'), { exact: true }).count(), 0); await f.close()
+  }
+  {
+    const f = await fixture({ initial: ready }); await loaded(f); f.state.lost = true; await f.page.getByRole('switch').click(); await f.page.getByRole('button', { name: f.t('closeAction'), exact: true }).click(); await f.page.getByText(f.t('saveUncertain'), { exact: true }).waitFor(); check(await f.page.getByRole('switch').isDisabled(), true); f.state.lost = false; await f.page.getByRole('button', { name: f.t('refresh'), exact: true }).click(); await f.page.locator('input[role=switch]:not(:checked)').waitFor(); check(await f.page.getByRole('switch').isChecked(), false); check(writes(f).length, 1, 'Unknown write reconciled by GET only'); await f.close()
+  }
+  for (const failure of [404, 503, 'malformed']) { const f = await fixture(); await loaded(f); if (failure === 'malformed') f.state.malformed = true; else f.state.getError = failure; await f.page.getByRole('button', { name: f.t('refresh'), exact: true }).click(); await f.page.getByText(f.t('loadFailed'), { exact: true }).waitFor(); check(await f.page.getByRole('switch').count(), 0); check(writes(f).length, 0); await f.close() }
+  {
+    const f = await fixture(); await loaded(f); const held = f.hold(r => r.method === 'GET' && r.path.endsWith('/reservation-preselection')); await f.page.getByRole('button', { name: f.t('refresh'), exact: true }).click(); await held.started.promise
+    await f.page.locator('summary.user-pill').click(); await f.page.locator('.user-profile-option').nth(1).click(); await f.page.locator('summary.user-pill').click(); await f.page.locator('.user-profile-option').first().click(); f.state.setting = structuredClone(ready); await f.go(target); await loaded(f); held.release.resolve(); await f.page.waitForTimeout(200); check(await f.page.getByRole('switch').isChecked(), true, 'Profile ABA ignores old closed response'); await f.close()
+  }
+  {
+    const f = await fixture({ initial: ready }); await loaded(f); const held = f.hold(r => r.method === 'PUT'); await f.page.getByRole('switch').click(); await f.page.getByRole('button', { name: f.t('closeAction'), exact: true }).click(); await held.started.promise
+    await f.go('/login'); await f.page.locator('input[type=email]').fill('synthetic@example.com'); await f.page.locator('input[type=password]').fill('SyntheticPassword123!'); f.state.user = '84'; f.state.role = 5; f.state.globalRole = 5; await f.page.locator('.auth-card button[type=submit]').click(); await f.page.locator('.user-pill strong').getByText('Fresh Preselection', { exact: true }).waitFor(); held.release.resolve(); await f.page.waitForTimeout(200)
+    check(await f.page.locator('.preselection-settings-layout').count(), 0); check(await f.page.getByText(f.t('disabledSaved'), { exact: true }).count(), 0); check(await f.page.locator('.user-pill strong').textContent(), 'Fresh Preselection'); await f.close()
+  }
+  for (const language of ['az', 'en', 'ru']) {
+    const f = await fixture({ role: 5, language, route: '/restaurants/1/menu?reservedAt=' + encodeURIComponent(reservedAt) + '&peopleCount=2&tableId=1' }); await f.page.locator('.menu-card').waitFor(); check(await f.page.locator('.quantity-control, .order-summary, input, textarea').count(), 0, 'Menu does not simulate a selection/order'); check(await f.page.getByRole('heading', { name: f.t('menuTitle'), exact: true }).count(), 1)
+    f.state.setting = structuredClone(ready); await f.page.reload(); await f.page.locator('.menu-card').waitFor(); check(await f.page.locator('.quantity-control, .order-summary, input, textarea').count(), 0, 'Future-ready payload cannot activate absent frontend adapter')
+    for (const width of [320, 390, 1440]) for (const theme of ['light', 'dark']) { await f.page.setViewportSize({ width, height: 1000 }); await f.page.evaluate(t => document.documentElement.dataset.theme = t, theme); await capture(f, `menu-readonly-${language}-${width}-${theme}`) }
+    check(f.state.requests.filter(r => r.method !== 'GET' && !r.path.includes('/user/') && !r.path.includes('/localization/')).length, 0); await f.close()
+  }
+  {
+    const f = await fixture({ role: 5, route: '/restaurants/1/tables?reservedAt=' + encodeURIComponent(reservedAt) + '&peopleCount=2' }); await f.page.locator('.reservation-table-card').first().waitFor(); check(await f.page.locator('.reservation-step').count(), 3); check(await f.page.locator('.reservation-step strong').allTextContents(), ['Vaxt seçimi', 'Masa seçimi', 'Təsdiq'])
+    for (const width of [320, 390, 1440]) for (const theme of ['light', 'dark']) { await f.page.setViewportSize({ width, height: 1000 }); await f.page.evaluate(t => document.documentElement.dataset.theme = t, theme); check(await f.page.locator('.reservation-stepper').evaluate(el => el.scrollWidth <= el.clientWidth), true, 'Three-step layout has no inner scrolling'); await capture(f, `tables-${width}-${theme}`) }
+    await f.page.locator('.reservation-table-card').first().click(); await f.page.getByRole('heading', { name: f.t('confirmBooking'), exact: true }).waitFor(); check(await f.page.getByRole('button', { name: 'Menyuya keç', exact: true }).count(), 0)
+    for (const width of [320, 390, 1440]) for (const theme of ['light', 'dark']) { await f.page.setViewportSize({ width, height: 1000 }); await f.page.evaluate(t => document.documentElement.dataset.theme = t, theme); await capture(f, `reservation-confirm-${width}-${theme}`) }
+    const create = f.page.getByRole('button', { name: f.t('reserveAction'), exact: true }); check(await create.isDisabled(), true, 'Limited seating consent retained'); await f.page.locator('.reservation-limited-seating-confirmation input').check(); await create.click(); await f.page.waitForURL(u => u.pathname === '/confirmation'); const posted = f.state.requests.find(r => r.path === '/api/v1/restaurants/1/reservations' && r.method === 'POST'); check(Boolean(posted), true); check('preselectionItems' in posted.body || 'items' in posted.body, false, 'Ordinary reservation has no selection/order payload'); await f.close()
+  }
+  {
+    const f = await fixture({ role: 5, route: '/restaurants/1/tables?reservedAt=' + encodeURIComponent(reservedAt) + '&peopleCount=2' }); await f.page.locator('.reservation-table-card').first().click(); await f.page.locator('.reservation-limited-seating-confirmation input').check(); f.state.availabilityAllowed = false; await f.page.getByRole('button', { name: f.t('reserveAction'), exact: true }).click(); await f.page.locator('.reservation-availability-message.warning').first().waitFor(); check(f.state.requests.some(r => r.method === 'POST' && r.path.endsWith('/reservations')), false, 'Cutoff/availability is rechecked before ordinary create'); check(new URL(f.page.url()).pathname, '/restaurants/1/tables'); await f.close()
+  }
+  console.log(`PASS ${checks} preselection browser checks; ${screenshots} screenshots; mocked HTTP/WS only`)
+} finally { await browser.close() }

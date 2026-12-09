@@ -5,7 +5,7 @@ import { useParams } from 'react-router-dom'
 import type { Restaurant } from '../../entities/types'
 import { ecafeApi } from '../../shared/api/ecafeApi'
 import { useAuth } from '../../shared/auth/AuthContext'
-import { RoleIds, isInRole } from '../../shared/auth/authz'
+import { RoleIds, hasPermission, isInRole } from '../../shared/auth/authz'
 import { useAsyncData } from '../../shared/hooks/useAsyncData'
 import { Badge } from '../../shared/ui/Badge'
 import { ButtonLink } from '../../shared/ui/Button'
@@ -74,6 +74,7 @@ export function RestaurantDetailPage() {
       {canCreateContracts ? <RestaurantMobileModuleSection key={restaurantId} restaurantId={restaurantId} /> : null}
 
       <div className="form-actions">
+        {user?.roleId === RoleIds.Manager && user.restaurantId === restaurantId && hasPermission(user, 'EditRestaurantInfo') ? <ButtonLink to={`/admin/restaurants/${restaurantId}/reservation-settings`} variant="secondary">{i18n.t('ui.preselection.title')}</ButtonLink> : null}
         <ButtonLink to="/admin/restaurants" variant="secondary">{i18n.t('ui.pages.admin.restaurant_detail_page.siyahiya_qayit_f779ce')}</ButtonLink>
         {canEditRestaurant ? (
           <ButtonLink to={`/admin/restaurants/${restaurantId}/edit`} variant="secondary">{i18n.t('ui.pages.admin.restaurant_detail_page.redakte_et_5b03ba')}</ButtonLink>
