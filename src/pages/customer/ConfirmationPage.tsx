@@ -21,6 +21,7 @@ import type { ReservationHistoryResponse, ReservationResponse } from '../../shar
 import { getReservationStatusPresentation } from '../../shared/lib/reservationStatus'
 import { Badge } from '../../shared/ui/Badge'
 import { ScheduleOfferPanel } from '../../features/reservations/ScheduleOfferPanel'
+import { ReservationSelectionPanel } from '../../features/reservationSelection/ReservationSelectionPanel'
 
 export function ConfirmationPage() {
   const { i18n: translation } = useTranslation()
@@ -213,6 +214,7 @@ export function ConfirmationPage() {
           <ButtonLink to={reservation ? `/tracking/${reservation.id}` : '/reservations'}>{i18n.t('ui.pages.customer.confirmation_page.rezervasiyani_izle_829de4')}</ButtonLink>
         </aside>
       </div>
+      {reservation ? <ReservationSelectionPanel reservationId={reservation.id} restaurantId={reservation.restaurantId} depositAmount={reservation.depositAmount} viewer="customer" /> : null}
       <ReservationReasonDialog
         confirmLabel={i18n.t('ui.pages.customer.confirmation_page.rezervasiyani_legv_et_e4a3cc')}
         description={reservation?.hasConfirmedDeposit
