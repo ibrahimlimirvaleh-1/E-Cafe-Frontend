@@ -9,6 +9,7 @@ import { ReservationReasonDialog } from '../../features/reservations/Reservation
 import { RestaurantRefundPanel } from '../../features/reservations/RestaurantRefundPanel'
 import { ReservationArrivalSummary } from '../../features/reservations/ReservationArrivalSummary'
 import { ReservationWaitingSummary } from '../../features/reservations/ReservationWaitingSummary'
+import { ReservationSelectionPanel } from '../../features/reservationSelection/ReservationSelectionPanel'
 import { ReservationWaitingManagement } from '../../features/reservations/ReservationWaitingManagement'
 import { SessionCloseReviewActions } from '../../features/reservations/SessionCloseReviewActions'
 import type { ReservationHistoryResponse, ReservationResponse } from '../../shared/api/ecafeApi'
@@ -214,6 +215,7 @@ export function RestaurantReservationDetailPage() {
         </div>
         <ReservationHistoryTimeline items={history?.items || []} viewer="manager" currentStatus={reservation.status} arrivedAt={history?.arrivedAt ?? reservation.arrivedAt} seatedAt={history?.seatedAt ?? reservation.seatedAt} requiresReceptionReview={reservation.requiresReceptionReview} timeZone={reservation.timeZone || undefined} />
       </div>
+      <ReservationSelectionPanel reservationId={reservation.id} restaurantId={reservation.restaurantId} depositAmount={reservation.depositAmount} viewer="restaurant" />
       <ReservationReasonDialog
         confirmLabel={pendingAction?.label || 'Təsdiqlə'}
         description={pendingAction?.code === 'waiveDeposit'

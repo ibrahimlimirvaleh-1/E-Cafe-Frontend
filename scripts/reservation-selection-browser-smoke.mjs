@@ -1,0 +1,222 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright')
+const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}) })
+const origin = 'https://selection.test', dist = path.resolve('dist'), shots = path.join(dist, 'reservation-selection')
+fs.mkdirSync(shots, { recursive: true })
+const catalogs = Object.fromEntries(['az', 'en', 'ru'].map(l => [l, JSON.parse(fs.readFileSync(`src/shared/i18n/catalog/${l}.json`))]))
+let checks = 0, screenshots = 0
+const check = (a, b, message) => { assert.deepEqual(a, b, message); checks++ }
+const defer = () => { let resolve; const promise = new Promise(r => resolve = r); return { resolve, promise } }
+const snapshot = () => ({ reservationId: 208, restaurantId: 1, revision: 3, active: true, mode: 'reduceOnly', readOnlyReasonCode: null, maxNoteLength: 500, storageSupported: true, canCreateSelection: false, canConvertToOrder: false, updatedAt: '2026-12-09T10:00:00Z', calculableTotal: 22.5, items: [{ itemId: 1, name: 'Latte', quantity: 3, initialUnitPrice: 7.5, lineAmount: 22.5, note: 'Az şəkərli <img src=x onerror=alert(1)>', excluded: false }, { itemId: 2, name: 'Cake', quantity: 1, initialUnitPrice: 9, lineAmount: null, note: 'Special <script>window.hacked=true</script>', excluded: true }] })
+async function fixture({ language = 'az', role = 5, globalRole = role, mode = 'reduceOnly', revision = 3, readError = 0, badIdentity = false } = {}) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' })
+  const state = { user: '42', role, globalRole, restaurant: 1, selection: { ...snapshot(), mode, revision }, requests: [], errors: [], holds: [], receipts: new Map(), lost: false, failBefore: false, readError, putError: 0, putCode: 'PreselectionRevisionConflict', conflictingReceipt: false, invalidAppliedRevision: false, invalidRecoveredRevision: false, badIdentity, profiles: [1, 2], sockets: [] }
+  if (!revision) Object.assign(state.selection, { mode: 'readOnly', items: [], calculableTotal: 0, updatedAt: null })
+  const profile = () => ({ userId: state.user, name: state.user === '84' ? 'Fresh' : 'QA', surname: 'Selection', roleId: state.globalRole, restaurantId: state.role === 5 ? null : state.restaurant, isActive: true, profiles: state.role === 5 ? [] : state.profiles.map(restaurantId => ({ restaurantId, restaurantName: 'Local restaurant ' + restaurantId, roleId: state.role, roleName: 'QA', isActive: true })), permissions: ['ManageReservations', 'ViewRestaurantInfo'] })
+  const token = () => 'header.' + Buffer.from(JSON.stringify({ ...profile(), roleId: String(state.globalRole), restaurantRoles: profile().profiles.map(p => p.restaurantId + ':' + p.roleId), sessionId: 'synthetic-selection-' + state.user, sessionVersion: 1, exp: Date.parse('2026-12-10T12:00:00Z') / 1000 })).toString('base64url') + '.synthetic'
+  await context.addInitScript(({ language, role }) => { localStorage.setItem('ecafe.language', language); if (role !== 5) localStorage.setItem('ecafe.activeProfile.42', '1:' + role) }, { language, role })
+  await context.routeWebSocket('**/hubs/user-events*', socket => { state.sockets.push(socket); socket.onMessage(raw => { if (String(raw).includes('protocol')) socket.send('{}\x1e') }) })
+  const ping = setInterval(() => { for (const socket of state.sockets) { try { socket.send('{"type":6}\x1e') } catch {} } }, 5000)
+  const json = (route, data) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data }) })
+  const error = (route, status, code = 'AccessDenied') => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ code, message: 'Synthetic error' }) })
+  await context.route('**/*', async route => {
+    const req = route.request(), url = new URL(req.url()), p = url.pathname
+    if (url.origin !== origin) return route.abort()
+    if (p === '/hubs/user-events/negotiate') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ negotiateVersion: 1, connectionId: 'fake', connectionToken: 'fake', availableTransports: [{ transport: 'WebSockets', transferFormats: ['Text', 'Binary'] }] }) })
+    if (!p.startsWith('/api/v1/')) { const file = path.resolve(dist, path.extname(p) ? p.slice(1) : 'index.html'); if (!file.startsWith(dist + path.sep) || !fs.existsSync(file)) return route.fulfill({ status: 404 }); return route.fulfill({ body: fs.readFileSync(file), contentType: { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' }[path.extname(file)] || 'application/octet-stream' }) }
+    const record = { path: p, method: req.method(), body: req.postDataJSON(), role: req.headers()['x-active-role-id'], scope: req.headers()['x-active-restaurant-id'], user: state.user, query: url.searchParams.toString() }; state.requests.push(record)
+    if (p.endsWith('/user/refresh') || p.endsWith('/user/login')) return json(route, { accessToken: token() })
+    if (p.includes('/user/logout')) return route.fulfill({ status: 204 })
+    if (p.endsWith('/profile')) return json(route, profile())
+    if (p.includes('/localization/preference')) return json(route, { language })
+    if (p.includes('/localization/dictionaries/')) return json(route, { language, version: 'mock', fallbackLanguage: 'az', messages: {} })
+    if (p.endsWith('/announcements/pending')) return json(route, { roleId: Number(record.role) || role, restaurantId: Number(record.scope) || null, items: [], hasMore: false })
+    if (p.endsWith('/notifications/paged')) return json(route, { items: [], pageIndex: 1, totalCount: 0, totalPages: 0, hasNextPage: false, hasPreviousPage: false })
+    if (p.endsWith('/unread-count')) return json(route, { count: 0 })
+    if (p.endsWith('/late-arrival')) return json(route, { canRequest: false, arrivalChoices: [], timeZone: 'Asia/Baku', offer: null })
+    if (p.includes('/preselection')) {
+      const held = state.holds.find(h => !h.used && h.match(record)), old = structuredClone(state.selection)
+      if (held) { held.used = true; held.started.resolve(); await held.release.promise }
+      if (p.includes('/requests/')) { const receipt = state.receipts.get(p.split('/').at(-1)); return receipt ? json(route, { ...receipt, appliedRevision: receipt.appliedRevision - (state.invalidRecoveredRevision ? 1 : 0), selection: state.selection }) : error(route, 404, 'PreselectionRequestNotFound') }
+      if (p.endsWith('/history')) { const page = Number(url.searchParams.get('pageIndex')); return json(route, { items: [{ revision: page === 1 ? 3 : 1, requestId: '42f570e0-2fae-4cc2-8a13-975dc3851e17', changedAt: '2026-12-09T10:00:00Z', items: snapshot().items.map(({ itemId, name, initialUnitPrice, quantity, note }) => ({ itemId, name, initialUnitPrice, quantity, note })) }], pageIndex: page, totalPages: 2, totalCount: 21, hasPreviousPage: page > 1, hasNextPage: page < 2 }) }
+      if (state.user !== '42' || state.restaurant !== 1) return error(route, 403)
+      if (req.method() === 'GET') return state.readError ? error(route, state.readError) : json(route, state.badIdentity ? { ...old, restaurantId: 99 } : old)
+      if (record.method !== 'PUT' || record.role && record.role !== '5') return error(route, 403)
+      if (state.putError) {
+        if (state.conflictingReceipt) {
+          state.selection.revision = record.body.expectedRevision + 1
+          state.receipts.set(record.body.requestId, { requestId: record.body.requestId, appliedRevision: state.selection.revision, selection: structuredClone(state.selection) })
+        }
+        return error(route, state.putError, state.putCode)
+      }
+      if (state.failBefore) return route.abort('failed')
+      const b = record.body, prior = state.receipts.get(b.requestId)
+      if (prior) return json(route, { ...prior, selection: state.selection })
+      if (b.expectedRevision !== state.selection.revision) return error(route, 409, 'PreselectionRevisionConflict')
+      state.selection.items = b.items.map(d => { const l = state.selection.items.find(l => l.itemId === d.itemId); return { ...l, ...d, lineAmount: l.excluded ? null : l.initialUnitPrice * d.quantity } })
+      state.selection.revision++; state.selection.updatedAt = '2026-12-09T10:01:00Z'; state.selection.calculableTotal = state.selection.items.reduce((n, l) => n + (l.lineAmount || 0), 0)
+      const receipt = { requestId: b.requestId, appliedRevision: state.selection.revision, selection: structuredClone(state.selection) }; state.receipts.set(b.requestId, receipt)
+      return state.lost ? route.abort('failed') : json(route, state.invalidAppliedRevision ? { ...receipt, appliedRevision: b.expectedRevision } : receipt)
+    }
+    if (p === '/api/v1/public/reservations/208' || p === '/api/v1/restaurants/1/reservations/208') return json(route, { id: 208, restaurantId: 1, tableId: 1, tableName: 'Table-1', restaurantName: 'Local restaurant', reservedAt: '2026-12-10T14:00:00Z', noShowDeadlineAt: '2026-12-10T14:15:00Z', peopleCount: 2, statusId: 1004, status: 'Confirmed', depositAmount: 10, timeZone: 'Asia/Baku' })
+    if (p.endsWith('/history')) return json(route, { items: [] })
+    return json(route, null)
+  })
+  const prepare = async page => { page.setDefaultTimeout(10000); await page.clock.setFixedTime(new Date('2026-12-09T10:00:00Z')); page.on('pageerror', e => state.errors.push(e.message)) }
+  const route = role === 5 ? '/confirmation?reservationId=208' : '/admin/reservations/208?restaurantId=1'
+  const page = await context.newPage(); await prepare(page); await page.goto(origin + route)
+  return { page, context, state, t: key => catalogs[language]['ui.reservationSelection.' + key],
+    hold(match) { const h = { match, used: false, started: defer(), release: defer() }; state.holds.push(h); return h },
+    async go(url) { await page.evaluate(url => { history.pushState({}, '', url); dispatchEvent(new PopStateEvent('popstate')) }, url) },
+    async secondPage() { const page = await context.newPage(); await prepare(page); await page.goto(origin + route); return page },
+    async close() { for (const h of state.holds) h.release.resolve(); clearInterval(ping); await context.close(); check(state.errors, []); check(state.requests.filter(r => r.method !== 'GET' && !/preselection$|user\/(refresh|login|logout)|localization/.test(r.path)), [], 'No unrelated mutation') },
+  }
+}
+const section = p => p.locator('.reservation-selection')
+async function loaded(f, page = f.page) { try { await section(page).getByRole('heading', { name: f.t('title'), exact: true }).waitFor() } catch (e) { console.log(JSON.stringify({ errors: f.state.errors, requests: f.state.requests, body: (await page.locator('body').innerText()).slice(0, 4000) })); await page.screenshot({ path: path.join(shots, 'failure.png'), fullPage: true }); throw e } }
+const writes = f => f.state.requests.filter(r => r.method === 'PUT' && r.path.endsWith('/preselection'))
+async function edit(f, page = f.page) { await section(page).getByRole('button', { name: f.t('edit'), exact: true }).click() }
+async function reduce(f, page = f.page) { await section(page).getByRole('button', { name: catalogs.az['ui.reservationSelection.quantityDecrease'].replace('{{name}}', 'Latte'), exact: true }).click() }
+async function capture(f, name) { await f.page.evaluate(() => scrollTo(0, 0)); await f.page.screenshot({ path: path.join(shots, name + '.png'), fullPage: true }); screenshots++; check(await f.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, 'No page overflow'); check(await section(f.page).evaluate(e => e.scrollWidth <= e.clientWidth + 1), true, 'No selection overflow') }
+try {
+  for (const language of ['az', 'en', 'ru']) {
+    const f = await fixture({ language }); await loaded(f)
+    check(await section(f.page).locator('.selection-line').count(), 2); check(await f.page.evaluate(() => Boolean(window.hacked)), false)
+    check(await section(f.page).locator('img,script').count(), 0, 'Notes are escaped plaintext')
+    check((await section(f.page).locator('.selection-total strong').innerText()).includes('22.50'), true)
+    for (const width of [320, 390, 1440]) for (const theme of ['light', 'dark']) { await f.page.setViewportSize({ width, height: 1000 }); await f.page.evaluate(t => document.documentElement.dataset.theme = t, theme); await capture(f, `saved-${language}-${width}-${theme}`) }
+    await edit(f)
+    check(await section(f.page).locator('textarea:disabled').count(), 2)
+    check(await section(f.page).locator('.selection-quantity button').last().isDisabled(), true)
+    check(await section(f.page).locator('[data-item-id="2"] .selection-quantity').count(), 0)
+    for (const width of [320, 390, 1440]) for (const theme of ['light', 'dark']) { await f.page.setViewportSize({ width, height: 1000 }); await f.page.evaluate(t => document.documentElement.dataset.theme = t, theme); await capture(f, `draft-${language}-${width}-${theme}`) }
+    await f.page.keyboard.press('Escape'); check(await section(f.page).locator('textarea').count(), 0); check(await section(f.page).getByRole('button', { name: f.t('edit'), exact: true }).evaluate(e => e === document.activeElement), true)
+    await section(f.page).getByRole('button', { name: f.t('history'), exact: true }).click(); await section(f.page).locator('.selection-history').waitFor()
+    await section(f.page).getByRole('button', { name: '2', exact: true }).click(); await f.page.waitForFunction(() => document.querySelector('.selection-history strong')?.textContent.includes('1'))
+    check(f.state.requests.some(r => r.query.includes('pageIndex=2')), true)
+    await f.close()
+  }
+  {
+    const f = await fixture(); await loaded(f); await edit(f); await reduce(f)
+    const held = f.hold(r => r.method === 'PUT')
+    await section(f.page).getByRole('button', { name: f.t('save'), exact: true }).evaluate(e => { e.click(); e.click() }); await held.started.promise
+    check(writes(f).length, 1); check(f.state.selection.revision, 3)
+    check(await section(f.page).getByRole('button', { name: f.t('save'), exact: true }).isDisabled(), true)
+    held.release.resolve(); await section(f.page).getByText(f.t('success'), { exact: true }).waitFor()
+    check(f.state.selection.revision, 4); check(f.state.selection.items[0].quantity, 2); check(f.state.selection.items[1].excluded, true)
+    check(Object.keys(writes(f)[0].body).sort(), ['expectedRevision', 'items', 'requestId'])
+    await edit(f); await section(f.page).getByRole('button', { name: f.t('clear'), exact: true }).click(); await section(f.page).getByRole('button', { name: f.t('save'), exact: true }).click(); await section(f.page).getByText(f.t('success'), { exact: true }).waitFor(); check(f.state.selection.items, []); check(f.state.selection.revision, 5)
+    await f.close()
+  }
+  {
+    const f = await fixture(); await loaded(f); await edit(f); await reduce(f); f.state.lost = true
+    await section(f.page).getByRole('button', { name: f.t('save'), exact: true }).click(); await section(f.page).getByRole('button', { name: f.t('check'), exact: true }).waitFor()
+    check(writes(f).length, 1); check(await section(f.page).getByText(f.t('success'), { exact: true }).count(), 0)
+    await section(f.page).getByRole('button', { name: f.t('check'), exact: true }).click(); await section(f.page).getByText(f.t('success'), { exact: true }).waitFor(); check(writes(f).length, 1); await f.close()
+  }
+  {
+    const f = await fixture(); await loaded(f); await edit(f); await reduce(f); f.state.failBefore = true
+    await section(f.page).getByRole('button', { name: f.t('save'), exact: true }).click(); await section(f.page).getByRole('button', { name: f.t('check'), exact: true }).waitFor()
+    const original = writes(f)[0].body; await f.page.reload(); await loaded(f); await section(f.page).getByRole('button', { name: f.t('retry'), exact: true }).waitFor(); check(writes(f).length, 1)
+    f.state.failBefore = false; await section(f.page).getByRole('button', { name: f.t('retry'), exact: true }).click(); await section(f.page).getByText(f.t('success'), { exact: true }).waitFor(); check(writes(f)[1].body, original); await f.close()
+  }
+  {
+    const f = await fixture(); await loaded(f); await edit(f); await reduce(f); f.state.selection.revision = 4; f.state.selection.items[0].quantity = 1; f.state.selection.items[0].lineAmount = 7.5; f.state.selection.calculableTotal = 7.5
+    await section(f.page).getByRole('button', { name: f.t('save'), exact: true }).click(); await section(f.page).getByRole('button', { name: f.t('restart'), exact: true }).waitFor(); check(f.state.selection.items[0].quantity, 1)
+    await capture(f, 'conflict-az-desktop'); await f.page.setViewportSize({ width: 320, height: 1000 }); await capture(f, 'conflict-az-mobile')
+    await section(f.page).getByRole('button', { name: f.t('restart'), exact: true }).click(); await section(f.page).getByText(f.t('archivedDraft'), { exact: true }).waitFor(); await edit(f); check(await section(f.page).locator('.selection-quantity output').innerText(), '1'); check(await section(f.page).locator('.selection-quantity button').last().isDisabled(), true); await f.close()
+  }
+  for (const role of [2, 3]) {
+    const f = await fixture({ role, globalRole: role === 3 ? 2 : role }); await loaded(f)
+    check(await section(f.page).getByRole('button', { name: f.t('edit'), exact: true }).count(), 0); check(await section(f.page).locator('textarea').count(), 0)
+    await f.page.setViewportSize({ width: 390, height: 1000 }); await capture(f, `restaurant-role-${role}-390`); check(writes(f).length, 0); await f.close()
+  }
+  {
+    const f = await fixture({ mode: 'readOnly' }); await loaded(f); check(await section(f.page).getByRole('button', { name: f.t('edit'), exact: true }).count(), 0); await f.close()
+  }
+  {
+    const f = await fixture({ revision: 0 }); await f.page.getByRole('heading', { name: 'Rezervasiya #208' }).waitFor(); await f.page.waitForTimeout(300); check(await section(f.page).count(), 0); check(writes(f).length, 0); await f.close()
+  }
+  {
+    const f = await fixture(); await loaded(f); const second = await f.secondPage(); await loaded(f, second); await edit(f); await reduce(f)
+    const held = f.hold(r => r.method === 'PUT'); await section(f.page).getByRole('button', { name: f.t('save'), exact: true }).click(); await held.started.promise
+    await section(second).getByRole('button', { name: f.t('check'), exact: true }).waitFor(); check(writes(f).length, 1, 'Actual shared storage event blocks a second tab')
+    held.release.resolve(); await section(f.page).getByText(f.t('success'), { exact: true }).waitFor(); await section(second).getByRole('button', { name: f.t('restart'), exact: true }).waitFor(); await f.close()
+  }
+  for (const code of [401, 403]) {
+    const f = await fixture(); await loaded(f); await edit(f); await reduce(f); f.state.putError = code
+    await section(f.page).getByRole('button', { name: f.t('save'), exact: true }).click(); await f.page.getByText(f.t('denied'), { exact: true }).waitFor(); check(await section(f.page).count(), 0); check(writes(f).length, 1); await f.close()
+  }
+  {
+    const f = await fixture(); await loaded(f); await edit(f); await reduce(f); const held = f.hold(r => r.method === 'PUT')
+    await section(f.page).getByRole('button', { name: f.t('save'), exact: true }).click(); await held.started.promise
+    await f.go('/login'); await f.page.locator('input[type=email]').fill('synthetic@example.com'); await f.page.locator('input[type=password]').fill('SyntheticPassword123!'); f.state.user = '84'; await f.page.locator('.auth-card button[type=submit]').click(); await f.page.locator('.user-pill strong').getByText('Fresh Selection', { exact: true }).waitFor(); held.release.resolve(); await f.page.waitForTimeout(200); check(await f.page.getByText(f.t('success'), { exact: true }).count(), 0); check(await f.page.locator('.user-pill strong').innerText(), 'Fresh Selection'); await f.close()
+  }
+  {
+    const f = await fixture({ role: 3 }); await loaded(f); const held = f.hold(r => r.method === 'GET' && r.path.endsWith('/preselection'))
+    await f.go('/admin'); await f.go('/admin/reservations/208?restaurantId=1'); await held.started.promise
+    await f.page.locator('summary.user-pill').click(); await f.page.locator('.user-profile-option').nth(1).click(); await f.page.locator('summary.user-pill').click(); await f.page.locator('.user-profile-option').first().click(); f.state.selection.revision = 4; await f.go('/admin/reservations/208?restaurantId=1'); await loaded(f); held.release.resolve(); await f.page.waitForTimeout(200); check((await section(f.page).locator('.selection-heading p').innerText()).includes('4'), true, 'Profile ABA ignores old response'); check(writes(f).length, 0); await f.close()
+  }
+  for (const readError of [401, 403, 404, 503]) {
+    const f = await fixture({ readError }); await f.page.getByRole('heading', { name: 'Rezervasiya #208' }).waitFor()
+    if (readError === 404) { await f.page.waitForTimeout(300); check(await section(f.page).count(), 0) }
+    else await f.page.getByText(f.t([401, 403].includes(readError) ? 'denied' : 'loadFailed'), { exact: true }).waitFor()
+    check(writes(f).length, 0)
+    if (readError === 503) { f.state.readError = 0; await f.page.getByRole('button', { name: f.t('refresh'), exact: true }).click(); await loaded(f) }
+    await f.close()
+  }
+  {
+    const f = await fixture({ badIdentity: true }); await f.page.getByText(f.t('loadFailed'), { exact: true }).waitFor(); check(await section(f.page).count(), 0); check(writes(f).length, 0); await f.close()
+  }
+  {
+    const f = await fixture(); await loaded(f); await edit(f); await reduce(f); f.state.putError = 503
+    await section(f.page).getByRole('button', { name: f.t('save'), exact: true }).click(); await section(f.page).getByRole('button', { name: f.t('check'), exact: true }).waitFor(); check(writes(f).length, 1)
+    check(await f.page.locator('.user-pill strong').innerText(), 'QA Selection'); check(await section(f.page).getByText(f.t('success'), { exact: true }).count(), 0); await f.close()
+  }
+  {
+    const f = await fixture(); await loaded(f); await edit(f); await reduce(f)
+    await f.page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('Unavailable', 'SecurityError') } })
+    await section(f.page).getByRole('button', { name: f.t('save'), exact: true }).click(); await section(f.page).getByText(f.t('storageUnavailable'), { exact: true }).waitFor(); check(writes(f).length, 0); await f.close()
+  }
+  {
+    const f = await fixture({ mode: 'edit' }); await loaded(f); await edit(f)
+    const note = section(f.page).locator('[data-item-id="1"] textarea'); check(await note.getAttribute('maxlength'), '500'); await note.fill('  Soğansız <b>plain</b>  ')
+    await section(f.page).locator('.selection-quantity button').last().click(); await section(f.page).getByRole('button', { name: f.t('save'), exact: true }).click(); await section(f.page).getByText(f.t('success'), { exact: true }).waitFor(); check(writes(f)[0].body.items[0].note, 'Soğansız <b>plain</b>'); check(writes(f)[0].body.items[0].quantity, 4); check(await section(f.page).locator('.selection-note b').count(), 0); await f.close()
+  }
+  for (const code of ['PreselectionRequestConflict', '5143']) {
+    const f = await fixture(); await loaded(f); await edit(f); await reduce(f); f.state.putError = 409; f.state.putCode = code; f.state.conflictingReceipt = true
+    await section(f.page).getByRole('button', { name: f.t('save'), exact: true }).click(); await section(f.page).getByText(f.t('reviewRequired'), { exact: true }).waitFor(); check(await section(f.page).getByText(f.t('success'), { exact: true }).count(), 0); check(f.state.requests.some(r => r.path.includes('/requests/')), false); await f.close()
+  }
+  {
+    const f = await fixture(); await loaded(f); await edit(f); await reduce(f); f.state.invalidAppliedRevision = true
+    await section(f.page).getByRole('button', { name: f.t('save'), exact: true }).click()
+    await section(f.page).getByRole('button', { name: f.t('check'), exact: true }).waitFor()
+    check(await section(f.page).getByText(f.t('success'), { exact: true }).count(), 0, 'A non-advancing applied revision is not success')
+    check(writes(f).length, 1)
+    f.state.invalidRecoveredRevision = true
+    await section(f.page).getByRole('button', { name: f.t('check'), exact: true }).click()
+    await section(f.page).getByRole('button', { name: f.t('check'), exact: true }).waitFor()
+    check(await section(f.page).getByText(f.t('success'), { exact: true }).count(), 0, 'A malformed lookup receipt cannot release the unresolved intent')
+    check(writes(f).length, 1)
+    f.state.invalidRecoveredRevision = false
+    await section(f.page).getByRole('button', { name: f.t('check'), exact: true }).click()
+    await section(f.page).getByText(f.t('success'), { exact: true }).waitFor()
+    check(writes(f).length, 1, 'Receipt reconciliation performs no additional write')
+    await f.close()
+  }
+  for (const role of [1, 4, 6]) {
+    const f = await fixture({ role }); await f.page.waitForTimeout(300); check(f.state.requests.some(r => r.path.includes('/preselection')), false, 'No selection metadata for role ' + role); await f.close()
+  }
+  for (const active of [true, false]) {
+    const f = await fixture(); await loaded(f); await edit(f); await reduce(f); f.state.selection.active = active; f.state.selection.mode = 'readOnly'; f.state.putError = 409; f.state.putCode = 'PreselectionReadOnly'
+    await section(f.page).getByRole('button', { name: f.t('save'), exact: true }).click(); await section(f.page).getByRole('button', { name: f.t('restart'), exact: true }).click(); check(await section(f.page).getByRole('button', { name: f.t('edit'), exact: true }).count(), 0); check(writes(f).length, 1); check(await section(f.page).getByText(f.t('success'), { exact: true }).count(), 0); await f.close()
+  }
+  {
+    const f = await fixture(); await loaded(f); await edit(f); await reduce(f); await section(f.page).getByRole('button', { name: f.t('save'), exact: true }).click(); await section(f.page).getByText(f.t('success'), { exact: true }).waitFor()
+    await f.page.locator('.language-switcher-trigger').click(); await f.page.locator('.language-switcher-option[lang=en]').click(); await section(f.page).getByText(catalogs.en['ui.reservationSelection.success'], { exact: true }).waitFor(); check(await section(f.page).getByText(f.t('success'), { exact: true }).count(), 0); check(writes(f).length, 1); await f.close()
+  }
+  console.log(`PASS ${checks} selection browser checks; ${screenshots} screenshots; mocked HTTP/WS only`)
+} finally { await browser.close() }

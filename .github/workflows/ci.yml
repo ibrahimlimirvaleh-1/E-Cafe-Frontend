@@ -70,3 +70,5 @@ jobs:
 
       - name: Verify reservation preselection setting boundaries
         run: node scripts/preselection-contract-smoke.mjs
+      - name: Verify saved reservation selection contracts
+        run: node scripts/reservation-selection-contract-smoke.mjs
