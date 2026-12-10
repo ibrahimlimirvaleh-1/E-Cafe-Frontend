@@ -37,6 +37,7 @@ async function fixture({ language = 'az', role = 5, globalRole = role, mode = 'r
     if (p.endsWith('/notifications/paged')) return json(route, { items: [], pageIndex: 1, totalCount: 0, totalPages: 0, hasNextPage: false, hasPreviousPage: false })
     if (p.endsWith('/unread-count')) return json(route, { count: 0 })
     if (p.endsWith('/late-arrival')) return json(route, { canRequest: false, arrivalChoices: [], timeZone: 'Asia/Baku', offer: null })
+    if (p.includes('/arrival-offer')) return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'NotFound' }) })
     if (p.includes('/preselection')) {
       const held = state.holds.find(h => !h.used && h.match(record)), old = structuredClone(state.selection)
       if (held) { held.used = true; held.started.resolve(); await held.release.promise }

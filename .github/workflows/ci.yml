@@ -72,3 +72,5 @@ jobs:
         run: node scripts/preselection-contract-smoke.mjs
       - name: Verify saved reservation selection contracts
         run: node scripts/reservation-selection-contract-smoke.mjs
+      - name: Verify arrival offer and explicit consent contracts
+        run: node scripts/arrival-offer-contract-smoke.mjs

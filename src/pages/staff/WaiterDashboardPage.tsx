@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import type { WorkflowAction } from '../../entities/types'
 import { ReservationReasonDialog } from '../../features/reservations/ReservationReasonDialog'
+import { ArrivalOfferEntry } from '../../features/arrivalOffer/ArrivalOfferEntry'
 import { SessionCloseReviewActions } from '../../features/reservations/SessionCloseReviewActions'
 import { ecafeApi, type ReservationServiceItemResponse } from '../../shared/api/ecafeApi'
 import { normalizeCaughtApiError } from '../../shared/api/httpClient'
@@ -157,6 +158,7 @@ export function WaiterDashboardPage() {
             {!item.arrivedAt ? <p>{i18n.t('ui.pages.staff.waiter_dashboard_page.gelis_ucun_son_vaxt_90dc5f')} {formatReservationDateTime(item.noShowDeadlineAt, item.timeZone || 'Asia/Baku')}</p> : null}
             {item.mustVacateAt ? <p>{i18n.t('ui.pages.staff.waiter_dashboard_page.masani_tehvil_vaxti_0236ce')} {formatReservationDateTime(item.mustVacateAt, item.timeZone || 'Asia/Baku')}</p> : null}
             {item.arrivedAt ? <p>{i18n.t('ui.pages.staff.waiter_dashboard_page.gelis_qeyd_edildi_a35de2')} {formatReservationDateTime(item.arrivedAt, item.timeZone || 'Asia/Baku')}</p> : null}
+            {item.arrivedAt && item.tableSessionId !== null ? <ArrivalOfferEntry restaurantId={Number(restaurantId)} reservationId={item.id} tableSessionId={item.tableSessionId} timeZone={item.timeZone} viewer="waiter" /> : null}
             {item.requiresReceptionReview ? <p className="waiter-reservation-review-note">{i18n.t('ui.pages.staff.waiter_dashboard_page.xidmet_muddeti_bitib_neticeni_restoran_696207')}</p> : null}
             {item.tableSessionId !== null ? <SessionCloseReviewActions restaurantId={restaurantId} reservationId={item.id} sessionId={item.tableSessionId} canComplete={item.canCompleteSession} completeAs="waiter" canContinue={false} requiresReview={item.requiresSessionCloseReview} reviewDueAt={item.sessionCloseReviewDueAt} reviewConfirmedAt={item.sessionCloseReviewConfirmedAt} timeZone={item.timeZone} deferBill onChanged={(message) => { setActionMessage(message); setReloadKey((value) => value + 1) }} /> : null}
             {item.tableSessionId !== null && item.seatedAt ? <ButtonLink to={`/waiter/restaurants/${restaurantId}/sessions/${item.tableSessionId}/orders`} variant="secondary"><Table2 size={17} />{i18n.t('ui.waiter.manageTable')}</ButtonLink> : null}

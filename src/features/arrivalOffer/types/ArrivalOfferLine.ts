@@ -1,0 +1,1 @@
+export type ArrivalOfferLine = { itemId: number; name: string; currentName: string | null; quantity: number; note: string | null; initialUnitPrice: number; currentUnitPrice: number | null; availability: 'available' | 'unavailable' | 'notOnSale'; excludedByCustomer: boolean; included: boolean; lineAmount: number | null }
