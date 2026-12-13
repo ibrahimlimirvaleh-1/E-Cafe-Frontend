@@ -23,6 +23,7 @@ import { Badge } from '../../shared/ui/Badge'
 import { ScheduleOfferPanel } from '../../features/reservations/ScheduleOfferPanel'
 import { ReservationSelectionPanel } from '../../features/reservationSelection/ReservationSelectionPanel'
 import { ArrivalOfferEntry } from '../../features/arrivalOffer/ArrivalOfferEntry'
+import { OrderConversionEntry } from '../../features/orderConversion/OrderConversionEntry'
 
 export function ConfirmationPage() {
   const { i18n: translation } = useTranslation()
@@ -217,6 +218,7 @@ export function ConfirmationPage() {
       </div>
       {reservation ? <ReservationSelectionPanel reservationId={reservation.id} restaurantId={reservation.restaurantId} depositAmount={reservation.depositAmount} viewer="customer" /> : null}
       {reservation ? <ArrivalOfferEntry reservationId={reservation.id} restaurantId={reservation.restaurantId} depositAmount={reservation.depositAmount} timeZone={reservation.timeZone} viewer="customer" /> : null}
+      {reservation ? <OrderConversionEntry reservationId={reservation.id} restaurantId={reservation.restaurantId} depositAmount={reservation.depositAmount} timeZone={reservation.timeZone} viewer="customer" /> : null}
       <ReservationReasonDialog
         confirmLabel={i18n.t('ui.pages.customer.confirmation_page.rezervasiyani_legv_et_e4a3cc')}
         description={reservation?.hasConfirmedDeposit

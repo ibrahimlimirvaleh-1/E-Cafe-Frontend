@@ -17,6 +17,7 @@ import { useOrderItemCancellation } from '../../features/orders/useOrderItemCanc
 import { OrderItemCancellationDialog } from '../../features/orders/OrderItemCancellationDialog'
 import { OrderLineQuantity } from '../../features/orders/OrderLineQuantity'
 import { SessionCloseReviewActions } from '../../features/reservations/SessionCloseReviewActions'
+import { OrderConversionEntry } from '../../features/orderConversion/OrderConversionEntry'
 import { ecafeApi, type CreateSessionOrderRequest, type SessionBillResponse, type SessionOrderResponse, type WaiterTableSessionResponse } from '../../shared/api/ecafeApi'
 import { ApiError, normalizeCaughtApiError, type ApiErrorDetail } from '../../shared/api/httpClient'
 import type { PaginatedResponse } from '../../shared/api/responseUtils'
@@ -529,6 +530,7 @@ function SessionOrderWorkspace({ userId, restaurantId, sessionId }: { userId: st
     {sessionUnavailable && detail.error ? <StatusMessage tone="danger" autoHideMs={false}>{detail.error}</StatusMessage> : null}
     {sessionUnavailable && menu.error ? <StatusMessage tone="danger" autoHideMs={false}>{menu.error}</StatusMessage> : null}
     {session.data && !sessionUnavailable ? <div className="waiter-orders-session"><span><Table2 size={17} aria-hidden="true" /><strong>{session.data.tableName || `Masa-${session.data.tableNo}`}</strong></span><span>{session.data.reservationId === null ? i18n.t('ui.walkIn.label') : session.data.customerName || 'Ad qeyd olunmayıb'}</span><span><UsersRound size={16} aria-hidden="true" />{session.data.peopleCount == null ?i18n.t('ui.pages.staff.waiter_session_orders_page.qonaq_sayi_qeyd_olunmayib_98c6e4') : i18n.t('ui.count.guests', { count: session.data.peopleCount })}</span>{session.data.reservationId === null && session.data.mustVacateAt ? <span>{i18n.t('ui.walkIn.departBy')} {formatReservationDateTime(session.data.mustVacateAt, session.data.timeZone)}</span> : null}</div> : null}
+    {activeTab === 'orders' && session.data?.reservationId && !sessionUnavailable ? <OrderConversionEntry restaurantId={Number(restaurantId)} reservationId={session.data.reservationId} tableSessionId={sessionId} timeZone={session.data.timeZone} viewer="waiter" onOrderChanged={() => setOrdersRevision(value => value + 1)} /> : null}
     <div className={`waiter-orders-layout${activeTab !== 'orders' ? ' is-wide' : ''}`}><div className="waiter-orders-main">
     {session.data && !sessionUnavailable ? <div className="waiter-workspace-tabs" role="group" aria-label={i18n.t('ui.waiter.workspaceTabs')}>
       <button type="button" aria-pressed={activeTab === 'orders'} className={activeTab === 'orders' ? 'is-active' : ''} onClick={() => setActiveTab('orders')}>{i18n.t('ui.pages.staff.waiter_session_orders_page.sifarisler_0b5f10')}</button>

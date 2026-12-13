@@ -54,6 +54,7 @@ async function fixture({ language = 'az', role = 5, globalRole = role, variant =
     if (p.endsWith('/announcements/pending')) return json(route, { roleId: Number(record.role) || role, restaurantId: Number(record.scope) || null, items: [], hasMore: false })
     if (p.endsWith('/notifications/paged')) return json(route, { items: [], pageIndex: 1, totalPages: 0, totalCount: 0, hasNextPage: false, hasPreviousPage: false })
     if (p.endsWith('/unread-count')) return json(route, { count: 0 })
+    if (p.includes('/order-conversion')) return error(route, 404, 'NotFound')
     if (p.endsWith('/arrival-offer') || p.includes('/arrival-offer/')) {
       const customer = !p.includes('/restaurants/'), old = current(customer), held = state.holds.find(h => !h.used && h.match(record))
       if (held) { held.used = true; held.started.resolve(); await held.release.promise }
