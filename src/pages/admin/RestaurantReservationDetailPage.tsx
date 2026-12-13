@@ -11,6 +11,7 @@ import { ReservationArrivalSummary } from '../../features/reservations/Reservati
 import { ReservationWaitingSummary } from '../../features/reservations/ReservationWaitingSummary'
 import { ReservationSelectionPanel } from '../../features/reservationSelection/ReservationSelectionPanel'
 import { ArrivalOfferEntry } from '../../features/arrivalOffer/ArrivalOfferEntry'
+import { OrderConversionEntry } from '../../features/orderConversion/OrderConversionEntry'
 import { ReservationWaitingManagement } from '../../features/reservations/ReservationWaitingManagement'
 import { SessionCloseReviewActions } from '../../features/reservations/SessionCloseReviewActions'
 import type { ReservationHistoryResponse, ReservationResponse } from '../../shared/api/ecafeApi'
@@ -218,6 +219,7 @@ export function RestaurantReservationDetailPage() {
       </div>
       <ReservationSelectionPanel reservationId={reservation.id} restaurantId={reservation.restaurantId} depositAmount={reservation.depositAmount} viewer="restaurant" />
       <ArrivalOfferEntry reservationId={reservation.id} restaurantId={reservation.restaurantId} depositAmount={reservation.depositAmount} timeZone={reservation.timeZone} viewer="restaurant" />
+      <OrderConversionEntry reservationId={reservation.id} restaurantId={reservation.restaurantId} depositAmount={reservation.depositAmount} timeZone={reservation.timeZone} viewer="restaurant" />
       <ReservationReasonDialog
         confirmLabel={pendingAction?.label || 'Təsdiqlə'}
         description={pendingAction?.code === 'waiveDeposit'

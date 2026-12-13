@@ -1,0 +1,1 @@
+export type ConversionEntryProps = { restaurantId: number; reservationId: number; viewer: 'customer' | 'restaurant' | 'waiter'; depositAmount?: number; timeZone?: string | null; tableSessionId?: number | null; onOrderChanged?: () => void }

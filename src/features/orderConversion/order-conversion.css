@@ -1,0 +1,37 @@
+.order-conversion { container-type: inline-size; min-width: 0; padding: 24px 0; margin-top: 24px; border-top: 1px solid var(--outline-variant); color: var(--on-surface); }
+.conversion-heading, .conversion-section-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.conversion-heading h2 { margin: 0; font-size: 22px; line-height: 1.4; }
+.conversion-section-heading h3, .conversion-review h3 { margin: 0; font-size: 16px; line-height: 1.5; }
+.conversion-section-heading > span { color: var(--on-surface-variant); font-size: 12px; }
+.conversion-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, 280px); gap: 24px; align-items: start; }
+.conversion-layout > * { min-width: 0; }
+.conversion-side { border-left: 1px solid var(--outline-variant); padding-left: 24px; }
+.conversion-terms { min-width: 0; }
+.conversion-line { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 12px; padding: 18px 0; border-top: 1px solid var(--outline-variant); align-items: start; font-size: 14px; }
+.conversion-product-icon { display: grid; place-items: center; width: 34px; height: 36px; border-radius: 6px; color: var(--on-surface-variant); background: var(--surface-low); }
+.conversion-product { min-width: 0; overflow-wrap: anywhere; }
+.conversion-product > strong { line-height: 1.6; }
+.conversion-product > small { display: block; margin-top: 5px; color: var(--on-surface-variant); font-size: 12px; }
+.conversion-note { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface-low); padding: 10px; margin: 10px 0 0; line-height: 1.6; font-size: 13px; }
+.conversion-note > span { color: var(--on-surface-variant); margin-right: 6px; font-size: 12px; }
+.conversion-line-amount { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.conversion-total { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-top: 18px; border-top: 1px solid var(--outline-variant); font-size: 14px; }
+.conversion-total > span { overflow-wrap: anywhere; min-width: 0; }
+.conversion-total strong { font-size: 24px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.conversion-hint { color: var(--on-surface-variant); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.conversion-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; margin-top: 20px; }
+.conversion-review { padding: 20px 0; border-top: 1px solid var(--outline-variant); }
+.conversion-facts { display: grid; gap: 14px; font-size: 13px; margin: 18px 0; }
+.conversion-facts > div { display: flex; justify-content: space-between; gap: 14px; }
+.conversion-facts dt { color: var(--on-surface-variant); }
+.conversion-facts dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.conversion-current-line { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding: 16px 0; border-top: 1px solid var(--outline-variant); font-size: 14px; }
+.conversion-current-line > div { min-width: 0; overflow-wrap: anywhere; }
+.conversion-current-line > strong { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.conversion-current-line small { display: block; color: var(--on-surface-variant); font-size: 12px; margin-top: 6px; }
+.conversion-history { padding-left: 22px; }
+.conversion-history li { padding: 12px 0; line-height: 1.6; }
+.conversion-history time { display: block; color: var(--on-surface-variant); font-size: 13px; }
+.order-conversion :is(button, a, h3):focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+@container (max-width: 850px) { .conversion-layout { grid-template-columns: minmax(0, 1fr); } .conversion-side { border-left: 0; border-top: 1px solid var(--outline-variant); padding: 20px 0 0; } }
+@container (max-width: 480px) { .conversion-heading h2 { font-size: 20px; } .conversion-line { grid-template-columns: 30px minmax(0, 1fr); gap: 10px; } .conversion-line-amount { grid-column: 2; } .conversion-total { flex-wrap: wrap; } .conversion-actions { display: grid; grid-template-columns: minmax(0, 1fr); } .conversion-actions :is(button, a) { width: 100%; min-width: 0; white-space: normal; } }
