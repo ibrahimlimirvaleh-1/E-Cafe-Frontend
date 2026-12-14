@@ -78,3 +78,5 @@ jobs:
         run: node scripts/order-conversion-contract-smoke.mjs
       - name: Verify atomic reservation selection and recovery contracts
         run: node scripts/reservation-creation-contract-smoke.mjs
+      - name: Verify customer preselection presentation states
+        run: node scripts/customer-preselection-contract-smoke.mjs

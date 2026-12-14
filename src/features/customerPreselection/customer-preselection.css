@@ -1,0 +1,56 @@
+.customer-reservation-page { display: block; max-width: 1120px; text-align: left; }
+.customer-reservation-context { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; padding-bottom: 22px; border-bottom: 1px solid var(--outline-variant); }
+.customer-reservation-context > div { flex: 1; min-width: 0; }
+.customer-reservation-context h1 { font-size: 24px; line-height: 1.35; margin: 0; }
+.customer-reservation-context p { margin: 6px 0 0; color: var(--on-surface-variant); font-size: 14px; }
+.customer-reservation-context .customer-booking-meta { flex-basis: 100%; line-height: 1.7; }
+.customer-product-flow { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.customer-product-flow:not(.is-arrived) .customer-selection-archive { grid-row: 1; }
+.customer-offer-container:not(.is-secondary) > summary, .customer-selection-archive:not(.is-secondary) > summary { display: none; }
+.customer-offer-container:not(.is-secondary), .customer-selection-archive:not(.is-secondary) { border: 0; }
+.customer-reservation-page .arrival-offer, .customer-reservation-page .order-conversion, .customer-reservation-page .reservation-selection { margin-top: 0; border-top: 0; padding-top: 24px; }
+.customer-reservation-page summary { min-height: 48px; padding: 15px 0; cursor: pointer; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.customer-reservation-page details.is-secondary, .customer-reservation-details, .customer-product-history { border-top: 1px solid var(--outline-variant); }
+.customer-reservation-page summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+.customer-reservation-page .customer-reservation-details .reservation-confirmation-layout { margin-top: 12px; }
+.customer-reservation-page .reservation-confirmation-panel { padding: 20px; text-align: left; }
+.customer-reservation-page .reservation-confirmation-heading h2 { font-size: 20px; }
+.customer-reservation-page .arrival-heading h2, .customer-reservation-page .selection-heading h2 { font-size: 22px; }
+.customer-reservation-page .customer-current-offer { max-width: 840px; }
+.customer-offer-line-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: start; }
+.customer-offer-line-main h3 { font-size: 16px; line-height: 1.5; margin: 0 0 6px; overflow-wrap: anywhere; }
+.customer-offer-line-main h3 > span { color: var(--on-surface-variant); font-weight: 400; }
+.customer-offer-line-price { display: grid; text-align: right; gap: 4px; font-variant-numeric: tabular-nums; }
+.customer-offer-line-price strong { font-size: 16px; }
+.customer-offer-line-price del, .customer-offer-line-price small { font-size: 12px; color: var(--on-surface-variant); }
+.customer-offer-line .arrival-remove { display: inline-flex; align-items: center; gap: 7px; }
+.customer-product-note, .customer-flow-hint { color: var(--on-surface-variant); font-size: 13px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.customer-product-note { margin: 8px 0; }
+.customer-product-note > span { font-weight: 600; }
+.customer-reservation-page .customer-offer-total { border: 0; padding: 0; }
+.customer-offer-total .arrival-total { margin-top: 0; padding: 20px 0; }
+.customer-reservation-page .arrival-actions { justify-content: flex-start; }
+.customer-reservation-page .arrival-actions > :is(button,a) { margin: 0; max-width: 100%; min-height: 44px; white-space: normal; }
+.customer-remove-confirm { border-left: 3px solid var(--primary); margin-top: 12px; padding: 4px 0 4px 16px; }
+.customer-remove-confirm p { font-size: 13px; line-height: 1.6; margin: 6px 0; }
+.customer-remove-confirm .arrival-actions { margin-top: 12px; }
+.customer-removal-notice { color: var(--on-surface); font-size: 14px; line-height: 1.6; padding: 12px 0; }
+.customer-offer-refresh { margin: 16px 0 24px; }
+.customer-product-history { margin-top: 12px; }
+.customer-accepted-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; padding: 14px 0; border-top: 1px solid var(--outline-variant); font-size: 14px; overflow-wrap: anywhere; }
+.customer-accepted-line strong { font-variant-numeric: tabular-nums; }
+.customer-accepted-line p { grid-column: 1 / -1; margin: 0; }
+.customer-order-result { max-width: 840px; }
+.customer-order-result h3[data-result-heading] { display: flex; align-items: center; gap: 10px; font-size: 18px; }
+.customer-selection-summary .selection-total { margin-top: 0; padding-top: 0; border: 0; }
+@media (max-width: 640px) {
+  .customer-reservation-context h1 { font-size: 21px; }
+  .customer-reservation-context { gap: 10px; }
+  .customer-reservation-page .reservation-confirmation-layout { grid-template-columns: minmax(0, 1fr); }
+  .customer-reservation-page .arrival-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .customer-reservation-page .arrival-actions > :is(button,a) { width: 100%; }
+  .customer-reservation-page .arrival-heading h2, .customer-reservation-page .selection-heading h2 { font-size: 20px; }
+  .customer-offer-line-main { gap: 10px; grid-template-columns: minmax(0, 1fr) minmax(80px, auto); }
+  .customer-reservation-page .reservation-confirmation-panel { padding: 14px; }
+  .customer-accepted-line { grid-template-columns: minmax(0, 1fr); }
+}

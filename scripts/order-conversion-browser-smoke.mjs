@@ -81,7 +81,7 @@ async function fixture({ language = 'az', role = 4, globalRole = role, readError
 const panel = page => page.locator('.order-conversion')
 const posts = f => f.state.requests.filter(r => r.method === 'POST' && r.path.endsWith('/order-conversion'))
 const sends = f => f.state.requests.filter(r => r.method === 'POST' && r.path.endsWith('/send-to-kitchen'))
-async function loaded(f, page = f.page) { try { await panel(page).getByRole('heading', { name: f.t('title'), exact: true }).waitFor() } catch (e) { console.log(JSON.stringify({ errors: f.state.errors, requests: f.state.requests, body: (await page.locator('body').innerText()).slice(0, 2800) })); throw e } }
+async function loaded(f, page = f.page) { try { if (f.state.role === 5) await panel(page).locator('h2').waitFor(); else await panel(page).getByRole('heading', { name: f.t('title'), exact: true }).waitFor() } catch (e) { console.log(JSON.stringify({ errors: f.state.errors, requests: f.state.requests, body: (await page.locator('body').innerText()).slice(0, 2800) })); throw e } }
 async function review(f, page = f.page) { await panel(page).getByRole('button', { name: f.t('convert'), exact: true }).click(); await panel(page).getByRole('heading', { name: f.t('reviewTitle'), exact: true }).waitFor() }
 async function confirm(f, page = f.page) { await review(f, page); await panel(page).getByRole('button', { name: f.t('confirm'), exact: true }).click() }
 async function result(f, page = f.page) { await panel(page).locator('[data-result-heading]').waitFor() }
@@ -124,6 +124,16 @@ try {
     await panel(f.page).getByText(f.t('sent'), { exact: true }).waitFor(); check(f.state.created, 1); check(f.state.dispatches, 1); check(f.state.reserved, 1); check(f.state.consumed, 0); await f.close()
   }
   for (const role of [2, 3, 5]) { const f = await fixture({ role, globalRole: role === 3 ? 2 : role, existing: true }); await loaded(f); await result(f); check(await panel(f.page).getByRole('button', { name: f.t('convert'), exact: true }).count(), 0); check(posts(f).length + sends(f).length, 0); await f.page.setViewportSize({ width: 390, height: 1000 }); await capture(f, `readonly-${role}`); await f.close() }
+  for (const language of ['az', 'en', 'ru']) for (const cancelled of [false, true]) {
+    const f = await fixture({ role: 5, language, existing: true, cancelled }); await loaded(f); await result(f)
+    check(await panel(f.page).locator('h2').innerText(), catalogs[language]['ui.customerPreselection.orderTitle'])
+    check(await panel(f.page).locator('a').first().getAttribute('href'), '/orders?sessionId=55&orderId=1048')
+    check(await panel(f.page).locator('.customer-accepted-line strong').innerText(), (cancelled ? '0.00' : '29.00') + ' AZN')
+    check(await panel(f.page).locator('.customer-product-history').getAttribute('open'), null)
+    check(posts(f).length + sends(f).length, 0)
+    for (const width of [320, 390, 1440]) for (const theme of ['light', 'dark']) { await f.page.setViewportSize({ width, height: 1000 }); await f.page.evaluate(t => document.documentElement.dataset.theme = t, theme); await capture(f, `customer-${cancelled ? 'cancelled' : 'created'}-${language}-${width}-${theme}`) }
+    await f.close()
+  }
   for (const role of [2, 3, 5]) { const f = await fixture({ role, empty: true }); await f.page.waitForTimeout(350); check(f.state.requests.some(r => r.path.endsWith('/order-conversion')), true); check(await panel(f.page).count(), 0); check(posts(f).length + sends(f).length, 0); await f.close() }
   for (const status of [401, 403, 404, 503]) { const f = await fixture({ readError: status }); await f.page.waitForTimeout(350); if (status === 503) await f.page.getByText(f.t('loadFailed'), { exact: true }).waitFor(); else check(await panel(f.page).count(), 0); check(posts(f).length, 0); await f.close() }
   {
