@@ -64,7 +64,19 @@ async function fixture({ language = 'az', ready = true, enabled = true, free = f
 async function draft(f, page = f.page) { const p = page.locator('[data-product-id="1"]'); await p.getByRole('button', { name: f.tr('add'), exact: true }).click(); await p.getByRole('button').nth(1).click(); await p.locator('textarea').fill('  <script>plain text</script>  ') }
 async function review(f, page = f.page) { await page.getByRole('button', { name: f.tr('review'), exact: true }).click(); await page.locator('.selection-create-review h2').waitFor() }
 async function save(f, page = f.page) { await review(f, page); await page.getByRole('button', { name: f.tr('save'), exact: true }).click() }
-async function capture(f, name) { await f.page.screenshot({ path: path.join(shots, name + '.png'), fullPage: true }); screenshots++; check(await f.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true); check((await f.page.locator('main').innerText()).includes('ui.reservationCreate.'), false) }
+async function capture(f, name) {
+  await f.page.screenshot({ path: path.join(shots, name + '.png'), fullPage: true }); screenshots++
+  check(await f.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true)
+  check((await f.page.locator('main').innerText()).includes('ui.reservationCreate.'), false)
+  const actions = f.page.locator('.selection-create-actions > .ui-button')
+  if (await actions.count() === 2) {
+    const [primary, secondary] = await actions.evaluateAll(items => items.map(item => { const r = item.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, fits: item.scrollWidth <= item.clientWidth + 1 && item.scrollHeight <= item.clientHeight + 1 } }))
+    check(Math.abs(primary.x - secondary.x) < 1 && Math.abs(primary.width - secondary.width) < 1, true, 'Summary actions have matching full-width alignment')
+    check(Math.abs(primary.height - secondary.height) < 1 && primary.height >= 48, true, 'Summary actions have matching accessible heights')
+    check(secondary.y - (primary.y + primary.height) >= 10, true, 'Summary actions have visible vertical spacing')
+    check(primary.fits && secondary.fits, true, 'Localized button labels fit without clipping')
+  }
+}
 try {
   {
     const f = await fixture(); await draft(f); f.state.snapshotStatus = 404; await save(f)
@@ -80,6 +92,7 @@ try {
   }
   for (const language of ['az', 'en', 'ru']) {
     const f = await fixture({ language }); check(await f.page.getByRole('button', { name: f.tr('review'), exact: true }).isDisabled(), true)
+    await capture(f, `empty-${language}`)
     await draft(f); check(await f.page.locator('[data-product-id="1"] textarea').inputValue(), '  <script>plain text</script>  ')
     for (const width of [320, 390, 1440]) for (const theme of ['light', 'dark']) { await f.page.setViewportSize({ width, height: 1000 }); await f.page.evaluate(t => document.documentElement.dataset.theme = t, theme); await capture(f, `draft-${language}-${width}-${theme}`) }
     await review(f); check(await f.page.locator('.selection-create-review h2').evaluate(e => document.activeElement === e), true); await f.page.keyboard.press('Escape'); check(await f.page.locator('.selection-create-review').count(), 0); check(f.state.posts.length, 0)
