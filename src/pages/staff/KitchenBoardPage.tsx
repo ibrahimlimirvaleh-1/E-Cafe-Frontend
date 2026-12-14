@@ -12,6 +12,7 @@ import { ecafeApi } from '../../shared/api/ecafeApi'
 import type { KitchenProgressAction } from '../../shared/api/endpoints'
 import { ApiError, normalizeCaughtApiError, type ApiErrorDetail } from '../../shared/api/httpClient'
 import { useAuth } from '../../shared/auth/AuthContext'
+import { remainingOrderQuantity } from '../../features/orders/orderItemCancellation'
 import { OrderLineQuantity } from '../../features/orders/OrderLineQuantity'
 import { RoleIds } from '../../shared/auth/authz'
 import { formatReservationDateTime } from '../../shared/lib/dateFormatting'
@@ -46,7 +47,9 @@ function elapsedMinutes(since: string | null | undefined, now: number) {
 }
 
 function KitchenTicket({ order, actionState, actionsDisabled, focused = false, now, onAction, onReview }: { order: KitchenOrderResponse; actionState?: OrderActionState; actionsDisabled: boolean; focused?: boolean; now: number; onAction: (action: KitchenProgressAction) => void; onReview: () => void }) {
-  const action = actionState?.phase === 'uncertain' ? actionState.action : availableAction(order)
+  const activeWork = [orderStatusId.created, orderStatusId.accepted, orderStatusId.preparing, orderStatusId.ready].some(status => status === order.statusId)
+  const workItems = activeWork ? order.items.filter(item => remainingOrderQuantity(item) > 0) : order.items
+  const action = workItems.length ? actionState?.phase === 'uncertain' ? actionState.action : availableAction(order) : null
   const actionLabel = i18n.t(action === 'accept' ? 'ui.kitchenQueue.accept' : action === 'start' ? 'ui.kitchenQueue.start' : 'ui.kitchenQueue.ready')
   const ActionIcon = action === 'accept' ? Check : action === 'start' ? CookingPot : BadgeCheck
   const stageAt = order.readyAt || order.preparingAt || order.acceptedAt
@@ -58,7 +61,7 @@ function KitchenTicket({ order, actionState, actionsDisabled, focused = false, n
   return <article id={`kitchen-order-${order.id}`} className={`kitchen-queue-row${focused ? ' is-focused' : ''}`}>
     <div className="kitchen-queue-order"><strong>#{order.id}</strong><span>{formatReservationDateTime(order.sentToKitchenAt, order.timeZone)}</span>{queueMinutes !== null ? <small className="kitchen-queue-elapsed">{i18n.t(stageAt ? 'ui.kitchenQueue.inQueue' : 'ui.kitchenQueue.waiting')}: {queueMinutes ? `${queueMinutes} ${i18n.t('ui.kitchenQueue.minuteShort')}` : i18n.t('ui.kitchenQueue.lessThanMinute')}</small> : null}</div>
     <div className="kitchen-queue-table"><span>{i18n.t('ui.pages.staff.kitchen_board_page.masa_058c4c')}</span><strong>{order.tableName || `Masa-${order.tableId}`}</strong></div>
-    <div className="kitchen-queue-items"><ul>{order.items.map((item) => <li key={item.id}><strong><OrderLineQuantity line={item} name={item.name} /></strong>{item.note ? <small>{item.note}</small> : null}</li>)}</ul>{order.note ? <p><strong>{i18n.t('ui.pages.staff.kitchen_board_page.qeyd_2d4f8a')}</strong> {order.note}</p> : null}{order.cancellationRequest ? <CancellationRequestInfo request={order.cancellationRequest} timeZone={order.timeZone} /> : null}</div>
+    <div className="kitchen-queue-items">{workItems.length ? <ul>{workItems.map((item) => <li key={item.id}><strong>{activeWork ? `${remainingOrderQuantity(item)} × ${item.name}` : <OrderLineQuantity line={item} name={item.name} />}</strong>{item.note ? <small>{item.note}</small> : null}</li>)}</ul> : <p>{i18n.t('ui.kitchenQueue.noRemainingProducts')}</p>}{order.note ? <p><strong>{i18n.t('ui.pages.staff.kitchen_board_page.qeyd_2d4f8a')}</strong> {order.note}</p> : null}{order.cancellationRequest ? <CancellationRequestInfo request={order.cancellationRequest} timeZone={order.timeZone} /> : null}</div>
     <div className={`kitchen-queue-state${order.statusId === orderStatusId.ready ? ' is-ready' : order.statusId === orderStatusId.preparing ? ' is-preparing' : ''}`}>
       <span>{orderKitchenLabel(order.statusId, order.sentToKitchenAt)}</span>
       {stageAt ? <small>{formatReservationDateTime(stageAt, order.timeZone)}</small> : null}

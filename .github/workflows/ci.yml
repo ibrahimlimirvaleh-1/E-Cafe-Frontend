@@ -80,3 +80,5 @@ jobs:
         run: node scripts/reservation-creation-contract-smoke.mjs
       - name: Verify customer preselection presentation states
         run: node scripts/customer-preselection-contract-smoke.mjs
+      - name: Verify preselection staff presentation and decorative photos
+        run: node scripts/preselection-staff-ui-contract-smoke.mjs

@@ -232,7 +232,7 @@ export function mapCategory(record: AnyRecord, restaurantId: string): MenuCatego
   }
 }
 
-export function mapMenuItem(record: AnyRecord, restaurantId: string): MenuItem {
+export function mapMenuItem(record: AnyRecord, restaurantId: string, imageFallback = 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=800&q=80'): MenuItem {
   return {
     id: str(record.id || record.itemId),
     restaurantId: str(record.restaurantId, restaurantId),
@@ -241,7 +241,7 @@ export function mapMenuItem(record: AnyRecord, restaurantId: string): MenuItem {
     name: str(record.name),
     description: str(record.description),
     price: num(record.price || record.basePrice),
-    image: imageUrl(record, 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=800&q=80'),
+    image: imageUrl(record, imageFallback),
     isActive: bool(record.isActive, true),
     statusId: record.statusId == null ? undefined : num(record.statusId),
     statusName: str(record.statusName || record.status),

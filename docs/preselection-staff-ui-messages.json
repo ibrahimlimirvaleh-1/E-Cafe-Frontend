@@ -1,0 +1,12 @@
+{
+  "ui.orderConversion.consentStage": {
+    "az": "Müştərinin təsdiqi",
+    "en": "Customer confirmation",
+    "ru": "Подтверждение клиента"
+  },
+  "ui.kitchenQueue.noRemainingProducts": {
+    "az": "Hazırlanacaq məhsul qalmayıb.",
+    "en": "Nothing left to prepare.",
+    "ru": "Нет товаров для приготовления."
+  }
+}

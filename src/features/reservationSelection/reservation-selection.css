@@ -41,6 +41,9 @@
 .selection-history > li::before { content: ''; position: absolute; left: -4px; top: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--on-surface); }
 .selection-history > li:last-child { border-left-color: transparent; }
 .selection-history p, .selection-history time { color: var(--on-surface-variant); font-size: 13px; }
+.selection-history-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px 20px; }
+.selection-history-heading strong { min-width: 0; overflow-wrap: anywhere; }
+.selection-history-heading time { white-space: nowrap; }
 .selection-history-snapshot { padding-top: 12px; }
 .selection-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin: 20px 0; }
 .selection-catalog { margin-top: 22px; border-top: 1px solid var(--outline-variant); padding-top: 20px; }

@@ -18,6 +18,7 @@ let finishPost = null
 let staleReplica = false
 let language = 'az'
 let futureReadyTimestamp = false
+let quantityFixtures = false
 
 function order(id, statusId = statuses.get(id)) {
   return {
@@ -25,7 +26,9 @@ function order(id, statusId = statuses.get(id)) {
     sentToKitchenAt: id === 23 ? 'invalid-date' : sentAt, acceptedAt: statusId >= 2002 ? sentAt : null,
     preparingAt: statusId >= 2003 ? sentAt : null, readyAt: id === 24 ? futureReadyTimestamp ? new Date(Date.now() + 60_000).toISOString() : sentAt : null,
     canAccept: statusId === 2001, canStartPreparing: statusId === 2002, canMarkReady: statusId === 2003,
-    items: [{ id, itemId: id, name: `Məhsul ${id}`, quantity: 1 }],
+    items: quantityFixtures && id === 1 ? [{ id: 101, itemId: 101, name: 'Cancelled Americano', quantity: 1, cancelledQuantity: 1 }, { id: 102, itemId: 102, name: 'Latte', quantity: 3, cancelledQuantity: 2 }]
+      : quantityFixtures && id === 2 ? [{ id: 201, itemId: 201, name: 'Free product', quantity: 1, cancelledQuantity: 0 }]
+        : quantityFixtures && id === 3 ? [{ id: 301, itemId: 301, name: 'Fully cancelled hidden name', quantity: 2, cancelledQuantity: 2 }] : [{ id, itemId: id, name: `Məhsul ${id}`, quantity: 1 }],
   }
 }
 
@@ -46,6 +49,7 @@ try {
     if (pathname.startsWith('/api/v1/')) {
       if (pathname === '/api/v1/user/refresh') return json(route, { accessToken: token })
       if (pathname === '/api/v1/profile') return json(route, { userId: '42', name: 'QA', surname: 'Chef', roleId: 6, isActive: true, profiles: [{ restaurantId: 1, restaurantName: 'Test Restaurant', roleId: 6, roleName: 'Kitchen', isActive: true }] })
+      if (pathname === '/api/v1/restaurants/1/kitchen/orders/99/cancellation-request') return json(route, { ...order(99, 2007), items: [{ id: 99, itemId: 99, name: 'Historical cancelled product', quantity: 2, cancelledQuantity: 2 }] })
       if (pathname === '/api/v1/localization/preference') return json(route, { language })
       if (/^\/api\/v1\/localization\/dictionaries\//.test(pathname)) return json(route, { language: pathname.split('/').at(-1), version: 'v1', fallbackLanguage: 'az', messages: {} })
       if (pathname === '/api/v1/restaurants/1/kitchen/orders' && route.request().method() === 'GET') {
@@ -172,6 +176,20 @@ try {
     await page.screenshot({ path: path.join(dist, `kitchen-queue-${width}.png`), fullPage: true })
   }
 
+  quantityFixtures = true
+  await refresh.click(); await row(1).getByText('1 × Latte', { exact: true }).waitFor()
+  assert.equal(await row(1).getByText('Cancelled Americano', { exact: false }).count(), 0)
+  assert.equal(await row(1).locator('.order-line-cancelled').count(), 0)
+  assert.equal(await row(2).getByText('1 × Free product', { exact: true }).count(), 1)
+  assert.equal(await row(3).getByText('Fully cancelled hidden name', { exact: false }).count(), 0)
+  assert.equal(await row(3).getByText('Hazırlanacaq məhsul qalmayıb.', { exact: true }).count(), 1)
+  assert.equal(await row(3).locator('.kitchen-queue-state button').count(), 0)
+  assert.equal(await rows.count(), 20, 'Server order pagination is not fabricated from visible product lines')
+  for (const nextLanguage of ['az', 'en', 'ru']) {
+    language = nextLanguage; await page.evaluate(l => localStorage.setItem('ecafe.language', l), language); await page.reload(); await row(1).getByText('1 × Latte', { exact: true }).waitFor()
+    for (const width of [320, 390, 1440]) for (const theme of ['light', 'dark']) { await page.setViewportSize({ width, height: 1000 }); await page.evaluate(t => document.documentElement.dataset.theme = t, theme); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true); await page.screenshot({ path: path.join(dist, `kitchen-remaining-${language}-${width}-${theme}.png`), fullPage: true }) }
+  }
+  quantityFixtures = false; language = 'az'; await page.evaluate(() => localStorage.setItem('ecafe.language', 'az')); await page.reload(); await row(1).waitFor()
   nextGetFailure = 403
   await refresh.click()
   await page.getByText('Növbə yüklənmədi:', { exact: false }).waitFor()
@@ -202,6 +220,11 @@ try {
       await page.screenshot({ path: path.join(dist, `kitchen-queue-${nextLanguage}-${width}.png`) })
     }
   }
+  await page.goto(`${origin}/kitchen?orderId=99`)
+  const historical = page.locator('.kitchen-queue-focused #kitchen-order-99'); await historical.waitFor()
+  assert.match(await historical.locator('.kitchen-queue-items').innerText(), /0 × Historical cancelled product/)
+  assert.match(await historical.locator('.order-line-cancelled').innerText(), /2/, 'Historical cancellation quantities remain available outside the active work queue')
+  await page.screenshot({ path: path.join(dist, 'kitchen-history-focused.png'), fullPage: true })
   assert.deepEqual(pageErrors, [])
   console.log('Kitchen queue workflow smoke passed')
 } finally {

@@ -3042,7 +3042,7 @@
   "ui.orderConversion.deposit": "Rezervasiya depoziti",
   "ui.orderConversion.depositHint": "Depozit mövcud hesablaşma qaydaları ilə ayrıdır. Çevrilmə məhsul ödənişi yaratmır.",
   "ui.orderConversion.stages": "Ayrı mərhələlər",
-  "ui.orderConversion.consentStage": "Müştərinin B razılığı",
+  "ui.orderConversion.consentStage": "Müştərinin təsdiqi",
   "ui.orderConversion.conversionStage": "Sifarişə çevrilmə",
   "ui.orderConversion.sendStage": "Mətbəxə göndəriş",
   "ui.orderConversion.stockHint": "Stok yalnız göndərişdə ayrılır, hazırlama başlayanda sərf edilir.",
@@ -3130,5 +3130,6 @@
   "ui.customerPreselection.orderDetails": "Sifarişə bax",
   "ui.customerPreselection.orderHistory": "İlkin qəbul edilmiş dəst",
   "ui.customerPreselection.acceptedDetails": "Təklif və müştəri təsdiqi",
-  "ui.customerPreselection.originalSelection": "İlkin seçim və tarixçə"
+  "ui.customerPreselection.originalSelection": "İlkin seçim və tarixçə",
+  "ui.kitchenQueue.noRemainingProducts": "Hazırlanacaq məhsul qalmayıb."
 }

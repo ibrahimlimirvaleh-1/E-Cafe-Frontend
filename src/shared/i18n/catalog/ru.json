@@ -3042,7 +3042,7 @@
   "ui.orderConversion.deposit": "Депозит бронирования",
   "ui.orderConversion.depositHint": "Депозит учитывается отдельно по действующим правилам расчёта. Преобразование не создаёт оплату товаров.",
   "ui.orderConversion.stages": "Отдельные этапы",
-  "ui.orderConversion.consentStage": "Согласие клиента на этапе B",
+  "ui.orderConversion.consentStage": "Подтверждение клиента",
   "ui.orderConversion.conversionStage": "Преобразование в заказ",
   "ui.orderConversion.sendStage": "Отправка на кухню",
   "ui.orderConversion.stockHint": "Запасы резервируются только при отправке и расходуются при начале приготовления.",
@@ -3130,5 +3130,6 @@
   "ui.customerPreselection.orderDetails": "Посмотреть заказ",
   "ui.customerPreselection.orderHistory": "Первоначально принятые товары",
   "ui.customerPreselection.acceptedDetails": "Предложение и подтверждение клиента",
-  "ui.customerPreselection.originalSelection": "Первоначальный выбор и история"
+  "ui.customerPreselection.originalSelection": "Первоначальный выбор и история",
+  "ui.kitchenQueue.noRemainingProducts": "Нет товаров для приготовления."
 }

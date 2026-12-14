@@ -3,6 +3,7 @@ import { hasPermission, RoleIds } from '../../shared/auth/authz'
 import { decodeJwtPayload } from '../../shared/auth/jwt'
 import { getAccessToken } from '../../shared/auth/tokenStorage'
 import { ConversionPanel } from './ConversionPanel'
+import { ProductPhotosProvider } from '../productPhotos/ProductPhotosProvider'
 import type { ConversionEntryProps } from './types/ConversionEntryProps'
 
 export function OrderConversionEntry(props: ConversionEntryProps) {
@@ -14,5 +15,5 @@ export function OrderConversionEntry(props: ConversionEntryProps) {
   const allowed = auth.isAuthReady && auth.isProfileVerified && (customer || waiter || restaurant)
   if (!allowed || !auth.user || typeof claims?.sessionId !== 'string' || !claims.sessionId) return null
   const scope = { userId: auth.user.userId, sessionId: claims.sessionId, restaurantId: props.restaurantId, reservationId: props.reservationId }
-  return <ConversionPanel key={`${auth.scopeRevision}:${props.viewer}:${JSON.stringify(scope)}`} {...props} scope={scope} />
+  return <ProductPhotosProvider key={`${auth.scopeRevision}:${props.viewer}:${JSON.stringify(scope)}`} restaurantId={scope.restaurantId}><ConversionPanel {...props} scope={scope} /></ProductPhotosProvider>
 }

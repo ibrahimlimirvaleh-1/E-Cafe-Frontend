@@ -10,7 +10,7 @@ const catalogs = Object.fromEntries(['az', 'en', 'ru'].map(l => [l, JSON.parse(f
 let checks = 0, screenshots = 0
 const check = (a, b, m) => { assert.deepEqual(a, b, m); checks++ }, defer = () => { let resolve; const promise = new Promise(r => resolve = r); return { resolve, promise } }
 const canonicalId = '42f570e0-2fae-4cc2-8a13-975dc3851e17'
-async function fixture({ language = 'az', role = 4, globalRole = role, readError = 0, eligible = true, empty = false, free = false, existing = false, cancelled = false, badIdentity = false, targetSession = 55, longText = false } = {}) {
+async function fixture({ language = 'az', role = 4, globalRole = role, readError = 0, eligible = true, empty = false, free = false, existing = false, cancelled = false, badIdentity = false, targetSession = 55, longText = false, ordersOnPage = false, photos = false, photoError = 0 } = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' })
   const items = [{ itemId: 1, name: 'Latte', quantity: 2, unitPrice: free ? 0 : 7, lineAmount: free ? 0 : 14, note: 'Az şəkərli <img src=x onerror=alert(1)>' }, { itemId: 2, name: 'Toyuqlu sendviç', quantity: 1, unitPrice: free ? 0 : 10, lineAmount: free ? 0 : 10, note: 'Soğansız <script>window.hacked=true</script>' }, { itemId: 4, name: 'Americano', quantity: 1, unitPrice: free ? 0 : 5, lineAmount: free ? 0 : 5, note: null }]
   if (longText) { items[0].name = 'VeryLongAcceptedProductName'.repeat(7); items[0].note = 'Очень длинное примечание клиента. '.repeat(12) }
@@ -31,6 +31,7 @@ async function fixture({ language = 'az', role = 4, globalRole = role, readError
   await context.route('**/*', async route => {
     const req = route.request(), url = new URL(req.url()), p = url.pathname
     if (url.origin !== origin) return route.abort()
+    if (p === '/qa-product.png') return route.fulfill({ body: fs.readFileSync('public/ecafe-icon.png'), contentType: 'image/png' })
     if (p === '/hubs/user-events/negotiate') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ negotiateVersion: 1, connectionId: 'fake', connectionToken: 'fake', availableTransports: [{ transport: 'WebSockets', transferFormats: ['Text', 'Binary'] }] }) })
     if (!p.startsWith('/api/v1/')) { const file = path.resolve(dist, path.extname(p) ? p.slice(1) : 'index.html'); if (!file.startsWith(dist + path.sep) || !fs.existsSync(file)) return route.fulfill({ status: 404 }); return route.fulfill({ body: fs.readFileSync(file), contentType: { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' }[path.extname(file)] || 'application/octet-stream' }) }
     const record = { path: p, method: req.method(), body: req.postDataJSON(), user: state.user, role: req.headers()['x-active-role-id'], scope: req.headers()['x-active-restaurant-id'] }; state.requests.push(record)
@@ -42,6 +43,7 @@ async function fixture({ language = 'az', role = 4, globalRole = role, readError
     if (p.endsWith('/announcements/pending')) return json(route, { roleId: Number(record.role) || role, restaurantId: Number(record.scope) || null, items: [], hasMore: false })
     if (p.endsWith('/notifications/paged')) return json(route, { items: [], pageIndex: 1, totalPages: 0, totalCount: 0, hasNextPage: false, hasPreviousPage: false })
     if (p.endsWith('/unread-count')) return json(route, { count: 0 })
+    if (p === '/api/v1/public/restaurants/1/menu') { const held = state.holds.find(h => !h.used && h.match(record)); if (held) { held.used = true; held.started.resolve(); await held.release.promise } return photoError && (role !== 4 || state.requests.filter(r => r.path === p).length > 1) ? error(route, photoError) : json(route, photos ? [{ id: 1, name: 'Current catalog', items: [{ id: 1, name: 'Catalog changed name', basePrice: 999, fileUrl: '/qa-product.png' }, { id: 2, name: 'Missing photo' }, { id: 4, name: 'Broken photo', fileUrl: '/broken-photo.png' }] }] : []) }
     if (p.includes('/order-conversion')) {
       const snapshot = current(), held = state.holds.find(h => !h.used && h.match(record))
       if (held) { held.used = true; held.started.resolve(); await held.release.promise }
@@ -66,7 +68,7 @@ async function fixture({ language = 'az', role = 4, globalRole = role, readError
       return state.loss === 'send-after' ? route.abort('failed') : json(route, state.saved.order)
     }
     if (p.endsWith('/mine/55')) return json(route, { id: 55, restaurantId: 1, tableId: 7, tableNo: 7, tableName: 'Masa-7', reservationId: 208, waiterUserId: 42, customerName: 'Demo customer', peopleCount: 2, statusId: 7001, openedAt: '2026-12-11T09:06:00Z', closedAt: null, timeZone: 'Asia/Baku' })
-    if (p.endsWith('/orders')) return json(route, { items: state.saved ? [state.saved.order] : [], totalCount: state.saved ? 1 : 0, pageIndex: 1, totalPages: 1, hasPreviousPage: false, hasNextPage: false })
+    if (p.endsWith('/orders')) return json(route, { items: ordersOnPage && state.saved ? [state.saved.order] : [], totalCount: ordersOnPage && state.saved ? 1 : 0, pageIndex: 1, totalPages: ordersOnPage && state.saved ? 1 : 0, hasPreviousPage: false, hasNextPage: false })
     if (p.endsWith('/preselection') || p.includes('/arrival-offer')) return error(route, 404, 'NotFound')
     if (p.endsWith('/late-arrival')) return json(route, { canRequest: false, arrivalChoices: [], offer: null, timeZone: 'Asia/Baku' })
     if (p === '/api/v1/public/reservations/208' || p === '/api/v1/restaurants/1/reservations/208') return json(route, reservation)
@@ -87,6 +89,25 @@ async function confirm(f, page = f.page) { await review(f, page); await panel(pa
 async function result(f, page = f.page) { await panel(page).locator('[data-result-heading]').waitFor() }
 async function capture(f, name) { await f.page.evaluate(() => scrollTo(0, 0)); await f.page.screenshot({ path: path.join(shots, name + '.png'), fullPage: true, animations: 'disabled' }); screenshots++; check(await f.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true); check(await panel(f.page).evaluate(e => e.scrollWidth <= e.clientWidth + 1), true) }
 try {
+  for (const language of ['az', 'en', 'ru']) {
+    const f = await fixture({ language, photos: true, existing: true, ordersOnPage: true }); await loaded(f); await result(f)
+    const sendLabel = catalogs[language]['ui.pages.staff.waiter_session_orders_page.metbexe_gonder_784c49']
+    await f.page.locator('.waiter-order-row').waitFor(); check(await f.page.getByRole('button', { name: sendLabel, exact: true }).count(), 1); check(await panel(f.page).getByRole('button', { name: sendLabel, exact: true }).count(), 0)
+    check(await panel(f.page).locator('.conversion-heading > .ui-badge').innerText(), catalogs[language]['ui.orderStatus.notSent'])
+    await panel(f.page).locator('img[data-product-photo]').first().waitFor(); await f.page.waitForFunction(() => [...document.querySelectorAll('.conversion-terms img')].every(i => i.complete && i.naturalWidth > 0))
+    check(await panel(f.page).getByText('Catalog changed name', { exact: true }).count(), 0); check(f.state.saved.accepted.total, 29)
+    check(f.state.requests.filter(r => r.path.endsWith('/public/restaurants/1/menu')).length, 2, 'One photo batch plus the existing order-menu read; no per-line requests')
+    for (const width of [320, 390, 1440]) for (const theme of ['light', 'dark']) { await f.page.setViewportSize({ width, height: 1000 }); await f.page.evaluate(t => document.documentElement.dataset.theme = t, theme); await capture(f, `single-send-photos-${language}-${width}-${theme}`) }
+    const sent = f.page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/send-to-kitchen')); await f.page.getByRole('button', { name: sendLabel, exact: true }).click(); await sent; await f.page.waitForFunction(label => ![...document.querySelectorAll('button')].some(b => b.textContent.trim() === label), sendLabel); check(sends(f).length, 1); check(f.state.reserved, 1); check(f.state.created, 1); await f.close()
+  }
+  for (const photoError of [401, 403, 404, 503]) { const f = await fixture({ photos: true, photoError }); await loaded(f); check(await panel(f.page).locator('[data-convert]').isEnabled(), true); check(await f.page.locator('.user-pill strong').innerText(), 'QA Conversion'); check(posts(f).length, 0); check(await panel(f.page).locator('img[data-product-photo]').count(), 0); await f.close() }
+  {
+    const f = await fixture({ photos: true }); await loaded(f); await f.go('/waiter'); const prior = f.state.requests.filter(r => r.path.endsWith('/public/restaurants/1/menu')).length
+    const held = f.hold(r => r.path.endsWith('/public/restaurants/1/menu') && f.state.requests.filter(x => x.path === r.path).length >= prior + 2)
+    await f.go('/waiter/restaurants/1/sessions/55/orders'); await held.started.promise; await loaded(f)
+    await f.go('/login'); await f.page.locator('input[type=email]').fill('synthetic@example.com'); await f.page.locator('input[type=password]').fill('SyntheticPassword123!'); f.state.user = '99'; await f.page.locator('.auth-card button[type=submit]').click(); await f.page.locator('.user-pill strong').getByText('Fresh Conversion', { exact: true }).waitFor(); held.release.resolve(); await f.page.waitForTimeout(150)
+    check(await f.page.locator('img[data-product-photo]').count(), 0, 'Late photo data does not return into a fresh account'); check(await f.page.locator('.user-pill strong').innerText(), 'Fresh Conversion'); check(posts(f).length + sends(f).length, 0); await f.close()
+  }
   for (const language of ['az', 'en', 'ru']) {
     const f = await fixture({ language }); await loaded(f); check(await panel(f.page).locator('.conversion-line').count(), 3); check(await panel(f.page).locator('input,textarea,img,script').count(), 0); check(await f.page.evaluate(() => Boolean(window.hacked)), false)
     for (const width of [320, 390, 1440]) for (const theme of ['light', 'dark']) { await f.page.setViewportSize({ width, height: 1000 }); await f.page.evaluate(t => document.documentElement.dataset.theme = t, theme); await capture(f, `eligible-${language}-${width}-${theme}`) }

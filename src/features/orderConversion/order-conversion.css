@@ -7,7 +7,7 @@
 .conversion-layout > * { min-width: 0; }
 .conversion-side { border-left: 1px solid var(--outline-variant); padding-left: 24px; }
 .conversion-terms { min-width: 0; }
-.conversion-line { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 12px; padding: 18px 0; border-top: 1px solid var(--outline-variant); align-items: start; font-size: 14px; }
+.conversion-line { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 12px; padding: 18px 0; border-top: 1px solid var(--outline-variant); align-items: start; font-size: 14px; }
 .conversion-product-icon { display: grid; place-items: center; width: 34px; height: 36px; border-radius: 6px; color: var(--on-surface-variant); background: var(--surface-low); }
 .conversion-product { min-width: 0; overflow-wrap: anywhere; }
 .conversion-product > strong { line-height: 1.6; }
@@ -34,4 +34,4 @@
 .conversion-history time { display: block; color: var(--on-surface-variant); font-size: 13px; }
 .order-conversion :is(button, a, h3):focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
 @container (max-width: 850px) { .conversion-layout { grid-template-columns: minmax(0, 1fr); } .conversion-side { border-left: 0; border-top: 1px solid var(--outline-variant); padding: 20px 0 0; } }
-@container (max-width: 480px) { .conversion-heading h2 { font-size: 20px; } .conversion-line { grid-template-columns: 30px minmax(0, 1fr); gap: 10px; } .conversion-line-amount { grid-column: 2; } .conversion-total { flex-wrap: wrap; } .conversion-actions { display: grid; grid-template-columns: minmax(0, 1fr); } .conversion-actions :is(button, a) { width: 100%; min-width: 0; white-space: normal; } }
+@container (max-width: 480px) { .conversion-heading h2 { font-size: 20px; } .conversion-line { grid-template-columns: 56px minmax(0, 1fr); gap: 10px; } .conversion-line-amount { grid-column: 2; } .conversion-total { flex-wrap: wrap; } .conversion-actions { display: grid; grid-template-columns: minmax(0, 1fr); } .conversion-actions :is(button, a) { width: 100%; min-width: 0; white-space: normal; } }
