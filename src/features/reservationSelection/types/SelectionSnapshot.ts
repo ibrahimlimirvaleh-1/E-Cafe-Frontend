@@ -8,7 +8,7 @@ export type SelectionSnapshot = {
   mode: 'edit' | 'reduceOnly' | 'readOnly'
   readOnlyReasonCode: string | null
   storageSupported: true
-  canCreateSelection: false
+  canCreateSelection: boolean
   canConvertToOrder: false
   maxNoteLength: number
   items: SelectionLine[]

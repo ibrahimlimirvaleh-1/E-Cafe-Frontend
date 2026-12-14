@@ -11,9 +11,10 @@ let checks = 0, screenshots = 0
 const check = (a, b, message) => { assert.deepEqual(a, b, message); checks++ }
 const defer = () => { let resolve; const promise = new Promise(r => resolve = r); return { resolve, promise } }
 const snapshot = () => ({ reservationId: 208, restaurantId: 1, revision: 3, active: true, mode: 'reduceOnly', readOnlyReasonCode: null, maxNoteLength: 500, storageSupported: true, canCreateSelection: false, canConvertToOrder: false, updatedAt: '2026-12-09T10:00:00Z', calculableTotal: 22.5, items: [{ itemId: 1, name: 'Latte', quantity: 3, initialUnitPrice: 7.5, lineAmount: 22.5, note: 'Az şəkərli <img src=x onerror=alert(1)>', excluded: false }, { itemId: 2, name: 'Cake', quantity: 1, initialUnitPrice: 9, lineAmount: null, note: 'Special <script>window.hacked=true</script>', excluded: true }] })
-async function fixture({ language = 'az', role = 5, globalRole = role, mode = 'reduceOnly', revision = 3, readError = 0, badIdentity = false } = {}) {
+async function fixture({ language = 'az', role = 5, globalRole = role, mode = 'reduceOnly', revision = 3, readError = 0, badIdentity = false, additions = false } = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' })
   const state = { user: '42', role, globalRole, restaurant: 1, selection: { ...snapshot(), mode, revision }, requests: [], errors: [], holds: [], receipts: new Map(), lost: false, failBefore: false, readError, putError: 0, putCode: 'PreselectionRevisionConflict', conflictingReceipt: false, invalidAppliedRevision: false, invalidRecoveredRevision: false, badIdentity, profiles: [1, 2], sockets: [] }
+  state.selection.canCreateSelection = additions
   if (!revision) Object.assign(state.selection, { mode: 'readOnly', items: [], calculableTotal: 0, updatedAt: null })
   const profile = () => ({ userId: state.user, name: state.user === '84' ? 'Fresh' : 'QA', surname: 'Selection', roleId: state.globalRole, restaurantId: state.role === 5 ? null : state.restaurant, isActive: true, profiles: state.role === 5 ? [] : state.profiles.map(restaurantId => ({ restaurantId, restaurantName: 'Local restaurant ' + restaurantId, roleId: state.role, roleName: 'QA', isActive: true })), permissions: ['ManageReservations', 'ViewRestaurantInfo'] })
   const token = () => 'header.' + Buffer.from(JSON.stringify({ ...profile(), roleId: String(state.globalRole), restaurantRoles: profile().profiles.map(p => p.restaurantId + ':' + p.roleId), sessionId: 'synthetic-selection-' + state.user, sessionVersion: 1, exp: Date.parse('2026-12-10T12:00:00Z') / 1000 })).toString('base64url') + '.synthetic'
@@ -36,6 +37,7 @@ async function fixture({ language = 'az', role = 5, globalRole = role, mode = 'r
     if (p.endsWith('/announcements/pending')) return json(route, { roleId: Number(record.role) || role, restaurantId: Number(record.scope) || null, items: [], hasMore: false })
     if (p.endsWith('/notifications/paged')) return json(route, { items: [], pageIndex: 1, totalCount: 0, totalPages: 0, hasNextPage: false, hasPreviousPage: false })
     if (p.endsWith('/unread-count')) return json(route, { count: 0 })
+    if (p.endsWith('/restaurants/1/menu')) return json(route, [{ id: 1, name: 'Meals', items: [{ id: 3, name: 'Soup', basePrice: 4, fileUrl: null }] }])
     if (p.endsWith('/late-arrival')) return json(route, { canRequest: false, arrivalChoices: [], timeZone: 'Asia/Baku', offer: null })
     if (p.includes('/arrival-offer') || p.includes('/order-conversion')) return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'NotFound' }) })
     if (p.includes('/preselection')) {
@@ -57,7 +59,7 @@ async function fixture({ language = 'az', role = 5, globalRole = role, mode = 'r
       const b = record.body, prior = state.receipts.get(b.requestId)
       if (prior) return json(route, { ...prior, selection: state.selection })
       if (b.expectedRevision !== state.selection.revision) return error(route, 409, 'PreselectionRevisionConflict')
-      state.selection.items = b.items.map(d => { const l = state.selection.items.find(l => l.itemId === d.itemId); return { ...l, ...d, lineAmount: l.excluded ? null : l.initialUnitPrice * d.quantity } })
+      state.selection.items = b.items.map(d => { const l = state.selection.items.find(l => l.itemId === d.itemId) || { name: 'Soup', initialUnitPrice: 4, excluded: false }; return { ...l, ...d, lineAmount: l.excluded ? null : l.initialUnitPrice * d.quantity } })
       state.selection.revision++; state.selection.updatedAt = '2026-12-09T10:01:00Z'; state.selection.calculableTotal = state.selection.items.reduce((n, l) => n + (l.lineAmount || 0), 0)
       const receipt = { requestId: b.requestId, appliedRevision: state.selection.revision, selection: structuredClone(state.selection) }; state.receipts.set(b.requestId, receipt)
       return state.lost ? route.abort('failed') : json(route, state.invalidAppliedRevision ? { ...receipt, appliedRevision: b.expectedRevision } : receipt)
@@ -83,6 +85,25 @@ async function edit(f, page = f.page) { await section(page).getByRole('button', 
 async function reduce(f, page = f.page) { await section(page).getByRole('button', { name: catalogs.az['ui.reservationSelection.quantityDecrease'].replace('{{name}}', 'Latte'), exact: true }).click() }
 async function capture(f, name) { await f.page.evaluate(() => scrollTo(0, 0)); await f.page.screenshot({ path: path.join(shots, name + '.png'), fullPage: true }); screenshots++; check(await f.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, 'No page overflow'); check(await section(f.page).evaluate(e => e.scrollWidth <= e.clientWidth + 1), true, 'No selection overflow') }
 try {
+  {
+    const f = await fixture({ mode: 'edit', additions: true }); await loaded(f); await edit(f)
+    await section(f.page).locator('[data-product-id="3"] button').click()
+    const added = section(f.page).locator('[data-item-id="3"]'); await added.locator('textarea').fill('New <script>plain</script>')
+    check((await section(f.page).locator('.selection-total strong').innerText()).includes('26.50'), true)
+    await section(f.page).getByRole('button', { name: f.t('save'), exact: true }).click(); await section(f.page).getByText(f.t('success'), { exact: true }).waitFor()
+    check(writes(f)[0].body.items.some(l => l.itemId === 3 && l.quantity === 1 && l.note === 'New <script>plain</script>'), true)
+    check(await section(f.page).locator('[data-product-id]').count(), 0, 'Saved view never adds unsaved menu rows')
+    await f.close()
+  }
+  {
+    const f = await fixture({ mode: 'edit', additions: true }); await loaded(f); await edit(f)
+    await section(f.page).locator('[data-product-id="3"] button').click(); await section(f.page).locator('[data-item-id="3"] textarea').fill('Retained new draft')
+    f.state.selection.mode = 'reduceOnly'; f.state.selection.canCreateSelection = false; f.state.putError = 409; f.state.putCode = 'PreselectionDisabled'
+    await section(f.page).getByRole('button', { name: f.t('save'), exact: true }).click(); await section(f.page).locator('.selection-comparison [data-item-id="3"]').waitFor()
+    check((await section(f.page).locator('.selection-comparison').innerText()).includes('Retained new draft'), true)
+    await section(f.page).getByRole('button', { name: f.t('restart'), exact: true }).click(); check((await section(f.page).innerText()).includes('Retained new draft'), true)
+    await edit(f); check(await section(f.page).locator('[data-product-id]').count(), 0, 'Setting off removes new-item controls'); check(writes(f).length, 1); await f.close()
+  }
   for (const language of ['az', 'en', 'ru']) {
     const f = await fixture({ language }); await loaded(f)
     check(await section(f.page).locator('.selection-line').count(), 2); check(await f.page.evaluate(() => Boolean(window.hacked)), false)

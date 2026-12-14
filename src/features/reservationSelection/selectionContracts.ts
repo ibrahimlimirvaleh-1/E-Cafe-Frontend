@@ -1,3 +1,4 @@
+import { money as parseMoney, sameMoney } from '../arrivalOffer/arrivalOfferValues'
 import { i18n } from '../../shared/i18n/i18n'
 import type { SelectionLine } from './types/SelectionLine'
 import type { SelectionSnapshot } from './types/SelectionSnapshot'
@@ -12,7 +13,8 @@ export const selectionRevision = (v: unknown): number => typeof v === 'number' &
 const text = (v: unknown): string => typeof v === 'string' ? v : invalid()
 const nullableText = (v: unknown): string | null => v === null ? null : text(v)
 const flag = (v: unknown): boolean => typeof v === 'boolean' ? v : invalid()
-const money = (v: unknown): number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && Number.isSafeInteger(Math.round(v * 100)) ? v : invalid()
+// Share strict minor-unit validation while preserving this feature's localized failure.
+const money = (value: unknown): number => { try { return parseMoney(value) } catch { return invalid() } }
 const date = (v: unknown): string => typeof v === 'string' && /(Z|[+-]\d{2}:\d{2})$/i.test(v) && Number.isFinite(Date.parse(v)) ? v : invalid()
 export const validSelectionRequestId = (v: unknown): v is string => typeof v === 'string' && /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(v) && !/^0+-0+-0+-0+-0+$/.test(v)
 const requestId = (v: unknown): string => validSelectionRequestId(v) ? v.toLowerCase() : invalid()
@@ -24,17 +26,18 @@ function list<T>(v: unknown, parse: (v: unknown) => T, key: (v: T) => number): T
 function line(v: unknown): SelectionLine {
   const r = object(v), excluded = flag(r.excluded)
   const value = { itemId: selectionId(r.itemId), name: text(r.name), initialUnitPrice: money(r.initialUnitPrice), quantity: selectionId(r.quantity), note: nullableText(r.note), excluded, lineAmount: r.lineAmount === null ? null : money(r.lineAmount) }
-  if (!value.name.trim() || excluded && value.lineAmount !== null || !excluded && (value.lineAmount === null || Math.abs(value.lineAmount - value.initialUnitPrice * value.quantity) > .00001)) return invalid()
+  if (!value.name.trim() || excluded && value.lineAmount !== null || !excluded && (value.lineAmount === null || !sameMoney(value.lineAmount, value.initialUnitPrice * value.quantity))) return invalid()
   return value
 }
 export function parseSelection(value: unknown, restaurantId: number, reservationId: number): SelectionSnapshot {
   const r = object(value), mode = text(r.mode), active = flag(r.active)
-  if (selectionId(r.restaurantId) !== restaurantId || selectionId(r.reservationId) !== reservationId || !['edit', 'reduceOnly', 'readOnly'].includes(mode) || !active && mode !== 'readOnly' || r.storageSupported !== true || r.canCreateSelection !== false || r.canConvertToOrder !== false) return invalid()
+  const canCreateSelection = flag(r.canCreateSelection)
+  if (selectionId(r.restaurantId) !== restaurantId || selectionId(r.reservationId) !== reservationId || !['edit', 'reduceOnly', 'readOnly'].includes(mode) || !active && mode !== 'readOnly' || r.storageSupported !== true || canCreateSelection && (!active || mode !== 'edit') || r.canConvertToOrder !== false) return invalid()
   const items = list(r.items, line, v => v.itemId), total = money(r.calculableTotal)
-  if (Math.abs(items.reduce((sum, v) => sum + (v.lineAmount ?? 0), 0) - total) > .00001) return invalid()
+  if (!sameMoney(items.reduce((sum, v) => sum + (v.lineAmount ?? 0), 0), total)) return invalid()
   const revision = r.revision === 0 ? 0 : selectionRevision(r.revision)
   if (revision === 0 && (items.length || mode !== 'readOnly')) return invalid()
-  return { restaurantId, reservationId, revision, active, mode: mode as SelectionSnapshot['mode'], readOnlyReasonCode: nullableText(r.readOnlyReasonCode), storageSupported: true, canCreateSelection: false, canConvertToOrder: false, maxNoteLength: selectionId(r.maxNoteLength), items, calculableTotal: total, updatedAt: r.updatedAt === null ? null : date(r.updatedAt) }
+  return { restaurantId, reservationId, revision, active, mode: mode as SelectionSnapshot['mode'], readOnlyReasonCode: nullableText(r.readOnlyReasonCode), storageSupported: true, canCreateSelection, canConvertToOrder: false, maxNoteLength: selectionId(r.maxNoteLength), items, calculableTotal: total, updatedAt: r.updatedAt === null ? null : date(r.updatedAt) }
 }
 export function parseSelectionWrite(value: unknown): SelectionWrite {
   const r = object(value)

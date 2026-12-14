@@ -3,6 +3,7 @@ export type ReservationPreorderDialogProps = {
   isSubmitting?: boolean
   onCancel: () => void
   onSkip: () => void
+  onChooseProducts?: () => void
   depositAmount?: number
   limitedSeatingMessage?: string | null
   acceptsLimitedSeating?: boolean

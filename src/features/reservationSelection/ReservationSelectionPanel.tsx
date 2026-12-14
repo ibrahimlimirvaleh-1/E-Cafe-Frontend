@@ -17,6 +17,9 @@ import { useSelectionController } from './useSelectionController'
 import type { SelectionScope } from './types/SelectionScope'
 import type { ReservationSelectionPanelProps } from './types/ReservationSelectionPanelProps'
 import './reservation-selection.css'
+import { useWorkspaceOrderRead } from '../workspaceOrders/useWorkspaceOrderRead'
+import { initialSelectionApi } from '../reservationCreation/initialSelectionApi'
+import { SelectionProductPicker } from '../reservationCreation/SelectionProductPicker'
 
 export function ReservationSelectionPanel(props: ReservationSelectionPanelProps) {
   const auth = useAuth(), claims = decodeJwtPayload(getAccessToken())
@@ -26,13 +29,16 @@ export function ReservationSelectionPanel(props: ReservationSelectionPanelProps)
   return <SelectionPanel key={`${auth.scopeRevision}:${props.viewer}:${JSON.stringify(scope)}`} {...props} scope={scope} />
 }
 function SelectionPanel({ scope, viewer, depositAmount }: ReservationSelectionPanelProps & { scope: SelectionScope }) {
-  const { t } = useTranslation(), tr = (key: string) => t('ui.reservationSelection.' + key)
+  const { t, i18n } = useTranslation(), tr = (key: string) => t('ui.reservationSelection.' + key)
   const state = useSelectionController(scope, viewer), [tab, setTab] = useState<'selection' | 'history'>('selection')
   const root = useRef<HTMLElement>(null), editButton = useRef<HTMLButtonElement>(null)
   const wasEditing = useRef(false)
   useEffect(() => { if (state.editing) root.current?.querySelector<HTMLElement>('.selection-quantity button:not(:disabled), textarea:not(:disabled), .selection-line-actions button')?.focus(); else if (wasEditing.current) editButton.current?.focus(); wasEditing.current = state.editing }, [state.editing])
   const closeEdit = () => state.cancel()
   const s = state.saved
+  const menu = useWorkspaceOrderRead(`saved-selection-menu:${scope.restaurantId}:${i18n.language}`, Boolean(viewer === 'customer' && state.editing && s?.canCreateSelection && s.mode === 'edit'), 0, signal => initialSelectionApi.menu(scope.restaurantId, signal))
+  const added = (menu.data || []).filter(item => !s?.items.some(l => l.itemId === item.itemId))
+  const shown = s ? { ...s, items: [...s.items, ...added.map(item => ({ itemId: item.itemId, name: item.name, quantity: 1, note: null, initialUnitPrice: item.price, excluded: false, lineAmount: item.price }))] } : null
   if (state.phase === 'loading') return <p role="status">{tr('loading')}</p>
   if (state.phase === 'denied' || !s && state.error) return <StatusMessage tone="danger" autoHideMs={false} dismissible={false}><p>{tr(state.phase === 'denied' ? 'denied' : 'loadFailed')}</p><Button type="button" variant="secondary" onClick={state.refresh} disabled={state.busy}>{tr('refresh')}</Button></StatusMessage>
   if (!s || s.revision === 0) return null
@@ -41,16 +47,17 @@ function SelectionPanel({ scope, viewer, depositAmount }: ReservationSelectionPa
     {viewer === 'restaurant' || s.mode === 'readOnly' ? <StatusMessage tone="info" autoHideMs={false} dismissible={false}>{tr(viewer === 'restaurant' ? 'restaurantHint' : 'readonlyHint')}</StatusMessage> : s.mode === 'reduceOnly' ? <StatusMessage tone="warning" autoHideMs={false} dismissible={false}>{tr('reduceHint')}</StatusMessage> : null}
     <div className="selection-tabs" role="group" aria-label={tr('title')}><button type="button" aria-pressed={tab === 'selection'} disabled={state.busy} onClick={() => setTab('selection')}>{tr('selection')}</button><button type="button" aria-pressed={tab === 'history'} disabled={state.busy} onClick={() => setTab('history')}><History size={15} /> {tr('history')}</button></div>
     {tab === 'history' ? <SelectionHistory scope={scope} viewer={viewer} revision={s.revision} /> : <>
-      {state.phase === 'conflict' ? <><StatusMessage tone="warning" autoHideMs={false} dismissible={false}><strong>{tr(state.reviewTitle)}</strong><p>{state.error || tr('conflictHint')}</p></StatusMessage><div className="selection-comparison"><section><h3>{tr('latest')}</h3>{state.latest ? <SelectionRows lines={state.latest.items} /> : null}</section><section><h3>{tr('myDraft')}</h3><SelectionRows lines={s.items} draft={state.draft} /></section></div><Button type="button" disabled={state.busy || !state.latest} onClick={state.restart}>{tr('restart')}</Button></> : <div className="selection-layout"><div><div className="selection-section-heading"><h3>{tr(state.editing ? 'draft' : 'selection')}</h3>{!state.editing && state.canEdit ? <button ref={editButton} type="button" className="ui-button ui-button-secondary" onClick={state.edit}><Pencil size={16} />{tr('edit')}</button> : null}</div>
-        <SelectionRows lines={s.items} draft={state.editing ? state.draft : undefined} editing={state.editing} busy={state.busy || state.phase !== 'idle'} reduceOnly={s.mode === 'reduceOnly'} maxNoteLength={s.maxNoteLength} onChange={state.change} />
+      {state.phase === 'conflict' ? <><StatusMessage tone="warning" autoHideMs={false} dismissible={false}><strong>{tr(state.reviewTitle)}</strong><p>{state.error || tr('conflictHint')}</p></StatusMessage><div className="selection-comparison"><section><h3>{tr('latest')}</h3>{state.latest ? <SelectionRows lines={state.latest.items} /> : null}</section><section><h3>{tr('myDraft')}</h3><SelectionRows lines={shown!.items} draft={state.draft} /></section></div><Button type="button" disabled={state.busy || !state.latest} onClick={state.restart}>{tr('restart')}</Button></> : <div className="selection-layout"><div><div className="selection-section-heading"><h3>{tr(state.editing ? 'draft' : 'selection')}</h3>{!state.editing && state.canEdit ? <button ref={editButton} type="button" className="ui-button ui-button-secondary" onClick={state.edit}><Pencil size={16} />{tr('edit')}</button> : null}</div>
+        <SelectionRows lines={state.editing ? shown!.items : s.items} draft={state.editing ? state.draft : undefined} editing={state.editing} busy={state.busy || state.phase !== 'idle'} reduceOnly={s.mode === 'reduceOnly'} maxNoteLength={s.maxNoteLength} onChange={state.change} />
+        {state.editing && s.canCreateSelection && s.mode === 'edit' ? <section><h3>{t('ui.reservationCreate.chooseProducts')}</h3>{menu.loading ? <p role="status">{tr('loading')}</p> : menu.error ? <StatusMessage tone="warning" autoHideMs={false}>{t('ui.reservationCreate.loadFailed')}</StatusMessage> : <SelectionProductPicker items={added.filter(item => !state.draft.some(l => l.itemId === item.itemId))} draft={state.draft} disabled={state.busy || state.phase !== 'idle'} maxNoteLength={s.maxNoteLength} onChange={state.change} />}</section> : null}
         <div className="selection-version"><span>{tr('currentVersion')} · v{s.revision}</span>{s.updatedAt ? <time dateTime={s.updatedAt}>{formatReservationDateTime(s.updatedAt)}</time> : null}</div>
         {state.editing ? <><p className="selection-hint">{tr('noteHint')}</p><div className="selection-actions"><Button type="button" variant="secondary" disabled={state.busy || state.phase !== 'idle'} onClick={closeEdit}><X size={16} />{tr('cancel')}</Button><Button type="button" variant="secondary" disabled={state.busy || state.phase !== 'idle' || !state.draft.length} onClick={() => state.change([])}>{tr('clear')}</Button><Button type="button" disabled={!state.canEdit || !selectionDraftChanged(s, state.draft)} onClick={state.save}><Save size={16} />{tr('save')}</Button></div></> : null}
-      </div><SelectionSummary selection={s} draft={state.editing ? state.draft : undefined} depositAmount={depositAmount} /></div>}
+      </div><SelectionSummary selection={state.editing ? shown! : s} draft={state.editing ? state.draft : undefined} depositAmount={depositAmount} /></div>}
       {state.busy ? <p role="status">{tr(state.phase === 'unknown' ? 'saving' : 'loading')}</p> : null}
       {state.phase === 'unknown' && !state.busy ? <StatusMessage tone="warning" autoHideMs={false} dismissible={false}>{tr('unknown')}<div className="selection-actions"><Button type="button" variant="secondary" onClick={state.refresh}><RefreshCw size={16} />{tr('check')}</Button>{state.retry ? <Button type="button" onClick={state.retrySame}>{tr('retry')}</Button> : null}</div></StatusMessage> : null}
       {state.error && state.phase !== 'unknown' && state.phase !== 'conflict' ? <StatusMessage tone="danger" autoHideMs={false} dismissible={false}><p>{state.error}</p><Button type="button" variant="secondary" onClick={state.refresh} disabled={state.busy}>{tr('refresh')}</Button></StatusMessage> : null}
       {state.notice ? <p role="status" className="selection-hint"><Check size={16} />{state.notice}</p> : null}
-      {state.archived ? <section><h3>{tr('archivedDraft')}</h3><SelectionRows lines={state.archived} /></section> : null}
+      {state.archived ? <section><h3>{tr('archivedDraft')}</h3><SelectionRows lines={state.archived} />{state.archivedNew.map(line => <p key={line.itemId}>#{line.itemId} × {line.quantity} · {line.note || tr('noNote')}</p>)}</section> : null}
     </>}
   </section>
 }
