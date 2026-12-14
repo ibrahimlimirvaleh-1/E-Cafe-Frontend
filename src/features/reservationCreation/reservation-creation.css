@@ -19,6 +19,8 @@
 .selection-create-summary dd { margin: 0; flex-shrink: 0; font-variant-numeric: tabular-nums; }
 .selection-create-summary .selection-total { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--outline-variant); }
 .selection-create-summary .selection-total strong { font-size: 24px; }
+.selection-create-summary .selection-create-actions { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(48px, 1fr); gap: 12px; margin-top: 20px; }
+.selection-create-summary .selection-create-actions > .ui-button { box-sizing: border-box; width: 100%; min-width: 0; min-height: 48px; height: 100%; margin: 0; padding: 12px 16px; justify-content: center; text-align: center; white-space: normal; overflow-wrap: anywhere; line-height: 1.45; }
 .selection-create-review { padding-block: 20px; border-top: 1px solid var(--outline-variant); }
 .selection-create-review h2 { font-size: 20px; }
 .selection-create-review .selection-limited-consent { display: flex; align-items: flex-start; gap: 12px; line-height: 1.6; font-size: 14px; margin-top: 18px; }
