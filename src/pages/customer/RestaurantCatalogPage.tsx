@@ -1,190 +1,159 @@
-import { i18n } from '../../shared/i18n/i18n'
-import { CircleDollarSign, Clock, MapPin, Phone, Search, ShieldCheck, ShieldX, Star, X } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { Clock, MapPin, Phone, Search, SlidersHorizontal, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import type { Restaurant } from '../../entities/types'
-import { ecafeApi } from '../../shared/api/ecafeApi'
+import { catalogApi } from '../../features/restaurantCatalog/catalogApi'
+import { canonicalDeposit, catalogQuery, emptyCatalogFilters, validateCatalogFilters } from '../../features/restaurantCatalog/catalogFilters'
+import type { CatalogFilterState } from '../../features/restaurantCatalog/CatalogFilterState'
+import { useCatalogRead } from '../../features/restaurantCatalog/useCatalogRead'
 import { useAuth } from '../../shared/auth/AuthContext'
 import { RoleIds, isInRole } from '../../shared/auth/authz'
 import { createRestaurantMapEmbedUrl } from '../../shared/config/mapConfig'
-import { useAsyncData } from '../../shared/hooks/useAsyncData'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { PaginationControls } from '../../shared/ui/PaginationControls'
 import { SafeImage } from '../../shared/ui/SafeImage'
-import { formatWorkingHoursSummary, getRestaurantOpenState } from '../../shared/lib/workingHours'
-import { getTodayDateInputValue } from '../../shared/lib/dateFormatting'
-
-const defaultPageSize = 10
+import '../../features/restaurantCatalog/catalog.css'
 
 export function RestaurantCatalogPage() {
-  useTranslation()
-  const { user } = useAuth()
-  const isCustomer = isInRole(user, [RoleIds.Customer])
-  const [search, setSearch] = useState('')
+  const { t, i18n } = useTranslation()
+  const { user, scopeRevision } = useAuth()
+  const text = (key: string, options?: Record<string, unknown>) => t('ui.catalogFilters.' + key, options)
+  const [draft, setDraft] = useState<CatalogFilterState>({ ...emptyCatalogFilters })
+  const [applied, setApplied] = useState<CatalogFilterState>({ ...emptyCatalogFilters })
   const [pageNumber, setPageNumber] = useState(1)
-  const [pageSize, setPageSize] = useState(defaultPageSize)
+  const [pageSize, setPageSize] = useState(10)
+  const [requestRevision, setRequestRevision] = useState(0)
+  const [invalid, setInvalid] = useState<'maximum' | 'reservationDate' | null>(null)
   const [mapRestaurant, setMapRestaurant] = useState<Restaurant | null>(null)
-  const today = getTodayDateInputValue()
-  const query = useMemo(() => {
-    const params = new URLSearchParams({
-      pageNumber: String(pageNumber),
-      pageSize: String(pageSize),
-      reservationDate: today,
-    })
+  const searchInput = useRef<HTMLInputElement>(null)
+  const maxInput = useRef<HTMLInputElement>(null)
+  const dateInput = useRef<HTMLInputElement>(null)
+  const filterPanel = useRef<HTMLDetailsElement>(null)
+  const query = catalogQuery(applied, pageNumber, pageSize)
+  const scope = `${i18n.resolvedLanguage}:${scopeRevision}`
+  const groups = useCatalogRead(scope, signal => catalogApi.groups(signal))
+  const results = useCatalogRead(`${scope}:${query}:${requestRevision}`, signal => catalogApi.page(query, pageNumber, pageSize, applied.reservationDate, signal))
+  const page = results.data
+  useEffect(() => {
+    if (filterPanel.current) filterPanel.current.open = !window.matchMedia('(max-width: 760px)').matches
+  }, [])
+  useEffect(() => { setMapRestaurant(null) }, [scope])
+  useEffect(() => {
+    if (page && pageNumber > Math.max(1, page.totalPages)) setPageNumber(Math.max(1, page.totalPages))
+  }, [page, pageNumber])
 
-    if (search.trim()) {
-      params.set('search', search.trim())
+  function apply(filters: CatalogFilterState) {
+    setApplied({ ...filters, search: filters.search.trim(), maximum: filters.depositMode === 'maximum' ? canonicalDeposit(filters.maximum) ?? '' : '' })
+    setPageNumber(1)
+    setRequestRevision(value => value + 1)
+  }
+  function submit(event: React.FormEvent) {
+    event.preventDefault()
+    const error = dateInput.current?.validity.badInput ? 'reservationDate' : validateCatalogFilters(draft)
+    setInvalid(error)
+    if (error) {
+      if (filterPanel.current) filterPanel.current.open = true
+      ;(error === 'maximum' ? maxInput : dateInput).current?.focus()
+      return
     }
+    apply(draft)
+  }
+  function clear() { setDraft({ ...emptyCatalogFilters }); setInvalid(null); apply(emptyCatalogFilters); searchInput.current?.focus() }
+  function remove(key: keyof CatalogFilterState) {
+    const patch = key === 'depositMode' ? { depositMode: 'all' as const, maximum: '' } : { [key]: emptyCatalogFilters[key] }
+    setDraft(value => ({ ...value, ...patch }))
+    setInvalid(null)
+    apply({ ...applied, ...patch })
+    searchInput.current?.focus()
+  }
+  const groupName = groups.data?.find(group => String(group.id) === applied.groupId)?.name ?? `${text('groupUnavailable')} (${applied.groupId})`
+  const chips: { key: keyof CatalogFilterState; label: string }[] = []
+  if (applied.search) chips.push({ key: 'search', label: applied.search })
+  if (applied.openNow) chips.push({ key: 'openNow', label: text('openNow') })
+  if (applied.reservationDate) chips.push({ key: 'reservationDate', label: applied.reservationDate })
+  if (applied.depositMode === 'free') chips.push({ key: 'depositMode', label: text('free') })
+  if (applied.depositMode === 'maximum' && applied.maximum) chips.push({ key: 'depositMode', label: text('maxChip', { amount: applied.maximum }) })
+  if (applied.groupId) chips.push({ key: 'groupId', label: groupName })
+  const selectedGroupMissing = Boolean(draft.groupId && !groups.data?.some(group => String(group.id) === draft.groupId))
 
-    return `?${params.toString()}`
-  }, [pageNumber, pageSize, search, today])
-
-  const { data: restaurantPage, isLoading } = useAsyncData(() => ecafeApi.restaurants.publicPage(query), {
-    items: [],
-    pageIndex: 1,
-    totalPages: 1,
-    totalCount: 0,
-    hasPreviousPage: false,
-    hasNextPage: false,
-  }, [query])
-
-  return (
-    <main className="page restaurant-catalog-page">
-      <PageHeader title={isCustomer ?i18n.t('ui.pages.customer.restaurant_catalog_page.restoran_sec_ve_rezervasiyaya_basla_e5d257') :i18n.t('ui.pages.customer.restaurant_catalog_page.restoranlar_f1a146')} />
-
-      <section className="catalog-toolbar">
-        <label className="site-search catalog-search">
-          <Search size={18} />
-          <input
-            aria-label={i18n.t('ui.pages.customer.restaurant_catalog_page.restoran_axtar_d0fa67')}
-            placeholder={i18n.t('ui.pages.customer.restaurant_catalog_page.restoran_filial_mekan_ve_ya_menyu_uzre_fc3ba6')}
-            type="search"
-            value={search}
-            onChange={(event) => {
-              setSearch(event.target.value)
-              setPageNumber(1)
-            }}
-          />
-        </label>
-      </section>
-
-      <div className="catalog-results-count" aria-live="polite">
-        {isLoading ? i18n.t('ui.pages.customer.restaurant_catalog_page.yuklenir_e038b0') : i18n.t('ui.count.restaurants', { count: restaurantPage.totalCount })}
-      </div>
-
-      {isLoading ? <p className="online-only">{i18n.t('ui.pages.customer.restaurant_catalog_page.restoranlar_yuklenir_c633c2')}</p> : null}
-      {!isLoading && restaurantPage.items.length === 0 ? <p className="online-only">{i18n.t('ui.pages.customer.restaurant_catalog_page.axtarisa_uygun_restoran_tapilmadi_25197c')}</p> : null}
-
-      <section className="restaurant-grid">
-        {!isLoading ? restaurantPage.items.map((restaurant) => {
-          const openState = getRestaurantOpenState(restaurant.workingHours, restaurant.timeZone, restaurant.isOpen)
-          const profileUrl = `/restaurants/${restaurant.id}`
-
-          return (
-            <article className="restaurant-card" key={restaurant.id}>
-              <Link className="restaurant-card-media" to={profileUrl} aria-label={i18n.t('ui.restaurant.view', { name: restaurant.name })}>
-                <SafeImage src={restaurant.image} alt={restaurant.name} />
-                <div className="restaurant-card-overlay">
-                  <div className="restaurant-overlay-badges">
-                    {restaurant.rating > 0 ? (
-                      <span className="restaurant-rating">
-                        <Star size={15} fill="currentColor" />
-                        {restaurant.rating}
-                      </span>
-                    ) : null}
-                    {restaurant.depositAmount !== undefined && restaurant.depositAmount > 0 ? (
-                      <span className="restaurant-deposit-badge" title={i18n.t('ui.pages.customer.restaurant_catalog_page.bu_gun_ucun_depozit_8073c5')} aria-label={i18n.t('ui.restaurant.depositToday', { amount: restaurant.depositAmount.toFixed(2) })}>
-                        <CircleDollarSign size={15} />
-                        {i18n.t('ui.pages.customer.restaurant_catalog_page.bu_gun_dfb2e7')} {restaurant.depositAmount.toFixed(2)} ₼
-                      </span>
-                    ) : null}
-                  </div>
-                  <span
-                    aria-label={restaurant.hasActiveContract ?i18n.t('ui.pages.customer.restaurant_catalog_page.aktiv_muqavile_31dcc9') :i18n.t('ui.pages.customer.restaurant_catalog_page.rezervasiya_baglidir_1cfb75')}
-                    className={restaurant.hasActiveContract ? 'restaurant-availability active' : 'restaurant-availability blocked'}
-                    title={restaurant.hasActiveContract ?i18n.t('ui.pages.customer.restaurant_catalog_page.aktiv_muqavile_31dcc9') :i18n.t('ui.pages.customer.restaurant_catalog_page.rezervasiya_baglidir_1cfb75')}
-                  >
-                    {restaurant.hasActiveContract ? <ShieldCheck size={16} /> : <ShieldX size={16} />}
-                  </span>
-                </div>
-              </Link>
+  return <main className="page restaurant-catalog-page catalog-filter-page">
+    <PageHeader title={isInRole(user, [RoleIds.Customer]) ? t('ui.pages.customer.restaurant_catalog_page.restoran_sec_ve_rezervasiyaya_basla_e5d257') : t('ui.pages.customer.restaurant_catalog_page.restoranlar_f1a146')} />
+    <form id="catalog-filters" noValidate onSubmit={submit} className="catalog-filter-search">
+      <label className="catalog-search-field"><Search size={18} aria-hidden="true" /><span className="visually-hidden">{text('search')}</span><input ref={searchInput} type="search" maxLength={100} value={draft.search} onChange={event => setDraft({ ...draft, search: event.target.value })} placeholder={text('searchHint')} /></label>
+      <button className="catalog-primary" type="submit"><Search size={17} aria-hidden="true" />{text('searchAction')}</button>
+    </form>
+    <div className="catalog-filter-layout">
+      <details ref={filterPanel} className="catalog-filter-panel" open>
+        <summary><SlidersHorizontal size={18} aria-hidden="true" />{text('filters')}</summary>
+        <div className="catalog-filter-fields">
+          <label className="catalog-open-option"><input form="catalog-filters" type="checkbox" checked={draft.openNow} onChange={event => setDraft({ ...draft, openNow: event.target.checked })} />{text('openNow')}</label>
+          <p className="catalog-field-hint">{text('openHint')}</p>
+          <label htmlFor="catalog-date">{text('date')}</label>
+          <input ref={dateInput} form="catalog-filters" id="catalog-date" type="date" value={draft.reservationDate} aria-invalid={invalid === 'reservationDate'} aria-describedby={invalid === 'reservationDate' ? 'catalog-date-error' : 'catalog-date-hint'} onChange={event => { setDraft({ ...draft, reservationDate: event.target.value }); setInvalid(null) }} />
+          {invalid === 'reservationDate' ? <p id="catalog-date-error" className="catalog-field-error" role="alert">{text('invalidDate')}</p> : null}
+          <p className="catalog-field-hint" id="catalog-date-hint">{!draft.reservationDate ? text('localToday') + '. ' : ''}{text('dateHint')}</p>
+          <fieldset><legend>{text('deposit')}</legend>
+            {(['all', 'free', 'maximum'] as const).map(mode => <label key={mode}><input form="catalog-filters" type="radio" name="catalog-deposit-mode" value={mode} checked={draft.depositMode === mode} onChange={() => { setDraft({ ...draft, depositMode: mode }); setInvalid(null) }} />{text(mode)}</label>)}
+          </fieldset>
+          {draft.depositMode === 'maximum' ? <>
+            <label htmlFor="catalog-maximum">{text('maximumLabel')}</label>
+            <input ref={maxInput} form="catalog-filters" id="catalog-maximum" inputMode="decimal" type="text" value={draft.maximum} aria-invalid={invalid === 'maximum'} aria-describedby={invalid === 'maximum' ? 'catalog-maximum-error' : 'catalog-maximum-hint'} onChange={event => { setDraft({ ...draft, maximum: event.target.value }); setInvalid(null) }} />
+            {invalid === 'maximum' ? <p id="catalog-maximum-error" className="catalog-field-error" role="alert">{text('invalidMaximum')}</p> : null}
+            <p id="catalog-maximum-hint" className="catalog-field-hint">{text('maximumHint')}</p>
+          </> : null}
+          <label htmlFor="catalog-group">{text('group')}</label>
+          <select id="catalog-group" form="catalog-filters" value={draft.groupId} disabled={groups.loading} onChange={event => setDraft({ ...draft, groupId: event.target.value })}>
+            <option value="">{text('all')}</option>
+            {selectedGroupMissing ? <option value={draft.groupId}>{text('groupUnavailable')} ({draft.groupId})</option> : null}
+            {groups.data?.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}
+          </select>
+          {groups.loading ? <p className="catalog-field-hint" role="status">{text('groupsLoading')}</p> : null}
+          {groups.error ? <div className="catalog-metadata-error" role="alert"><p>{text('groupsFailed')}</p><button type="button" onClick={groups.retry}>{text('retry')}</button></div> : null}
+          {groups.data?.length === 0 ? <p className="catalog-field-hint">{text('groupsEmpty')}</p> : null}
+          <button form="catalog-filters" className="catalog-primary catalog-apply" type="submit">{text('apply')}</button>
+          <button className="catalog-clear" type="button" onClick={clear}>{text('clear')}</button>
+        </div>
+      </details>
+      <section className="catalog-filter-results" aria-label={t('ui.pages.customer.restaurant_catalog_page.restoranlar_f1a146')}>
+        <p className="catalog-filter-count" role="status">{results.loading ? text('loading') : page ? t('ui.count.restaurants', { count: page.totalCount }) : ''}</p>
+        {chips.length ? <div className="catalog-active-filters" aria-label={text('active')}>{chips.map(chip => <button type="button" key={chip.key} onClick={() => remove(chip.key)} aria-label={text('remove', { label: chip.label })}><span>{chip.label}</span><X size={14} aria-hidden="true" /></button>)}<button className="catalog-clear" type="button" onClick={clear}>{text('clear')}</button></div> : null}
+        {results.error ? <div className="catalog-result-state" role="alert"><p>{text('resultsFailed')}</p><button type="button" onClick={results.retry}>{text('retry')}</button></div> : null}
+        {page?.totalCount === 0 ? <div className="catalog-result-state"><Search size={30} aria-hidden="true" /><h2>{text('empty')}</h2><p>{text('emptyHint')}</p><button type="button" onClick={clear}>{text('clear')}</button></div> : null}
+        <div className="restaurant-grid" aria-busy={results.loading}>
+          {page?.items.map(restaurant => {
+            const url = `/restaurants/${restaurant.id}`
+            const hours = restaurant.todayWorkingHours
+            return <article className="restaurant-card" key={restaurant.id}>
+              <Link className="restaurant-card-media" to={url} aria-label={t('ui.restaurant.view', { name: restaurant.name })}><SafeImage src={restaurant.image} alt={restaurant.name} loading="lazy" /></Link>
               <div className="restaurant-card-body">
-                <div className="restaurant-card-intro">
-                  <h2>
-                    <Link className="restaurant-title-link" to={profileUrl}>
-                      {restaurant.name}
-                    </Link>
-                  </h2>
-                  <p>{restaurant.cuisine}</p>
+                {restaurant.restaurantGroupName ? <p className="catalog-card-group">{restaurant.restaurantGroupName}</p> : null}
+                <h2><Link to={url}>{restaurant.name}</Link></h2>
+                <div className="catalog-card-contact"><button className="restaurant-location-button" type="button" onClick={() => setMapRestaurant(restaurant)}><MapPin size={15} aria-hidden="true" /><span>{restaurant.address}</span></button>
+                  {restaurant.phone ? <a className="catalog-card-phone" href={`tel:${restaurant.phone}`} title={restaurant.phone} aria-label={restaurant.phone}><Phone size={16} aria-hidden="true" /></a> : null}
                 </div>
-                <button className="restaurant-location-button" type="button" title={restaurant.address} onClick={() => setMapRestaurant(restaurant)}>
-                  <MapPin size={16} />
-                  <span>{restaurant.address}</span>
-                </button>
-                <div className="restaurant-card-footer">
-                  <span className={openState.isOpen ? 'restaurant-open-status open' : 'restaurant-open-status closed'}>
-                    <Clock size={16} />
-                    <span>{openState.isOpen ?i18n.t('ui.pages.customer.restaurant_catalog_page.hazirda_aciq_4e34ab') :i18n.t('ui.pages.customer.restaurant_catalog_page.hazirda_bagli_eeba8a')}</span>
-                  </span>
-                  <span className="restaurant-hours">
-                    <Clock size={16} />
-                    <span>{formatWorkingHoursSummary(restaurant.workingHours, restaurant.timeZone, restaurant.todayWorkingHours)}</span>
-                  </span>
-                  <a className="restaurant-phone" href={`tel:${restaurant.phone}`}>
-                    <Phone size={16} />
-                    <span>{restaurant.phone}</span>
-                  </a>
+                <div className="catalog-card-schedule"><div className={`catalog-card-open ${restaurant.isOpen ? 'is-open' : 'is-closed'}`}><Clock size={14} aria-hidden="true" /><span>{text(restaurant.isOpen ? 'open' : 'closed')}</span></div>
+                  <div className="catalog-card-hours">{hours && !hours.isClosed ? `${hours.opensAt} – ${hours.closesAt}${hours.closeDayOffset ? ' (+1)' : ''}` : !hours ? text('hoursUnknown') : ''}</div>
                 </div>
+                <div className="catalog-card-deposit"><span>{text('depositDate', { date: restaurant.depositDate })}</span><strong>{restaurant.depositAmount === 0 ? text('free') : `${restaurant.depositAmount.toFixed(2)} AZN`}</strong></div>
+                <Link className="catalog-card-view" to={url}>{text('view')}</Link>
               </div>
             </article>
-          )
-        }) : null}
+          })}
+        </div>
+        {page ? <PaginationControls showOnSinglePage ariaLabel={t('ui.pages.customer.restaurant_catalog_page.restoran_sehifeleme_01a408')} pageIndex={page.pageIndex} pageSize={pageSize} totalCount={page.totalCount} totalPages={page.totalPages} hasNextPage={page.hasNextPage} hasPreviousPage={page.hasPreviousPage} onPageChange={setPageNumber} onPageSizeChange={value => { setPageSize(value); setPageNumber(1) }} /> : null}
       </section>
-
-      {!isLoading ? <PaginationControls
-        ariaLabel={i18n.t('ui.pages.customer.restaurant_catalog_page.restoran_sehifeleme_01a408')}
-        hasNextPage={restaurantPage.hasNextPage}
-        hasPreviousPage={restaurantPage.hasPreviousPage}
-        pageIndex={restaurantPage.pageIndex}
-        pageSize={pageSize}
-        totalCount={restaurantPage.totalCount}
-        totalPages={restaurantPage.totalPages}
-        onPageChange={setPageNumber}
-        onPageSizeChange={(value) => {
-          setPageSize(value)
-          setPageNumber(1)
-        }}
-      /> : null}
-
-      {mapRestaurant ? <RestaurantMapDialog restaurant={mapRestaurant} onClose={() => setMapRestaurant(null)} /> : null}
-    </main>
-  )
+    </div>
+    {mapRestaurant ? <RestaurantMapDialog restaurant={mapRestaurant} onClose={() => setMapRestaurant(null)} /> : null}
+  </main>
 }
 
 function RestaurantMapDialog({ restaurant, onClose }: { restaurant: Restaurant; onClose: () => void }) {
-  const mapUrl = createRestaurantMapEmbedUrl(restaurant)
-
-  return (
-    <div className="modal-backdrop" role="presentation" onClick={onClose}>
-      <section className="map-dialog" role="dialog" aria-modal="true" aria-label={i18n.t('ui.restaurant.map', { name: restaurant.name })} onClick={(event) => event.stopPropagation()}>
-        <header>
-          <div>
-            <span className="eyebrow">{i18n.t('ui.pages.customer.restaurant_catalog_page.mekan_a979c9')}</span>
-            <h2>{restaurant.name}</h2>
-            <p>{restaurant.address}</p>
-          </div>
-          <button aria-label={i18n.t('ui.pages.customer.restaurant_catalog_page.xeriteni_bagla_f59478')} type="button" onClick={onClose}>
-            <X size={20} />
-          </button>
-        </header>
-        <iframe
-          loading="lazy"
-          referrerPolicy="no-referrer-when-downgrade"
-          src={mapUrl}
-          title={i18n.t('ui.restaurant.map', { name: restaurant.name })}
-        />
-      </section>
-    </div>
-  )
+  const { t } = useTranslation()
+  return <div className="modal-backdrop" role="presentation" onClick={onClose}>
+    <section className="map-dialog" role="dialog" aria-modal="true" aria-label={t('ui.restaurant.map', { name: restaurant.name })} onClick={event => event.stopPropagation()}>
+      <header><div><span className="eyebrow">{t('ui.pages.customer.restaurant_catalog_page.mekan_a979c9')}</span><h2>{restaurant.name}</h2><p>{restaurant.address}</p></div><button aria-label={t('ui.pages.customer.restaurant_catalog_page.xeriteni_bagla_f59478')} type="button" onClick={onClose}><X size={20} /></button></header>
+      <iframe loading="lazy" referrerPolicy="no-referrer-when-downgrade" src={createRestaurantMapEmbedUrl(restaurant)} title={t('ui.restaurant.map', { name: restaurant.name })} />
+    </section>
+  </div>
 }
