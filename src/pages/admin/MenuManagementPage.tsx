@@ -7,7 +7,7 @@ import type { MenuItem } from '../../entities/types'
 import { ecafeApi } from '../../shared/api/ecafeApi'
 import { normalizeCaughtApiError, type ApiErrorDetail } from '../../shared/api/httpClient'
 import { useAuth } from '../../shared/auth/AuthContext'
-import { getAccessibleItems } from '../../shared/auth/authz'
+import { getAccessibleItems, isPlatformAdmin } from '../../shared/auth/authz'
 import { useAsyncData, useKeyedAsyncData } from '../../shared/hooks/useAsyncData'
 import { useAdminRestaurantSelection } from '../../shared/hooks/useAdminRestaurantSelection'
 import { azSourceFrom, emptyTranslations, missingTranslationName, translationPayload, translationValuesFrom } from '../../shared/i18n/contentTranslations'
@@ -23,12 +23,13 @@ import { RestaurantContextCard } from '../../shared/ui/RestaurantContextCard'
 import { RestaurantSelectField } from '../../shared/ui/RestaurantSelectField'
 import { SafeImage } from '../../shared/ui/SafeImage'
 import { StatusMessage } from '../../shared/ui/StatusMessage'
+import { useWorkspaceOrderRead } from '../../features/workspaceOrders/useWorkspaceOrderRead'
 
-type MenuPageMode = 'categories' | 'create-category' | 'edit-category' | 'items' | 'create-item' | 'edit-item'
+import type { MenuPageMode } from './types/MenuPageMode'
 
 export function MenuManagementPage({ mode = 'items' }: { mode?: MenuPageMode }) {
   const { i18n: activeI18n } = useTranslation()
-  const { user } = useAuth()
+  const auth = useAuth(), { user } = auth
   const { categoryId = '', itemId = '' } = useParams()
   const navigate = useNavigate()
   const [reloadKey, setReloadKey] = useState(0)
@@ -47,10 +48,16 @@ export function MenuManagementPage({ mode = 'items' }: { mode?: MenuPageMode }) 
     isAvailable: true,
     unavailableReason: '',
   })
-  const { data: restaurants } = useAsyncData(() => ecafeApi.restaurants.list(), [], [activeI18n.resolvedLanguage])
+  const restaurantRead = useWorkspaceOrderRead(`menu-restaurants:${activeI18n.resolvedLanguage}`, auth.isAuthReady && auth.isProfileVerified, reloadKey, () => ecafeApi.restaurants.list())
   const { data: itemStatuses } = useAsyncData(() => ecafeApi.lookups.itemStatuses(), [], [activeI18n.resolvedLanguage])
-  const accessibleRestaurants = useMemo(() => getAccessibleItems(user, restaurants), [restaurants, user])
-  const [restaurantId, setSelectedRestaurantId] = useAdminRestaurantSelection(accessibleRestaurants, user?.userId)
+  const accessibleRestaurants = useMemo(() => getAccessibleItems(user, restaurantRead.data || []), [restaurantRead.data, user])
+  const [selectedRestaurantId, setSelectedRestaurantId] = useAdminRestaurantSelection(accessibleRestaurants, user?.userId)
+  const boundRestaurantId = isPlatformAdmin(user) ? '' : user?.restaurantId || ''
+  const restaurantId = boundRestaurantId ? accessibleRestaurants.some(r => r.id === boundRestaurantId) ? boundRestaurantId : '' : selectedRestaurantId
+  useEffect(() => {
+    if (boundRestaurantId && restaurantId && selectedRestaurantId !== restaurantId) setSelectedRestaurantId(restaurantId)
+  }, [boundRestaurantId, restaurantId, selectedRestaurantId, setSelectedRestaurantId])
+  const catalogScope = `${auth.scopeRevision}:${user?.userId}:${user?.roleId}:${restaurantId}`
   const selectedRestaurant = accessibleRestaurants.find((restaurant) => restaurant.id === restaurantId)
   const restaurantQuery = restaurantId ? `?restaurantId=${encodeURIComponent(restaurantId)}` : ''
   const menuListPath = `/admin/menu${restaurantQuery}`
@@ -60,13 +67,13 @@ export function MenuManagementPage({ mode = 'items' }: { mode?: MenuPageMode }) 
   const { data: categories } = useKeyedAsyncData(
     () => (restaurantId ? ecafeApi.menu.categories(restaurantId) : Promise.resolve([])),
     [],
-    restaurantId,
+    catalogScope,
     [restaurantId, reloadKey, activeI18n.resolvedLanguage],
   )
   const { data: items, isLoading } = useKeyedAsyncData(
     () => (restaurantId ? ecafeApi.menu.adminItems(restaurantId) : Promise.resolve([])),
     [],
-    restaurantId,
+    catalogScope,
     [restaurantId, reloadKey, activeI18n.resolvedLanguage],
   )
   const activeStatuses = useMemo(() => itemStatuses.filter((status) => status.id > 0), [itemStatuses])
@@ -87,7 +94,7 @@ export function MenuManagementPage({ mode = 'items' }: { mode?: MenuPageMode }) 
   const { data: editMetadata, error: editMetadataError, isLoading: editMetadataLoading } = useKeyedAsyncData(
     () => editorType && editorId ? ecafeApi.contentTranslations.detail(editorType, editorId) : Promise.resolve(null),
     null,
-    `${editorType}:${editorId}`,
+    `${catalogScope}:${editorType}:${editorId}`,
     [editorType, editorId, metadataRetry],
   )
   const hydratedMetadata = useRef<typeof editMetadata>(null)

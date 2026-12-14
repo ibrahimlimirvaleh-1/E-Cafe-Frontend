@@ -1,29 +1,10 @@
 import { ChevronDown, ChevronLeft, ChevronRight, Store } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { Restaurant } from '../../entities/types'
 import { useAuth } from '../auth/AuthContext'
 import { canAccessRestaurant } from '../auth/authz'
 import { restaurantOptionLabel } from './RestaurantContextCard'
 
-type RestaurantSelectFieldProps = {
-  remote?: {
-    search: string; onSearchChange: (search: string) => void; searchLabel: string
-    pageIndex: number; totalPages: number; hasPreviousPage: boolean; hasNextPage: boolean
-    onPageChange: (page: number) => void; loading: boolean; loadingLabel: string
-    previousLabel: string; nextLabel: string; selectedLabel?: string
-    error?: string; onRetry: () => void; retryLabel: string
-  }
-  disabled?: boolean
-  emptyOption?: { label: string; value: string } | null
-  error?: string
-  label?: string
-  onChange: (restaurantId: string) => void
-  options?: Array<{ label: string; value: string }>
-  placeholder?: string
-  required?: boolean
-  restaurants?: Restaurant[]
-  value: string
-}
+import type { RestaurantSelectFieldProps } from './types/RestaurantSelectFieldProps'
 
 export function RestaurantSelectField({
   disabled = false,
@@ -56,7 +37,7 @@ export function RestaurantSelectField({
   const fallbackOption = emptyOption === undefined ? { label: placeholder, value: '' } : emptyOption
   const selectedOption = restaurantOptions.find((option) => option.value === value)
   const selectedLabel = remote?.selectedLabel || selectedOption?.label || (fallbackOption?.value === value ? fallbackOption.label : '')
-  const shouldRenderReadOnly = !remote && !disabled && !fallbackOption && restaurantOptions.length === 1
+  const shouldRenderReadOnly = !remote && !disabled && !fallbackOption && restaurantOptions.length === 1 && Boolean(selectedOption)
 
   useEffect(() => {
     if (!value || disabled || remote) {

@@ -16,11 +16,12 @@ import { getAvailabilityMessage, isAvailabilityBookable } from '../../features/m
 import { ecafeApi, type TableAvailabilityResponse } from '../../shared/api/ecafeApi'
 import { useAsyncData } from '../../shared/hooks/useAsyncData'
 import { PageHeader } from '../../shared/ui/PageHeader'
+import { Button } from '../../shared/ui/Button'
+import { StatusMessage } from '../../shared/ui/StatusMessage'
 import { getCurrentLanguage } from '../../shared/i18n/i18n'
 import { getIntlLocale } from '../../shared/i18n/language'
 import { useAuth } from '../../shared/auth/AuthContext'
-import { useWorkspaceOrderRead } from '../../features/workspaceOrders/useWorkspaceOrderRead'
-import { preselectionApi } from '../../features/preselection/preselectionApi'
+import { useBookingPreselection } from '../../features/preselection/useBookingPreselection'
 import { readInitialPointer } from '../../features/reservationCreation/initialSelectionIntent'
 import { InitialSelectionRecoveryError } from '../../features/reservationCreation/InitialSelectionRecoveryError'
 
@@ -60,8 +61,8 @@ export function TableSelectionPage() {
   const parsedPeopleCount = Number(searchParams.get('peopleCount') || '1')
   const peopleCount = Number.isFinite(parsedPeopleCount) && parsedPeopleCount > 0 ? parsedPeopleCount : 1
   const auth = useAuth()
-  const preselection = useWorkspaceOrderRead(`reservation-preselection:${restaurantId}`, /^[1-9]\d*$/.test(restaurantId) && auth.isAuthReady && auth.isProfileVerified && auth.user?.roleId === '5', 0, signal => preselectionApi.availability(Number(restaurantId), signal))
-  const canChooseProducts = Boolean(preselection.data?.canCreateSelection && preselection.data.ready && preselection.data.enabled && !preselection.loading && !preselection.refreshing && !preselection.error)
+  const preselection = useBookingPreselection(restaurantId)
+  const { canChooseProducts } = preselection
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null)
   const [isCreatingReservation, setIsCreatingReservation] = useState(false)
   const [latestDepositAmount, setLatestDepositAmount] = useState<number | null>(null)
@@ -105,6 +106,7 @@ export function TableSelectionPage() {
     }
     setReservationError('')
     setReservationErrorTone('danger')
+    preselection.refresh()
     setSelectedTableId(tableId)
     setAcceptsLimitedSeating(false)
   }
@@ -246,6 +248,7 @@ export function TableSelectionPage() {
         eyebrow={i18n.t('ui.pages.customer.table_selection_page.rezervasiya_9cf147')}
         title={i18n.t('ui.pages.customer.table_selection_page.uygun_masa_sec_5dd583')}
       />
+      {preselection.error ? <StatusMessage tone="warning" autoHideMs={false} dismissible={false}>{i18n.t('ui.reservationCreate.loadFailed')}<Button type="button" variant="secondary" disabled={preselection.loading || preselection.refreshing} onClick={preselection.refresh}>{i18n.t('ui.preselection.refresh')}</Button></StatusMessage> : null}
       <div className="reservation-selection-summary reservation-table-selection-summary">
         <div className="reservation-selection-summary-main">
           <div className="reservation-panel-icon">
