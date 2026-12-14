@@ -38,6 +38,7 @@ http.createServer(async (req, res) => {
       if (p.endsWith('/late-arrival')) return json({ canRequest: false, arrivalChoices: [], offer: null, timeZone: 'Asia/Baku' })
       if (p === '/api/v1/public/reservations/208') return json({ id: 208, restaurantId: 1, tableId: 1, tableSessionId: 55, tableName: 'Masa-1', restaurantName: 'Local arrival preview', reservedAt: now(), arrivedAt: now(), seatedAt: now(), statusId: 1004, status: 'Confirmed', peopleCount: 2, depositAmount: 10, timeZone: 'Asia/Baku' })
       if (p === '/api/v1/reservations/208/preselection') return json(selection)
+      if (p === '/api/v1/reservations/208/order-conversion') return json({ reservationId: 208, restaurantId: 1, tableSessionId: 55, canConvert: false, unavailableReasonCode: current().consentCurrent ? null : 'ConversionUnavailable', candidateConsent: current().consentCurrent ? consent : null, conversion: null, canSendToKitchen: false })
       if (p === '/api/v1/reservations/208/preselection/history') return json(page([{ revision: 3, requestId: '42f570e0-2fae-4cc2-8a13-975dc3851e17', changedAt: selection.updatedAt, items: selection.items.map(({ itemId, name, initialUnitPrice, quantity, note }) => ({ itemId, name, initialUnitPrice, quantity, note })) }]))
       const base = '/api/v1/reservations/208/arrival-offer'
       if (p === base) return json(current())

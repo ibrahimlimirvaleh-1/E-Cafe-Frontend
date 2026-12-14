@@ -1,6 +1,6 @@
 import { i18n } from '../../shared/i18n/i18n'
 import { useTranslation } from 'react-i18next'
-import { Ban, CalendarDays, CheckCircle2, CircleAlert, Clock3, ReceiptText } from 'lucide-react'
+import { Ban } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ReservationReasonDialog } from '../../features/reservations/ReservationReasonDialog'
@@ -21,14 +21,12 @@ import type { ReservationHistoryResponse, ReservationResponse } from '../../shar
 import { getReservationStatusPresentation } from '../../shared/lib/reservationStatus'
 import { Badge } from '../../shared/ui/Badge'
 import { ScheduleOfferPanel } from '../../features/reservations/ScheduleOfferPanel'
-import { ReservationSelectionPanel } from '../../features/reservationSelection/ReservationSelectionPanel'
-import { ArrivalOfferEntry } from '../../features/arrivalOffer/ArrivalOfferEntry'
-import { OrderConversionEntry } from '../../features/orderConversion/OrderConversionEntry'
+import { CustomerReservationProducts } from '../../features/customerPreselection/CustomerReservationProducts'
 
 export function ConfirmationPage() {
   const { i18n: translation } = useTranslation()
   const language = translation.resolvedLanguage || translation.language
-  const { user } = useAuth()
+  const auth = useAuth(), { user } = auth
   const [searchParams] = useSearchParams()
   const reservationId = searchParams.get('reservationId')
   const [reloadKey, setReloadKey] = useState(0)
@@ -49,14 +47,14 @@ export function ConfirmationPage() {
   const previousReservationRef = useRef<{ id: number; depositAmount: number } | null>(null)
   const [isCancelling, setIsCancelling] = useState(false)
   const [cancelError, setCancelError] = useState('')
-  const reservationScope = `${user?.userId || ''}:${reservationId || ''}`
+  const reservationScope = `${auth.scopeRevision}:${user?.userId || ''}:${reservationId || ''}`
   const { data: reservationResult, error, hasData, isLoading } = useKeyedAsyncData<{ data: ReservationResponse; language: string } | null>(
     () => reservationId
       ? ecafeApi.reservations.getById(reservationId).then((data) => ({ data, language }))
       : Promise.resolve(null),
     null,
     reservationScope,
-    [user?.userId, reservationId, language, reloadKey],
+    [reservationScope, language, reloadKey],
   )
   const reservation = reservationResult?.data ?? null
   const refundRequestIsUpdating = Boolean(reservation?.refundRequest && reservationResult?.language !== language)
@@ -124,37 +122,23 @@ export function ConfirmationPage() {
   const reservationPresentation = reservation
     ? getReservationStatusPresentation(reservation.status)
     : null
-  const statusTone = reservationPresentation?.tone || 'neutral'
-  const StatusIcon = statusTone === 'success'
-    ? CheckCircle2
-    : statusTone === 'danger'
-      ? CircleAlert
-      : statusTone === 'warning'
-        ? Clock3
-        : statusTone === 'info'
-          ? ReceiptText
-          : CalendarDays
-
   return (
-    <main className="center-page reservation-confirmation-page">
+    <main className="center-page reservation-confirmation-page customer-reservation-page">
+      <header className="customer-reservation-context">
+        <div><h1>{i18n.t('ui.customerPreselection.reservationTitle', { id: reservationId || '—' })}</h1>{reservation ? <p>{reservation.restaurantName}</p> : null}</div>
+        {reservationPresentation ? <Badge tone={reservationPresentation.tone}>{reservationPresentation.label}</Badge> : null}
+        {reservation ? <p className="customer-booking-meta">{formatReservationDateTime(reservation.expectedArrivalAt || reservation.reservedAt, reservation.timeZone || undefined)} · {reservation.tableName || i18n.t('ui.pages.customer.confirmation_page.masa_058c4c')} · {i18n.t('ui.count.guests', { count: reservation.peopleCount })}</p> : null}
+      </header>
+      {reservationId && isLoading ? <p role="status">{i18n.t('ui.pages.customer.confirmation_page.rezervasiya_detallari_yuklenir_7d166f')}</p> : null}
+      {reservationId && error ? <p role="alert" className="reservation-availability-message danger">{hasData ? i18n.t('ui.pages.customer.confirmation_page.son_melumat_yenilenmedi_yeniden_yoxlan_fec2cf') : i18n.t('ui.pages.customer.confirmation_page.rezervasiya_detallari_yuklenmedi_f02787')}</p> : null}
+      {reservation ? <CustomerReservationProducts reservation={reservation} refreshKey={reloadKey} /> : null}
+      <details className="customer-reservation-details" open={isWaiting || Boolean(reservation && !reservation.arrivedAt && !reservation.seatedAt) || undefined}>
+        <summary>{i18n.t('ui.customerPreselection.reservationDetails')}</summary>
       <div className="reservation-confirmation-layout">
         <article className="success-panel reservation-confirmation-panel">
-          <div className={`reservation-confirmation-icon is-${statusTone}`}><StatusIcon size={28} /></div>
           <div className="reservation-confirmation-heading">
-            <span className="section-eyebrow">{i18n.t('ui.pages.customer.confirmation_page.rezervasiya_detali_332065')}</span>
-            <h1>{reservationId ? `Rezervasiya #${reservationId}` :i18n.t('ui.pages.customer.confirmation_page.sifaris_qeyde_alindi_dbf3c9')}</h1>
-            {reservation ? <p>{reservation.restaurantName || 'Restoran rezervasiyası'}</p> : null}
+            <h2>{i18n.t('ui.pages.customer.confirmation_page.rezervasiya_detali_332065')}</h2>
           </div>
-          {reservationPresentation ? <Badge tone={reservationPresentation.tone}>{reservationPresentation.label}</Badge> : null}
-          <p>
-            {reservationId
-              ? reservationPresentation?.tone === 'success'
-                ?i18n.t('ui.pages.customer.confirmation_page.rezervasiyanin_statusu_yenilendi_detal_c99af8')
-                :i18n.t('ui.pages.customer.confirmation_page.rezervasiyanin_statusunu_ve_novbeti_ad_9e40bf')
-              :i18n.t('ui.pages.customer.confirmation_page.sifaris_melumatlari_restorana_gonderil_bf3bf6')}
-          </p>
-          {reservationId && isLoading ? <p className="online-only">{i18n.t('ui.pages.customer.confirmation_page.rezervasiya_detallari_yuklenir_7d166f')}</p> : null}
-          {reservationId && error ? <p className="reservation-availability-message danger">{hasData ?i18n.t('ui.pages.customer.confirmation_page.son_melumat_yenilenmedi_yeniden_yoxlan_fec2cf') :i18n.t('ui.pages.customer.confirmation_page.rezervasiya_detallari_yuklenmedi_f02787')}</p> : null}
           {reservation ? (
             <>
               <dl className="reservation-confirmation-details">
@@ -216,9 +200,7 @@ export function ConfirmationPage() {
           <ButtonLink to={reservation ? `/tracking/${reservation.id}` : '/reservations'}>{i18n.t('ui.pages.customer.confirmation_page.rezervasiyani_izle_829de4')}</ButtonLink>
         </aside>
       </div>
-      {reservation ? <ReservationSelectionPanel reservationId={reservation.id} restaurantId={reservation.restaurantId} depositAmount={reservation.depositAmount} viewer="customer" /> : null}
-      {reservation ? <ArrivalOfferEntry reservationId={reservation.id} restaurantId={reservation.restaurantId} depositAmount={reservation.depositAmount} timeZone={reservation.timeZone} viewer="customer" /> : null}
-      {reservation ? <OrderConversionEntry reservationId={reservation.id} restaurantId={reservation.restaurantId} depositAmount={reservation.depositAmount} timeZone={reservation.timeZone} viewer="customer" /> : null}
+      </details>
       <ReservationReasonDialog
         confirmLabel={i18n.t('ui.pages.customer.confirmation_page.rezervasiyani_legv_et_e4a3cc')}
         description={reservation?.hasConfirmedDeposit
