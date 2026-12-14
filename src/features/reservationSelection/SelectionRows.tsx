@@ -1,4 +1,5 @@
-import { Minus, Plus, Utensils } from 'lucide-react'
+import { Minus, Plus } from 'lucide-react'
+import { ProductPhoto } from '../productPhotos/ProductPhoto'
 import { useTranslation } from 'react-i18next'
 import { Badge } from '../../shared/ui/Badge'
 import type { SelectionRowsProps } from './types/SelectionRowsProps'
@@ -8,7 +9,7 @@ export function SelectionRows({ lines, draft, editing = false, reduceOnly = fals
   const shown = draft ? draft.flatMap(d => { const line = lines.find(l => l.itemId === d.itemId); return line ? [{ ...line, ...d }] : [] }) : lines
   const change = (id: number, update: { quantity?: number; note?: string | null }) => onChange?.((draft || []).map(d => d.itemId === id ? { ...d, ...update } : d))
   return <div className="selection-lines">{shown.length ? shown.map(line => <article className="selection-line" key={line.itemId} data-item-id={line.itemId}>
-    <div className={`selection-line-top${editing ? ' is-editing' : ''}`}><div className="selection-line-name"><span className="selection-product-icon"><Utensils size={18} /></span><div><h4>{line.name}{!editing ? ` × ${line.quantity}` : ''}</h4><p>{line.initialUnitPrice.toFixed(2)} AZN · {tr('initialPrice')}</p>{line.excluded ? <Badge tone="danger">{tr('removed')}</Badge> : null}</div></div>
+    <div className={`selection-line-top${editing ? ' is-editing' : ''}`}><div className="selection-line-name"><ProductPhoto itemId={line.itemId} /><div><h4>{line.name}{!editing ? ` × ${line.quantity}` : ''}</h4><p>{line.initialUnitPrice.toFixed(2)} AZN · {tr('initialPrice')}</p>{line.excluded ? <Badge tone="danger">{tr('removed')}</Badge> : null}</div></div>
       {editing && !line.excluded ? <div className="selection-quantity">
         <button type="button" disabled={busy || line.quantity <= 1} aria-label={t('ui.reservationSelection.quantityDecrease', { name: line.name })} title={t('ui.reservationSelection.quantityDecrease', { name: line.name })} onClick={() => change(line.itemId, { quantity: line.quantity - 1 })}><Minus size={16} /></button>
         <output aria-live="polite" aria-label={line.name}>{line.quantity}</output>

@@ -1019,8 +1019,8 @@ async function emptyListOnCategoryEmpty<T>(request: () => Promise<T[]>): Promise
   }
 }
 
-async function fetchPublicMenu(restaurantId: string) {
-  const result = await httpClient<unknown>(endpoints.publicRestaurant.menu(restaurantId))
+async function fetchPublicMenu(restaurantId: string, options?: { signal?: AbortSignal; photosOnly?: boolean }) {
+  const result = await httpClient<unknown>(endpoints.publicRestaurant.menu(restaurantId), { signal: options?.signal, ...(options?.photosOnly ? { skipAuthRefresh: true, sessionEffects: 'none' as const } : {}) })
   const categoryRecords = asArray<AnyRecord>(result.data)
 
   const categories = categoryRecords.map((category) => mapCategory(category, restaurantId))
@@ -1036,6 +1036,7 @@ async function fetchPublicMenu(restaurantId: string) {
           categoryName: item.categoryName || categoryName,
         },
         restaurantId,
+        options?.photosOnly ? '' : undefined,
       ),
     )
   })

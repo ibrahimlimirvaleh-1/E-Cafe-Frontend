@@ -13,7 +13,7 @@ import { ConversionCurrentOrder } from './ConversionCurrentOrder'
 import { useOrderConversion } from './useOrderConversion'
 import type { ConversionPanelProps } from './types/ConversionPanelProps'
 
-export function ConversionPanel({ scope, viewer, depositAmount, timeZone, tableSessionId, onOrderChanged }: ConversionPanelProps) {
+export function ConversionPanel({ scope, viewer, depositAmount, timeZone, tableSessionId, onOrderChanged, dispatchOrderIds = [] }: ConversionPanelProps) {
   const { t } = useTranslation(), tr = (key: string) => t('ui.orderConversion.' + key), state = useOrderConversion(scope, viewer, tableSessionId)
   const root = useRef<HTMLElement>(null), changedSignature = useRef(''), focusResult = useRef(false), focusBack = useRef(false)
   const [tab, setTab] = useState<'accepted' | 'order' | 'history'>('accepted')
@@ -47,7 +47,7 @@ export function ConversionPanel({ scope, viewer, depositAmount, timeZone, tableS
       {saved && viewer === 'waiter' && state.phase === 'ready' ? <>
         {sendFeedback ? <StatusMessage tone="danger" autoHideMs={false} dismissible={false} details={details}><p>{shortage ? tr('stockBlocked') : sendFeedback.message}</p></StatusMessage> : null}
         {state.sendUnknown ? <StatusMessage tone="warning" autoHideMs={false} dismissible={false}>{tr('unknown')}</StatusMessage> : null}
-        <div className="conversion-actions">{state.canSend ? <Button type="button" variant="secondary" disabled={state.busy} onClick={() => { focusResult.current = true; state.send() }}><SendHorizontal size={16} />{t(state.sendUnknown || shortage ? 'ui.pages.staff.waiter_session_orders_page.eyni_sifarisi_tekrar_gonder_a76b51' : 'ui.pages.staff.waiter_session_orders_page.metbexe_gonder_784c49')}</Button> : null}<ButtonLink to={`/waiter/restaurants/${scope.restaurantId}/sessions/${saved.tableSessionId}/orders?orderId=${order!.id}`} variant="secondary">{tr('openOrder')}</ButtonLink></div>
+        <div className="conversion-actions">{state.canSend && !dispatchOrderIds.includes(order!.id) ? <Button type="button" variant="secondary" disabled={state.busy} onClick={() => { focusResult.current = true; state.send() }}><SendHorizontal size={16} />{t(state.sendUnknown || shortage ? 'ui.pages.staff.waiter_session_orders_page.eyni_sifarisi_tekrar_gonder_a76b51' : 'ui.pages.staff.waiter_session_orders_page.metbexe_gonder_784c49')}</Button> : null}<ButtonLink to={`/waiter/restaurants/${scope.restaurantId}/sessions/${saved.tableSessionId}/orders?orderId=${order!.id}`} variant="secondary">{tr('openOrder')}</ButtonLink></div>
       </> : null}
     </div><aside className="conversion-side"><h3>{tr('stages')}</h3><dl className="conversion-facts"><div><dt>{tr('consentStage')}</dt><dd>{terms ? `#${terms.id}` : '—'}</dd></div><div><dt>{tr('conversionStage')}</dt><dd>{saved ? `#${order!.id}` : '—'}</dd></div><div><dt>{tr('sendStage')}</dt><dd>{order?.sentToKitchenAt ? tr('sent') : order?.statusId === orderStatusId.created ? tr('notSent') : '—'}</dd></div></dl>
       <p className="conversion-hint"><Clock3 size={16} aria-hidden="true" /> {tr('stockHint')}</p>

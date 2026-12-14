@@ -3042,7 +3042,7 @@
   "ui.orderConversion.deposit": "Reservation deposit",
   "ui.orderConversion.depositHint": "The deposit remains separate under existing settlement rules. Conversion does not create a product payment.",
   "ui.orderConversion.stages": "Separate stages",
-  "ui.orderConversion.consentStage": "Customer B consent",
+  "ui.orderConversion.consentStage": "Customer confirmation",
   "ui.orderConversion.conversionStage": "Order conversion",
   "ui.orderConversion.sendStage": "Kitchen dispatch",
   "ui.orderConversion.stockHint": "Stock is reserved only at dispatch and consumed when preparation starts.",
@@ -3130,5 +3130,6 @@
   "ui.customerPreselection.orderDetails": "View order",
   "ui.customerPreselection.orderHistory": "Originally accepted products",
   "ui.customerPreselection.acceptedDetails": "Offer and customer confirmation",
-  "ui.customerPreselection.originalSelection": "Original selection and history"
+  "ui.customerPreselection.originalSelection": "Original selection and history",
+  "ui.kitchenQueue.noRemainingProducts": "Nothing left to prepare."
 }

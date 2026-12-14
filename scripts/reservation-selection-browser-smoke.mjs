@@ -117,6 +117,11 @@ try {
     for (const width of [320, 390, 1440]) for (const theme of ['light', 'dark']) { await f.page.setViewportSize({ width, height: 1000 }); await f.page.evaluate(t => document.documentElement.dataset.theme = t, theme); await capture(f, `draft-${language}-${width}-${theme}`) }
     await f.page.keyboard.press('Escape'); check(await section(f.page).locator('textarea').count(), 0); check(await section(f.page).getByRole('button', { name: f.t('edit'), exact: true }).evaluate(e => e === document.activeElement), true)
     await section(f.page).getByRole('button', { name: f.t('history'), exact: true }).click(); await section(f.page).locator('.selection-history').waitFor()
+    for (const width of [320, 390, 1440]) for (const theme of ['light', 'dark']) {
+      await f.page.setViewportSize({ width, height: 1000 }); await f.page.evaluate(t => document.documentElement.dataset.theme = t, theme)
+      check(await section(f.page).locator('.selection-history-heading').first().evaluate(e => { const [a,b]=[...e.children].map(x=>x.getBoundingClientRect()); return a.right + 6 <= b.left || a.bottom + 3 <= b.top || b.bottom + 3 <= a.top }), true, 'Version and date have a real gap, or wrap to separate lines')
+      await capture(f, `history-${language}-${width}-${theme}`)
+    }
     await section(f.page).getByRole('button', { name: '2', exact: true }).click(); await f.page.waitForFunction(() => document.querySelector('.selection-history strong')?.textContent.includes('1'))
     check(f.state.requests.some(r => r.query.includes('pageIndex=2')), true)
     await f.close()

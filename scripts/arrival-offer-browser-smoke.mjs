@@ -13,7 +13,7 @@ const defer = () => { let resolve; const promise = new Promise(r => resolve = r)
 const line = (itemId, name, quantity, initialUnitPrice, currentUnitPrice, availability = 'available') => ({ itemId, name, currentName: availability === 'notOnSale' ? null : name, quantity, note: itemId === 1 ? 'Az şəkərli <img src=x onerror=alert(1)>' : itemId === 2 ? 'Soğansız <script>window.hacked=true</script>' : null, initialUnitPrice, currentUnitPrice, availability, excludedByCustomer: false, included: availability === 'available', lineAmount: availability === 'available' ? quantity * currentUnitPrice : null })
 const lines = () => [line(1, 'Latte', 2, 6, 7), line(2, 'Sandwich', 1, 11, 10), line(3, 'San Sebastian', 1, 9, 9, 'unavailable'), line(4, 'Americano', 1, 5, 5)]
 function withTotals(offer) { offer.total = offer.items.reduce((n, l) => n + (l.included ? l.lineAmount : 0), 0); offer.initialIncludedTotal = offer.items.reduce((n, l) => n + (l.included ? l.quantity * l.initialUnitPrice : 0), 0); offer.priceDifference = offer.total - offer.initialIncludedTotal; return offer }
-async function fixture({ language = 'az', role = 5, globalRole = role, variant = 'mixed', initial = true, arrived = true, readError = 0, assigned = true, anonymous = false, badIdentity = false } = {}) {
+async function fixture({ language = 'az', role = 5, globalRole = role, variant = 'mixed', initial = true, arrived = true, readError = 0, assigned = true, anonymous = false, badIdentity = false, photos = false, photoError = 0 } = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' })
   const catalog = lines()
   if (variant !== 'mixed') for (const l of catalog) { l.availability = 'available'; l.currentName = l.name; l.currentUnitPrice = l.initialUnitPrice }
@@ -43,6 +43,7 @@ async function fixture({ language = 'az', role = 5, globalRole = role, variant =
   await context.route('**/*', async route => {
     const req = route.request(), url = new URL(req.url()), p = url.pathname
     if (url.origin !== origin) return route.abort()
+    if (p === '/qa-product.png') return route.fulfill({ body: fs.readFileSync('public/ecafe-icon.png'), contentType: 'image/png' })
     if (p === '/hubs/user-events/negotiate') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ negotiateVersion: 1, connectionId: 'fake', connectionToken: 'fake', availableTransports: [{ transport: 'WebSockets', transferFormats: ['Text', 'Binary'] }] }) })
     if (!p.startsWith('/api/v1/')) { const file = path.resolve(dist, path.extname(p) ? p.slice(1) : 'index.html'); if (!file.startsWith(dist + path.sep) || !fs.existsSync(file)) return route.fulfill({ status: 404 }); return route.fulfill({ body: fs.readFileSync(file), contentType: { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' }[path.extname(file)] || 'application/octet-stream' }) }
     const record = { path: p, query: url.searchParams.toString(), method: req.method(), body: req.postDataJSON(), user: state.user, role: req.headers()['x-active-role-id'], scope: req.headers()['x-active-restaurant-id'] }; state.requests.push(record)
@@ -54,6 +55,7 @@ async function fixture({ language = 'az', role = 5, globalRole = role, variant =
     if (p.endsWith('/announcements/pending')) return json(route, { roleId: Number(record.role) || role, restaurantId: Number(record.scope) || null, items: [], hasMore: false })
     if (p.endsWith('/notifications/paged')) return json(route, { items: [], pageIndex: 1, totalPages: 0, totalCount: 0, hasNextPage: false, hasPreviousPage: false })
     if (p.endsWith('/unread-count')) return json(route, { count: 0 })
+    if (p === '/api/v1/public/restaurants/1/menu') return photoError ? error(route, photoError) : json(route, photos ? [{ id: 1, name: 'Catalog metadata only', items: [{ id: 1, name: 'Not accepted catalog name', basePrice: 999, fileUrl: '/qa-product.png' }] }] : [])
     if (p.includes('/order-conversion')) return error(route, 404, 'NotFound')
     if (p.endsWith('/arrival-offer') || p.includes('/arrival-offer/')) {
       const customer = !p.includes('/restaurants/'), old = current(customer), held = state.holds.find(h => !h.used && h.match(record))
@@ -106,7 +108,8 @@ async function capture(f, name) { await f.page.evaluate(() => scrollTo(0, 0)); a
 }))), true, 'Translated table headers stay inside their columns') }
 try {
   for (const language of ['az', 'en', 'ru']) {
-    const f = await fixture({ language }); await loaded(f); check(await checkbox(f.page).isChecked(), false); check(await panel(f.page).locator('.arrival-lines .arrival-line').count(), 4); check(await panel(f.page).locator('textarea,img,script').count(), 0); check(await f.page.evaluate(() => Boolean(window.hacked)), false)
+    const f = await fixture({ language, photos: true }); await loaded(f); check(await checkbox(f.page).isChecked(), false); check(await panel(f.page).locator('.arrival-lines .arrival-line').count(), 4); check(await panel(f.page).locator('textarea,img:not([data-product-photo]),script').count(), 0); check(await f.page.evaluate(() => Boolean(window.hacked)), false)
+    await panel(f.page).locator('img[data-product-photo]').waitFor(); check(f.state.requests.filter(r => r.path.endsWith('/public/restaurants/1/menu')).length, 1, 'One photo batch shared across customer A/B/C'); check(await panel(f.page).getByText('Not accepted catalog name', { exact: true }).count(), 0)
     check(await f.page.locator('.customer-selection-archive').getAttribute('open'), null, 'Original selection is secondary after arrival')
     check(await panel(f.page).locator('.arrival-meta,.arrival-tabs').count(), 0, 'Technical metadata and duplicate views are not primary customer content')
     check(await panel(f.page).getByRole('button', { name: f.t('recheck'), exact: true }).count(), 0, 'Current offer has no duplicate quote regeneration command')
