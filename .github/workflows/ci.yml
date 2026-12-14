@@ -82,3 +82,5 @@ jobs:
         run: node scripts/customer-preselection-contract-smoke.mjs
       - name: Verify preselection staff presentation and decorative photos
         run: node scripts/preselection-staff-ui-contract-smoke.mjs
+      - name: Verify public catalog filter contracts
+        run: node scripts/catalog-filters-contract-smoke.mjs
