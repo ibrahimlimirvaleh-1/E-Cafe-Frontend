@@ -10,9 +10,16 @@ import { Button } from '../../shared/ui/Button'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { SafeImage } from '../../shared/ui/SafeImage'
 import { StatusMessage } from '../../shared/ui/StatusMessage'
+import { useAuth } from '../../shared/auth/AuthContext'
+import { ReservationInitialSelectionPage } from '../../features/reservationCreation/ReservationInitialSelectionPage'
 
-// This release has no persisted reservation-selection adapter. Browsing must not simulate one.
+// Only a verified customer booking scope may enter atomic reservation creation.
 export function MenuSelectionPage() {
+  const auth = useAuth(), [params] = useSearchParams()
+  if (params.get('reservedAt') && params.get('tableId') && auth.isAuthReady && auth.isProfileVerified && auth.user?.roleId === '5') return <ReservationInitialSelectionPage />
+  return <MenuBrowsePage />
+}
+function MenuBrowsePage() {
   const { t } = useTranslation(), { restaurantId = '' } = useParams(), [params] = useSearchParams()
   const [category, setCategory] = useState('all'), [revision, setRevision] = useState(0)
   const valid = /^[1-9]\d*$/.test(restaurantId) && Number(restaurantId) <= 2147483647

@@ -1,6 +1,6 @@
 import type { ReservationPreorderDialogProps } from './types/ReservationPreorderDialogProps'
 import { i18n } from '../../shared/i18n/i18n'
-import { CalendarCheck2, WalletCards, X } from 'lucide-react'
+import { BookOpen, CalendarCheck2, WalletCards, X } from 'lucide-react'
 import { Button } from '../../shared/ui/Button'
 
 export function ReservationPreorderDialog({
@@ -8,6 +8,7 @@ export function ReservationPreorderDialog({
   isSubmitting = false,
   onCancel,
   onSkip,
+  onChooseProducts,
   depositAmount,
   limitedSeatingMessage,
   acceptsLimitedSeating = false,
@@ -56,7 +57,8 @@ export function ReservationPreorderDialog({
           ) : null}
         </div>
         <footer className="reservation-preorder-dialog-actions">
-          <Button className="reservation-preorder-option reservation-preorder-option-primary" disabled={isSubmitting || Boolean(limitedSeatingMessage && !acceptsLimitedSeating)} onClick={onSkip} type="button">
+          {onChooseProducts ? <Button disabled={isSubmitting || Boolean(limitedSeatingMessage && !acceptsLimitedSeating)} onClick={onChooseProducts} type="button"><BookOpen size={17} />{i18n.t('ui.reservationCreate.chooseProducts')}</Button> : null}
+          <Button variant={onChooseProducts ? 'secondary' : 'primary'} className="reservation-preorder-option reservation-preorder-option-primary" disabled={isSubmitting || Boolean(limitedSeatingMessage && !acceptsLimitedSeating)} onClick={onSkip} type="button">
             {isSubmitting ?i18n.t('ui.features.menu.reservation_preorder_dialog.rezervasiya_yaradilir_b4b84c') :i18n.t('ui.preselection.reserveAction')}
           </Button>
         </footer>

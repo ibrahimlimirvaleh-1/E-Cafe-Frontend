@@ -24,6 +24,7 @@ export function useSelectionController(scope: SelectionScope, viewer: 'customer'
   const [saved, setSaved] = useState<SelectionSnapshot | null>(null)
   const [draft, setDraft] = useState<SelectionDraftLine[]>([])
   const [archived, setArchived] = useState<SelectionLine[] | null>(null)
+  const [archivedNew, setArchivedNew] = useState<SelectionDraftLine[]>([])
   const [latest, setLatest] = useState<SelectionSnapshot | null>(null)
   const [editing, setEditing] = useState(false)
   const [phase, setPhase] = useState<'loading' | 'idle' | 'unknown' | 'conflict' | 'denied'>('loading')
@@ -38,7 +39,7 @@ export function useSelectionController(scope: SelectionScope, viewer: 'customer'
     active.current = owner; controllers.current.add(controller); setBusy(true); setError(''); setNotice('')
     const current = () => sessionCurrent() && active.current === owner && !controller.signal.aborted
     try { await work(controller.signal, current) }
-    catch (e) { if (current()) { if (denied(e)) { setPhase('denied'); setSaved(null); setDraft([]); setArchived(null); setLatest(null); setRetry(null) } else setPhase(previous => previous === 'loading' ? 'idle' : previous); setError(denied(e) ? 'denied' : e instanceof SelectionRecoveryError ? e.key : 'loadFailed') } }
+    catch (e) { if (current()) { if (denied(e)) { setPhase('denied'); setSaved(null); setDraft([]); setArchived(null); setArchivedNew([]); setLatest(null); setRetry(null) } else setPhase(previous => previous === 'loading' ? 'idle' : previous); setError(denied(e) ? 'denied' : e instanceof SelectionRecoveryError ? e.key : 'loadFailed') } }
     finally { controllers.current.delete(controller); if (active.current === owner) { active.current = null; if (sessionCurrent()) setBusy(false) } }
   }
   function accept(receipt: SelectionReceipt, current: () => boolean) {
@@ -127,10 +128,10 @@ export function useSelectionController(scope: SelectionScope, viewer: 'customer'
     try { const receipt = await selectionApi.recover(scope.restaurantId, scope.reservationId, retry.requestId, signal); if (current()) accept(receipt, current) }
     catch (e) { if (current() && missing(e)) await send(retry, signal, current); else throw e }
   })) }
-  return { saved, draft, archived, latest, editing, phase, busy, error: error ? text(error) : '', notice: notice ? text(notice) : '', reviewTitle, canEdit: Boolean(canEdit), retry: Boolean(retry), refresh, save, retrySame,
+  return { saved, draft, archived, archivedNew, latest, editing, phase, busy, error: error ? text(error) : '', notice: notice ? text(notice) : '', reviewTitle, canEdit: Boolean(canEdit), retry: Boolean(retry), refresh, save, retrySame,
     edit: () => { if (canEdit && saved) { setDraft(draftFromSelection(saved)); setEditing(true); setNotice(''); setError('') } },
     cancel: () => { if (!busy && phase === 'idle') { setEditing(false); if (saved) setDraft(draftFromSelection(saved)); setError('') } },
     change: (value: SelectionDraftLine[]) => { if (canEdit && editing && saved && validSelectionDraft(saved, value, saved.maxNoteLength)) { setDraft(value); setNotice('') } },
-    restart: () => { if (latest && saved && !busy) { setArchived(draft.flatMap(d => { const line = saved.items.find(l => l.itemId === d.itemId); return line ? [{ ...line, ...d }] : [] })); setSaved(latest); setDraft(draftFromSelection(latest)); setLatest(null); setPhase('idle'); setEditing(false); setError('') } },
+    restart: () => { if (latest && saved && !busy) { setArchived(draft.flatMap(d => { const line = saved.items.find(l => l.itemId === d.itemId); return line ? [{ ...line, ...d }] : [] })); setArchivedNew(draft.filter(d => !saved.items.some(l => l.itemId === d.itemId))); setSaved(latest); setDraft(draftFromSelection(latest)); setLatest(null); setPhase('idle'); setEditing(false); setError('') } },
   }
 }

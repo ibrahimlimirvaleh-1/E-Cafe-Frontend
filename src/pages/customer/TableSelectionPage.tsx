@@ -18,6 +18,11 @@ import { useAsyncData } from '../../shared/hooks/useAsyncData'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { getCurrentLanguage } from '../../shared/i18n/i18n'
 import { getIntlLocale } from '../../shared/i18n/language'
+import { useAuth } from '../../shared/auth/AuthContext'
+import { useWorkspaceOrderRead } from '../../features/workspaceOrders/useWorkspaceOrderRead'
+import { preselectionApi } from '../../features/preselection/preselectionApi'
+import { readInitialPointer } from '../../features/reservationCreation/initialSelectionIntent'
+import { InitialSelectionRecoveryError } from '../../features/reservationCreation/InitialSelectionRecoveryError'
 
 function formatReservedAt(value: string) {
   const [date, timeWithOffset] = value.split('T')
@@ -54,6 +59,9 @@ export function TableSelectionPage() {
   const reservedAt = searchParams.get('reservedAt') || ''
   const parsedPeopleCount = Number(searchParams.get('peopleCount') || '1')
   const peopleCount = Number.isFinite(parsedPeopleCount) && parsedPeopleCount > 0 ? parsedPeopleCount : 1
+  const auth = useAuth()
+  const preselection = useWorkspaceOrderRead(`reservation-preselection:${restaurantId}`, /^[1-9]\d*$/.test(restaurantId) && auth.isAuthReady && auth.isProfileVerified && auth.user?.roleId === '5', 0, signal => preselectionApi.availability(Number(restaurantId), signal))
+  const canChooseProducts = Boolean(preselection.data?.canCreateSelection && preselection.data.ready && preselection.data.enabled && !preselection.loading && !preselection.refreshing && !preselection.error)
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null)
   const [isCreatingReservation, setIsCreatingReservation] = useState(false)
   const [latestDepositAmount, setLatestDepositAmount] = useState<number | null>(null)
@@ -117,6 +125,11 @@ export function TableSelectionPage() {
 
   const createReservation = async (depositAmount: number) => {
     if (!selectedTableId) return
+    if (auth.user && readInitialPointer({ userId: auth.user.userId, sessionId: '', restaurantId: Number(restaurantId), tableId: Number(selectedTableId), reservedAt, peopleCount })) {
+      const params = new URLSearchParams({ reservedAt, peopleCount: String(peopleCount), tableId: selectedTableId })
+      navigate(`/restaurants/${restaurantId}/menu?${params}`)
+      return
+    }
     const reservation = await ecafeApi.reservations.create(restaurantId, {
       tableId: selectedTableId,
       reservedAt,
@@ -131,6 +144,11 @@ export function TableSelectionPage() {
   }
 
   const handleCreateError = async (error: unknown) => {
+    if (error instanceof InitialSelectionRecoveryError) {
+      setReservationErrorTone('warning')
+      setReservationError(i18n.t('ui.reservationCreate.' + error.key))
+      return
+    }
     if (isDepositAmountChanged(error)) {
       try {
         const currentAvailability = await refreshSelectionAvailability()
@@ -223,7 +241,7 @@ export function TableSelectionPage() {
 
   return (
     <main className="page reservation-page">
-      <ReservationStepper activeStep={2} />
+      <ReservationStepper activeStep={2} includeSelection={canChooseProducts} />
       <PageHeader
         eyebrow={i18n.t('ui.pages.customer.table_selection_page.rezervasiya_9cf147')}
         title={i18n.t('ui.pages.customer.table_selection_page.uygun_masa_sec_5dd583')}
@@ -292,6 +310,7 @@ export function TableSelectionPage() {
           setAcceptsLimitedSeating(false)
         }}
         onSkip={handleReservationOnly}
+        onChooseProducts={canChooseProducts ? () => { const params = new URLSearchParams(); params.set('reservedAt', reservedAt); params.set('peopleCount', String(peopleCount)); params.set('tableId', selectedTableId!); navigate(`/restaurants/${restaurantId}/menu?${params}`) } : undefined}
         limitedSeatingMessage={limitedSeatingMessage}
         acceptsLimitedSeating={acceptsLimitedSeating}
         onAcceptLimitedSeating={setAcceptsLimitedSeating}

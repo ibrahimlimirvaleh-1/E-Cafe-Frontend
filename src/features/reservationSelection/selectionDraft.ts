@@ -6,10 +6,10 @@ export function validSelectionDraft(selection: SelectionSnapshot, draft: Selecti
   if (!selection.active || selection.mode === 'readOnly' || new Set(draft.map(v => v.itemId)).size !== draft.length) return false
   return draft.every(v => {
     const saved = selection.items.find(s => s.itemId === v.itemId)
-    if (!Number.isSafeInteger(v.quantity) || v.quantity < 1 || v.quantity > 2147483647 || (v.note?.length ?? 0) > noteLimit) return false
+    if (!Number.isSafeInteger(v.itemId) || v.itemId < 1 || v.itemId > 2147483647 || !Number.isSafeInteger(v.quantity) || v.quantity < 1 || v.quantity > 2147483647 || (v.note?.length ?? 0) > noteLimit) return false
     if (saved?.excluded) return v.quantity === saved.quantity && v.note === saved.note
     if (selection.mode === 'reduceOnly') return Boolean(saved && v.quantity <= saved.quantity && v.note === saved.note)
-    return Boolean(saved)
+    return Boolean(saved || selection.canCreateSelection && selection.mode === 'edit')
   })
 }
 export function selectionDraftChanged(selection: SelectionSnapshot, draft: SelectionDraftLine[]) {

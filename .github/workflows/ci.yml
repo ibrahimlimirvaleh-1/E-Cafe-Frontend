@@ -76,3 +76,5 @@ jobs:
         run: node scripts/arrival-offer-contract-smoke.mjs
       - name: Verify accepted-selection conversion contracts
         run: node scripts/order-conversion-contract-smoke.mjs
+      - name: Verify atomic reservation selection and recovery contracts
+        run: node scripts/reservation-creation-contract-smoke.mjs
