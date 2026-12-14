@@ -13,6 +13,8 @@ import { getReservationDayHours } from '../../shared/lib/workingHours'
 import { Button } from '../../shared/ui/Button'
 import { LocalizedDateInput } from '../../shared/ui/LocalizedDateInput'
 import { PageHeader } from '../../shared/ui/PageHeader'
+import { StatusMessage } from '../../shared/ui/StatusMessage'
+import { useBookingPreselection } from '../../features/preselection/useBookingPreselection'
 
 function toDateInputValue(date: Date) {
   const year = date.getFullYear()
@@ -51,6 +53,7 @@ function formatReservedAt(value: string) {
 export function ReservationTimePage() {
   const { i18n: translation } = useTranslation()
   const { restaurantId = '' } = useParams()
+  const preselection = useBookingPreselection(restaurantId)
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
   const defaults = useMemo(getDefaultReservationDateTime, [])
@@ -109,11 +112,12 @@ export function ReservationTimePage() {
 
   return (
     <main className="page reservation-page">
-      <ReservationStepper activeStep={1} />
+      <ReservationStepper activeStep={1} includeSelection={preselection.canChooseProducts} />
       <PageHeader
         eyebrow={i18n.t('ui.pages.customer.reservation_time_page.rezervasiya_9cf147')}
         title={i18n.t('ui.pages.customer.reservation_time_page.gelis_vaxtini_sec_60412f')}
       />
+      {preselection.error ? <StatusMessage tone="warning" autoHideMs={false} dismissible={false}>{i18n.t('ui.reservationCreate.loadFailed')}<Button type="button" variant="secondary" disabled={preselection.loading || preselection.refreshing} onClick={preselection.refresh}>{i18n.t('ui.preselection.refresh')}</Button></StatusMessage> : null}
 
       <section className="reservation-time-panel">
         <div className="reservation-panel-heading">
