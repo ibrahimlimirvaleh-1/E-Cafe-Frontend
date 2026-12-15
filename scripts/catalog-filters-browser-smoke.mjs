@@ -59,9 +59,10 @@ async function capture(f, name) {
   await f.page.screenshot({ path: path.join(shots, name + '.png'), fullPage: true }); screenshots++
   check(await f.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, 'No horizontal overflow')
   check((await f.page.locator('main').innerText()).includes('ui.catalogFilters.'), false)
-  const clipped = await f.page.locator('.catalog-filter-page button, .catalog-filter-page select, .catalog-filter-page h2, .catalog-card-view').evaluateAll(els => els.filter(e => e.getClientRects().length && (e.scrollWidth > e.clientWidth + 2 || e.scrollHeight > e.clientHeight + 2)).map(e => e.textContent))
+  const clipped = await f.page.locator('.catalog-filter-page button, .catalog-filter-page select, .catalog-card-view').evaluateAll(els => els.filter(e => e.getClientRects().length && (e.scrollWidth > e.clientWidth + 2 || e.scrollHeight > e.clientHeight + 2)).map(e => e.textContent))
   check(clipped, [], 'No clipped labels')
-  check(await f.page.locator('.restaurant-card img').first().evaluate(el => el.complete && el.naturalWidth > 0), true)
+  check(await f.page.locator('.restaurant-card h2 a').evaluateAll(links => links.every(link => link.title === link.textContent)), true, 'Two-line visual title retains its full accessible text')
+  check(await f.page.locator('.restaurant-card').first().evaluate(card => { const image = card.querySelector('img'); return Boolean(card.querySelector('.catalog-photo-fallback') || (image?.complete && image.naturalWidth > 0)) }), true)
 }
 try {
   {
@@ -129,7 +130,7 @@ try {
     const hold = { started: defer(), release: defer() }; f.state.hold = hold
     await f.page.getByRole('searchbox').fill('slow'); await f.page.getByRole('button', { name: f.tr('searchAction'), exact: true }).click(); await hold.started.promise
     await f.page.getByRole('searchbox').fill('Restaurant'); await f.page.getByRole('button', { name: f.tr('searchAction'), exact: true }).click(); await f.page.locator('.restaurant-card').first().waitFor()
-    hold.release.resolve(); check((await f.page.locator('.restaurant-card h2').allInnerTexts()).every(name => name.includes('Restaurant')), true, 'Late response cannot replace new query')
+    hold.release.resolve(); check(await f.page.locator('.restaurant-card h2').allInnerTexts(), catalogFixturePage(new URLSearchParams('PageNumber=1&PageSize=10&Search=Restaurant')).items.map(row => row.name), 'Late response cannot replace the exact new query result')
     await f.page.getByRole('searchbox').fill('nothing matches'); await apply(f); await f.page.getByText(f.tr('empty'), { exact: true }).waitFor(); check((await f.page.locator('.catalog-filter-count').innerText()).includes('0'), true)
     await f.close()
   }
@@ -180,10 +181,10 @@ try {
     await openFilters(f); await apply(f); await capture(f, 'long-missing-images-az-320')
     check(await f.page.getByText(f.tr('hoursUnknown'), { exact: true }).count(), 10)
     for (let index = 0; index < 10; index++) {
-      await f.page.locator('.restaurant-card img').nth(index).scrollIntoViewIfNeeded()
-      await f.page.waitForFunction(i => { const e = document.querySelectorAll('.restaurant-card img')[i]; return e.currentSrc.endsWith('/ecafe-icon.png') && e.naturalWidth > 0 }, index)
+      await f.page.locator('.restaurant-card').nth(index).scrollIntoViewIfNeeded()
+      await f.page.waitForFunction(i => Boolean(document.querySelectorAll('.restaurant-card')[i].querySelector('.catalog-photo-fallback')), index)
     }
-    check(await f.page.locator('.restaurant-card img').count(), 10, 'Missing and broken photos retain all card rows')
+    check(await f.page.locator('.catalog-photo-fallback').count(), 10, 'Missing and broken photos retain all card rows with a neutral fallback')
     await f.close()
   }
   {

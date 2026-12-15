@@ -1,4 +1,5 @@
 {
+"ui.catalogPolish.pendingDraft": "Filter changes have not been applied yet.",
 "ui.catalogFilters.filters": "Filters",
 "ui.catalogFilters.search": "Search restaurants",
 "ui.catalogFilters.searchHint": "Restaurant, branch or location",
