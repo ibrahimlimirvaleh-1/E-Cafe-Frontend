@@ -3,28 +3,41 @@
 .catalog-filter-search { display: flex; gap: 10px; margin: 0 0 22px; }
 .catalog-search-field { display: flex; align-items: center; flex: 1; gap: 10px; padding: 0 14px; min-width: 0; background: var(--surface-lowest); border: 1px solid var(--outline-variant); border-radius: 6px; }
 .catalog-search-field input { width: 100%; min-width: 0; min-height: 46px; border: 0; background: transparent; color: var(--on-surface); outline: none; }
-.catalog-search-field:focus-within { outline: 2px solid var(--secondary); outline-offset: 2px; }
+.catalog-search-field { transition: border-color 180ms ease, box-shadow 180ms ease; }
+.catalog-search-field:focus-within { outline: 0; border-color: var(--outline); box-shadow: 0 0 0 2px var(--surface-highest); }
 .catalog-filter-page .catalog-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; border: 1px solid var(--primary); border-radius: 6px; background: var(--primary); color: var(--on-primary); padding: 10px 18px; font-weight: 700; cursor: pointer; }
 .catalog-filter-layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 24px; align-items: start; }
-.catalog-filter-panel { min-width: 0; border-right: 1px solid var(--outline-variant); padding-right: 22px; }
-.catalog-filter-panel summary { display: flex; gap: 8px; align-items: center; min-height: 44px; list-style: none; font-weight: 700; pointer-events: none; }
+.catalog-filter-panel { min-width: 0; border: 1px solid var(--outline-variant); border-radius: 8px; background: var(--surface-lowest); }
+.catalog-filter-panel summary { display: flex; gap: 8px; align-items: center; min-height: 48px; padding: 8px 14px; list-style: none; font-size: 14px; font-weight: 700; pointer-events: none; }
 .catalog-filter-panel summary::-webkit-details-marker { display: none; }
-.catalog-filter-fields { display: flex; flex-direction: column; gap: 10px; padding: 12px 0; }
-.catalog-filter-fields > label:not(.catalog-open-option), .catalog-filter-fields legend { font-size: 13px; font-weight: 700; margin-top: 10px; }
+.catalog-filter-fields { display: flex; flex-direction: column; gap: 6px; padding: 0 14px 14px; }
+.catalog-filter-fields > label:not(.catalog-open-option), .catalog-filter-fields legend, .catalog-maximum-fields > label { font-size: 12px; font-weight: 700; margin-top: 10px; }
 .catalog-filter-page input, .catalog-filter-page select { accent-color: var(--primary); }
-.catalog-filter-fields > input, .catalog-filter-fields > select { width: 100%; min-width: 0; min-height: 44px; padding: 10px; border: 1px solid var(--outline-variant); background: var(--surface-lowest); color: var(--on-surface); border-radius: 5px; }
+.catalog-filter-fields > input, .catalog-filter-fields > select, .catalog-maximum-fields > input { width: 100%; min-width: 0; min-height: 44px; padding: 10px; border: 1px solid var(--outline-variant); background: var(--surface-lowest); color: var(--on-surface); border-radius: 6px; transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease; }
 .catalog-filter-fields fieldset { border: 0; margin: 4px 0 0; padding: 0; min-width: 0; }
-.catalog-filter-fields fieldset label, .catalog-open-option { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; }
-.catalog-filter-fields input[type='checkbox'], .catalog-filter-fields input[type='radio'] { width: 18px; height: 18px; flex: 0 0 18px; margin: 0; }
+.catalog-filter-fields fieldset label, .catalog-open-option { display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 6px 8px; border: 1px solid transparent; border-radius: 6px; font-size: 13px; cursor: pointer; transition: background-color 180ms ease, border-color 180ms ease; }
+.catalog-filter-fields fieldset label:hover, .catalog-open-option:hover { background: var(--surface-low); }
+.catalog-filter-fields label:has(input:checked) { background: var(--surface-low); border-color: var(--outline-variant); }
+.catalog-filter-fields input[type='checkbox'], .catalog-filter-fields input[type='radio'] { appearance: none; display: grid; place-content: center; width: 18px; height: 18px; flex: 0 0 18px; margin: 0; border: 1px solid var(--outline); border-radius: 4px; background: var(--surface-lowest); transition: background-color 180ms ease, border-color 180ms ease; }
+.catalog-filter-fields input[type='radio'] { border-radius: 50%; }
+.catalog-filter-fields input:checked { border-color: var(--primary); background: var(--primary); }
+.catalog-filter-fields input[type='radio']:checked::after { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--on-primary); }
+.catalog-filter-fields input[type='checkbox']:checked::after { content: ''; width: 4px; height: 8px; border: solid var(--on-primary); border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg); }
 .catalog-filter-page .catalog-field-hint { margin: 0; color: var(--on-surface-variant); font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; }
 .catalog-filter-page .catalog-field-error { margin: 0; color: var(--danger); font-size: 13px; line-height: 1.5; }
 .catalog-filter-fields [aria-invalid='true'] { border-color: var(--danger); }
 .catalog-filter-page button:focus-visible, .catalog-filter-page a:focus-visible, .catalog-filter-page input:focus-visible, .catalog-filter-page select:focus-visible, .catalog-filter-panel summary:focus-visible { outline: 2px solid var(--secondary); outline-offset: 3px; }
 .catalog-filter-page .catalog-clear { background: transparent; border: 0; text-decoration: underline; text-underline-offset: 3px; color: var(--on-surface-variant); min-height: 44px; cursor: pointer; padding: 8px 2px; }
-.catalog-filter-page .catalog-apply { margin-top: 10px; width: 100%; white-space: normal; }
+.catalog-filter-page .catalog-apply { margin-top: 0; width: 100%; white-space: normal; }
+.catalog-draft-state { min-height: 2.8em; margin: 4px 0 0; font-size: 11px; line-height: 1.4; color: var(--on-surface-variant); }
+.catalog-pending-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: 0 0 6px; }
+.catalog-maximum-panel { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows 180ms ease, opacity 150ms ease, visibility 0s linear 180ms; }
+.catalog-maximum-panel[data-open='true'] { grid-template-rows: 1fr; opacity: 1; visibility: visible; transition-delay: 0s; }
+.catalog-maximum-fields { display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow: hidden; }
 .catalog-filter-results { min-width: 0; }
-.catalog-filter-count { min-height: 24px; margin: 7px 0 16px; color: var(--on-surface-variant); font-size: 14px; }
-.catalog-active-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.catalog-results-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 14px; min-height: 44px; margin-bottom: 14px; }
+.catalog-filter-count { min-height: 24px; margin: 0; color: var(--on-surface-variant); font-size: 13px; }
+.catalog-active-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
 .catalog-active-filters button:not(.catalog-clear) { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; max-width: 100%; padding: 8px 10px; border: 1px solid var(--outline-variant); border-radius: 5px; background: var(--surface-lowest); color: var(--on-surface); cursor: pointer; text-align: start; }
 .catalog-active-filters button span { overflow-wrap: anywhere; min-width: 0; }
 .catalog-active-filters svg { flex: 0 0 14px; }
@@ -33,15 +46,19 @@
 .catalog-result-state h2 { font-size: 20px; }
 .catalog-result-state p, .catalog-metadata-error { color: var(--on-surface-variant); line-height: 1.6; }
 .catalog-result-state button, .catalog-metadata-error button { min-height: 44px; padding: 8px 14px; border: 1px solid var(--outline-variant); border-radius: 5px; color: var(--on-surface); background: var(--surface-lowest); cursor: pointer; }
-.catalog-filter-page .restaurant-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
-.catalog-filter-page .restaurant-card { display: flex; flex-direction: column; border-radius: 8px; box-shadow: none; min-width: 0; height: auto; transform: none; }
-.catalog-filter-page .restaurant-card-media { aspect-ratio: 2; flex-shrink: 0; height: auto; }
-.catalog-filter-page .restaurant-card-media img { width: 100%; height: 100%; object-fit: cover; }
-.catalog-filter-page .restaurant-card-body { display: flex; flex-direction: column; flex: 1; gap: 6px; padding: 12px; min-width: 0; }
-.catalog-filter-page .restaurant-card-body h2 { display: block; min-height: 0; margin: 0; font-size: 16px; line-height: 1.45; overflow: visible; overflow-wrap: anywhere; }
-.catalog-filter-page .catalog-card-group { font-size: 11px; font-weight: 600; min-height: 0; white-space: normal; color: var(--on-surface-variant); }
+.restaurant-catalog-page.catalog-filter-page .restaurant-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+.restaurant-catalog-page.catalog-filter-page .restaurant-card, .catalog-card-skeleton { display: flex; flex-direction: column; border: 1px solid var(--outline-variant); border-radius: 8px; box-shadow: none; min-width: 0; height: auto; transform: none; background: var(--surface-lowest); overflow: hidden; }
+.restaurant-catalog-page.catalog-filter-page .restaurant-card { transition: border-color 180ms ease; }
+.restaurant-catalog-page.catalog-filter-page .restaurant-card:hover { border-color: var(--outline); box-shadow: none; transform: none; }
+.restaurant-catalog-page.catalog-filter-page .restaurant-card-media, .catalog-skeleton-media { aspect-ratio: 8 / 5; flex-shrink: 0; height: auto; }
+.restaurant-catalog-page.catalog-filter-page .restaurant-card-media img { width: 100%; height: 100%; object-fit: cover; }
+.catalog-photo-fallback { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; background: var(--surface-low); color: var(--on-surface-variant); }
+.restaurant-catalog-page.catalog-filter-page .restaurant-card-body { display: flex; flex-direction: column; flex: 1; gap: 8px; padding: 14px; min-width: 0; }
+.restaurant-catalog-page.catalog-filter-page .restaurant-card-body h2 { display: block; min-height: 3em; margin: 0; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
+.restaurant-catalog-page.catalog-filter-page .restaurant-card-body h2 a { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.restaurant-catalog-page.catalog-filter-page .catalog-card-group { font-size: 11px; font-weight: 600; line-height: 1.5; min-height: 1.5em; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--on-surface-variant); }
 .catalog-filter-page .restaurant-location-button { min-height: 44px; align-items: center; gap: 6px; padding: 0; width: 100%; text-align: start; }
-.catalog-filter-page .restaurant-location-button span { display: block; white-space: normal; overflow-wrap: anywhere; font-size: 12px; line-height: 1.5; }
+.restaurant-catalog-page.catalog-filter-page .restaurant-location-button span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; line-height: 1.5; }
 .catalog-filter-page .restaurant-location-button svg { flex: 0 0 15px; }
 .catalog-card-open { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; line-height: 1.5; }
 .catalog-card-open svg { flex: 0 0 14px; }
@@ -56,23 +73,40 @@
 .catalog-card-deposit strong { font-size: 15px; color: var(--on-surface); }
 .catalog-card-view { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px; border: 1px solid var(--outline-variant); border-radius: 5px; font-size: 13px; font-weight: 600; }
 .catalog-filter-page .pagination-arrow, .catalog-filter-page .pagination-page, .catalog-filter-page .pagination-size-select { min-height: 44px; min-width: 44px; }
+.catalog-card-skeleton { pointer-events: none; }
+.catalog-skeleton-media { background: var(--surface-container); }
+.catalog-skeleton-body { display: grid; gap: 8px; grid-template-rows: 16.5px 48px 44px 36px 108px; padding: 14px; }
+.catalog-skeleton-body span { border-radius: 4px; background: var(--surface-low); }
+.catalog-skeleton-body span:first-child { width: 55%; }
+/* The wrapper owns search focus; neutralize only its nested input. */
+.restaurant-catalog-page.catalog-filter-page .catalog-search-field input,
+.restaurant-catalog-page.catalog-filter-page .catalog-search-field input:focus,
+.restaurant-catalog-page.catalog-filter-page .catalog-search-field input:focus-visible { border: 0; outline: 0; box-shadow: none; background: transparent; }
+.catalog-filter-page .catalog-primary, .catalog-card-view, .catalog-card-phone, .catalog-active-filters button { transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease, color 180ms ease; }
+.catalog-card-view:hover, .catalog-card-phone:hover { background: var(--surface-low); border-color: var(--outline); }
 @media (min-width: 761px) { .catalog-filter-panel:not([open]) > .catalog-filter-fields { display: flex; } }
-@media (max-width: 1100px) { .catalog-filter-page .restaurant-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1100px) { .restaurant-catalog-page.catalog-filter-page .restaurant-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 760px) {
   .catalog-filter-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-  .catalog-filter-panel { padding-right: 0; border: 1px solid var(--outline-variant); border-radius: 6px; background: var(--surface-lowest); }
+  .catalog-filter-panel { padding-right: 0; }
   .catalog-filter-panel summary { padding: 8px 14px; cursor: pointer; pointer-events: auto; }
   .catalog-filter-panel summary::after { content: '+'; margin-left: auto; }
   .catalog-filter-panel[open] summary::after { content: '−'; }
-  .catalog-filter-fields { padding: 8px 14px 16px; }
+  .catalog-filter-fields { padding: 0 14px 14px; }
   .catalog-filter-search { margin-bottom: 14px; }
   .catalog-filter-count { margin-top: 4px; }
 }
 @media (max-width: 480px) {
-  .catalog-filter-page .restaurant-grid { grid-template-columns: minmax(0, 1fr); }
-  .catalog-filter-page .restaurant-card-media { aspect-ratio: 2.1; }
-  .catalog-filter-page .restaurant-card-body { padding: 14px; }
+  .restaurant-catalog-page.catalog-filter-page .restaurant-grid { grid-template-columns: minmax(0, 1fr); }
   .catalog-filter-search { gap: 8px; }
   .catalog-filter-page .catalog-filter-search .catalog-primary { padding: 10px 12px; }
   .catalog-filter-page .pagination-row { flex-wrap: wrap; gap: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .catalog-filter-page *, .catalog-filter-page *::before, .catalog-filter-page *::after { transition: none; animation: none; }
+}
+@media (forced-colors: active) {
+  .catalog-filter-fields input[type='checkbox'], .catalog-filter-fields input[type='radio'] { appearance: auto; }
+  .catalog-filter-fields input::after { display: none; }
+  .catalog-search-field:focus-within { outline: 2px solid Highlight; box-shadow: none; }
 }

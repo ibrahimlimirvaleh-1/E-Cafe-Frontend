@@ -1,0 +1,11 @@
+{
+  "az": {
+    "ui.catalogPolish.pendingDraft": "Filtr dəyişiklikləri hələ tətbiq edilməyib."
+  },
+  "en": {
+    "ui.catalogPolish.pendingDraft": "Filter changes have not been applied yet."
+  },
+  "ru": {
+    "ui.catalogPolish.pendingDraft": "Изменения фильтров ещё не применены."
+  }
+}
