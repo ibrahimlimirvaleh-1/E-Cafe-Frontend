@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import type { Restaurant } from '../../entities/types'
 import { CampaignDiscoveryBadge } from '../../features/restaurantCampaigns/CampaignDiscoveryBadge'
+import { HolidayCatalogHeader } from '../../features/holidayAppearance/HolidayCatalogHeader'
 import { catalogApi } from '../../features/restaurantCatalog/catalogApi'
 import { canonicalDeposit, catalogQuery, emptyCatalogFilters, validateCatalogFilters } from '../../features/restaurantCatalog/catalogFilters'
 import type { CatalogFilterState } from '../../features/restaurantCatalog/CatalogFilterState'
@@ -82,7 +83,7 @@ export function RestaurantCatalogPage() {
   const selectedGroupMissing = Boolean(draft.groupId && !groups.data?.some(group => String(group.id) === draft.groupId))
 
   return <main className="page restaurant-catalog-page catalog-filter-page">
-    <PageHeader title={isInRole(user, [RoleIds.Customer]) ? t('ui.pages.customer.restaurant_catalog_page.restoran_sec_ve_rezervasiyaya_basla_e5d257') : t('ui.pages.customer.restaurant_catalog_page.restoranlar_f1a146')} />
+    <HolidayCatalogHeader fallback={<PageHeader title={isInRole(user, [RoleIds.Customer]) ? t('ui.pages.customer.restaurant_catalog_page.restoran_sec_ve_rezervasiyaya_basla_e5d257') : t('ui.pages.customer.restaurant_catalog_page.restoranlar_f1a146')} />} />
     <form id="catalog-filters" noValidate onSubmit={submit} className="catalog-filter-search" data-pending={pendingDraft}>
       <label className="catalog-search-field"><Search size={18} aria-hidden="true" /><span className="visually-hidden">{text('search')}</span><input ref={searchInput} type="search" maxLength={100} value={draft.search} onChange={event => setDraft({ ...draft, search: event.target.value })} placeholder={text('searchHint')} /></label>
       <button className="catalog-primary" type="submit"><Search size={17} aria-hidden="true" />{text('searchAction')}</button>
@@ -120,7 +121,7 @@ export function RestaurantCatalogPage() {
           <button className="catalog-clear" type="button" onClick={clear}>{text('clear')}</button>
         </div>
       </details>
-      <section className="catalog-filter-results" aria-label={t('ui.pages.customer.restaurant_catalog_page.restoranlar_f1a146')}>
+      <section id="catalog-results" className="catalog-filter-results" aria-label={t('ui.pages.customer.restaurant_catalog_page.restoranlar_f1a146')}>
         <div className="catalog-results-toolbar">
         <p className="catalog-filter-count" role="status">{results.loading ? text('loading') : page ? t('ui.count.restaurants', { count: page.totalCount }) : ''}</p>
         <div className="catalog-active-filters" aria-label={text('active')}>{chips.map(chip => <button type="button" key={chip.key} onClick={() => remove(chip.key)} aria-label={text('remove', { label: chip.label })}><span>{chip.label}</span><X size={14} aria-hidden="true" /></button>)}{chips.length ? <button className="catalog-clear" type="button" onClick={clear}>{text('clear')}</button> : null}</div>

@@ -1,0 +1,2 @@
+.site-brand-season { display: flex; align-items: center; gap: 6px; }
+.holiday-brand-mark { width: 24px; height: 24px; display: grid; place-items: center; color: var(--secondary); background: var(--warning-bg); border-radius: 5px; flex: none; }
