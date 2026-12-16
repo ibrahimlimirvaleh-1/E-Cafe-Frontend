@@ -5,7 +5,7 @@ const { build } = createRequire(import.meta.url)('esbuild')
 let checks = 0, calls = [], result
 const check = (a, b) => { assert.deepEqual(a, b); checks++ }, rejects = fn => { assert.throws(fn); checks++ }
 globalThis.__campaignHttp = async (...args) => { calls.push(args); return { data: result } }
-const bundle = await build({ stdin: { contents: "export * from './src/features/restaurantCampaigns/campaignApi';export * from './src/features/restaurantCampaigns/campaignIntent';export * from './src/features/restaurantCampaigns/campaignDraftValidation'", resolveDir: process.cwd() }, bundle: true, write: false, platform: 'node', format: 'esm', plugins: [{ name: 'mock', setup(b) {
+const bundle = await build({ stdin: { contents: "export * from './src/features/restaurantCampaigns/campaignApi';export * from './src/features/restaurantCampaigns/campaignIntent';export * from './src/features/restaurantCampaigns/campaignDraftValidation';export { endpoints } from './src/shared/api/endpoints'", resolveDir: process.cwd() }, bundle: true, write: false, platform: 'node', format: 'esm', plugins: [{ name: 'mock', setup(b) {
   b.onResolve({ filter: /\/httpClient$/ }, () => ({ path: 'http', namespace: 'mock' }))
   b.onLoad({ filter: /.*/, namespace: 'mock' }, () => ({ contents: "export const getApiOrigin=()=> 'http://campaign.test';export const httpClient=(...a)=>globalThis.__campaignHttp(...a);export const fetchProtectedBlob=(...a)=>globalThis.__campaignHttp(...a)" }))
 } }] })
@@ -42,6 +42,11 @@ result = manager; await api.campaignApi.create(1, body, signal); check(JSON.pars
 await api.campaignApi.lookup(1, uuid, signal); check(calls.at(-1)[0], '/restaurants/1/campaigns/by-request/' + uuid)
 result = { ...manager, version: 2, isPublished: true, publishedAt: now }; await api.campaignApi.publish(1, manager, true, signal)
 check(calls.at(-1)[0], '/restaurants/1/campaigns/9/publish'); check(JSON.parse(calls.at(-1)[1].body), { expectedVersion: 1 })
+result = { id: 72 }
+check(await api.campaignApi.upload(new File(['synthetic'], 'qa.png', { type: 'image/png' }), signal), 72)
+check(api.endpoints.files.upload, '/file/upload')
+check(calls.at(-1)[0], api.endpoints.files.upload)
+check(calls.at(-1)[1].method, 'POST'); check(calls.at(-1)[1].body.get('File').name, 'qa.png')
 for (const [, options] of calls) { check(options.signal, signal); check(options.cache, 'no-store'); check(options.skipAuthRefresh, true); check(options.sessionEffects, 'none') }
 const rules = { titleMaxLength: 120, descriptionMaxLength: 600, imageMaxBytes: 10 * 1024 * 1024, imageMimeTypes: ['image/png', 'image/jpeg', 'image/webp', 'image/avif'] }
 const draft = { title: 'a', description: 'b', imageFile: null, imageUrl: null, removeImage: false }

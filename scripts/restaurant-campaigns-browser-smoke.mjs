@@ -28,7 +28,14 @@ async function fixture({ role = 3, language = 'az', manager = true, width = 1440
       if (p.endsWith('/announcements/pending')) return json(route, { roleId: state.role, restaurantId: state.role === 3 ? 1 : null, items: [], hasMore: false })
       if (p.endsWith('/notifications/paged')) return json(route, { items: [], pageIndex: 1, totalPages: 0, totalCount: 0, hasPreviousPage: false, hasNextPage: false })
       if (p.endsWith('/unread-count')) return json(route, { count: 0 })
-      if (p === '/api/v1/files/upload') { state.uploads++; return json(route, { id: state.nextFileId++, fileName: 'qa.png' }) }
+      if (p === '/api/v1/files/upload') return fail(route, 404, 'NotFound')
+      if (p === '/api/v1/file/upload') {
+        state.uploads++
+        if (state.failUpload === 'network') return route.abort()
+        if (state.failUpload === 'invalid') return json(route, { id: 0 })
+        if (state.failUpload) return fail(route, Number(state.failUpload), 'UploadFailed')
+        return json(route, { id: state.nextFileId++, fileName: 'qa.png' })
+      }
       const match = p.match(/^\/api\/v1\/(public\/)?restaurants\/(\d+)\/campaigns(?:\/(.*))?$/)
       if (match) {
         const publicRead = Boolean(match[1]), rid = Number(match[2]), suffix = match[3] || '', get = request.method() === 'GET'
@@ -58,6 +65,7 @@ async function fixture({ role = 3, language = 'az', manager = true, width = 1440
         const result = campaignFixtureMutation(state, request.method(), suffix, body)
         writeHold?.completed.resolve()
         if (state.drop === 'after') return route.abort()
+        if (state.invalidAcknowledgement && !result.status) return json(route, { ...result.data, version: 0 })
         return (result.status ? fail(route, result.status, result.code) : json(route, result.data)).catch(() => {})
       }
       if (p === '/api/v1/public/restaurants/1' || p === '/api/v1/restaurants/1') return json(route, fixtureRestaurant)
@@ -132,6 +140,69 @@ async function verifyImageFrames() {
   }
 }
 try {
+  {
+    const f = await fixture(); await createDraft(f); f.state.drop = 'before'
+    check(await f.page.evaluate(async () => (await fetch('/api/v1/files/upload', { method: 'POST' })).status), 404, 'Wrong plural route is not accepted by the mock API')
+    await save(f); await f.page.getByRole('button', { name: f.tr('check'), exact: true }).waitFor()
+    check(await f.page.locator('.campaign-editor-form button[type=submit]').innerText(), f.tr('saveDraft'), 'Blocked is not an active save')
+    check(await f.page.locator('.campaign-editor-form').getAttribute('aria-busy'), 'false')
+    check(await f.page.locator('#campaign-title').isDisabled(), true, 'Unknown campaign result must remain locked')
+    await f.close()
+  }
+  for (const [failUpload, language, width, theme] of [['503', 'az', 1440, 'light'], ['network', 'en', 390, 'dark'], ['invalid', 'ru', 320, 'dark']]) {
+    const f = await fixture({ language, width }); await createDraft(f, 'QA upload failure')
+    await f.page.evaluate(t => document.documentElement.dataset.theme = t, theme)
+    f.state.failUpload = failUpload
+    await f.page.locator('#campaign-image').setInputFiles({ name: 'qa.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jV0cAAAAASUVORK5CYII=', 'base64') })
+    await save(f); await f.page.getByText(f.tr('uploadFailed'), { exact: true }).waitFor()
+    check(f.state.writes.length, 0, 'Failed upload must not create or edit a campaign')
+    check(await f.page.locator('#campaign-title').inputValue(), 'QA upload failure')
+    check(await f.page.locator('#campaign-title').isEnabled(), true)
+    check(await f.page.locator('#campaign-image').evaluate(input => input.files.length), 1)
+    check(await f.page.getByRole('button', { name: f.tr('check'), exact: true }).count(), 0, 'No false reconciliation without an operation')
+    check(await f.page.evaluate(() => Object.keys(sessionStorage).filter(key => key.startsWith('ecafe.campaignIntent.')).length), 0)
+    await capture(f, `upload-failed-${failUpload}`)
+    f.state.failUpload = ''; await save(f); await f.page.getByText(f.tr('saved'), { exact: true }).waitFor()
+    check(f.state.uploads, 2, 'Only an explicit retry uploads again')
+    check(f.state.writes.length, 1)
+    await f.close()
+  }
+  for (const status of ['401', '403']) {
+    const f = await fixture(); await createDraft(f); f.state.failUpload = status
+    await f.page.locator('#campaign-image').setInputFiles({ name: 'qa.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jV0cAAAAASUVORK5CYII=', 'base64') })
+    await save(f); await f.page.getByText(f.tr('denied'), { exact: true }).waitFor()
+    check(await f.page.locator('#campaign-title').isDisabled(), true, 'Auth denial cannot unlock mutation')
+    check(await f.page.locator('.campaign-editor-form').getAttribute('aria-busy'), 'false')
+    check(await f.page.getByRole('button', { name: f.tr('check'), exact: true }).count(), 0)
+    check(f.state.uploads, 1); check(f.state.writes.length, 0, 'No automatic auth replay or campaign write')
+    await f.close()
+  }
+  {
+    const f = await fixture()
+    await f.page.locator('.campaign-management-list article').first().getByRole('button', { name: f.tr('edit'), exact: true }).click()
+    await f.page.locator('#campaign-title').fill('Retained edit after upload failure'); f.state.failUpload = '503'
+    await f.page.locator('#campaign-image').setInputFiles({ name: 'qa.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jV0cAAAAASUVORK5CYII=', 'base64') })
+    await f.page.getByRole('button', { name: f.tr('saveChanges'), exact: true }).click()
+    await f.page.getByText(f.tr('uploadFailed'), { exact: true }).waitFor()
+    check(await f.page.locator('#campaign-title').inputValue(), 'Retained edit after upload failure')
+    check(await f.page.locator('#campaign-title').isEnabled(), true)
+    check(await f.page.getByRole('button', { name: f.tr('check'), exact: true }).count(), 0)
+    check(f.state.writes.length, 0)
+    await f.close()
+  }
+  {
+    const f = await fixture(); await createDraft(f, 'QA malformed acknowledgement')
+    f.state.invalidAcknowledgement = true; await save(f)
+    await f.page.getByRole('button', { name: f.tr('check'), exact: true }).waitFor()
+    check(await f.page.locator('.campaign-editor-form button[type=submit]').innerText(), f.tr('saveDraft'))
+    check(await f.page.getByText(f.tr('saved'), { exact: true }).count(), 0)
+    const requestId = f.state.writes[0].body.requestId
+    f.state.invalidAcknowledgement = false
+    await f.page.getByRole('button', { name: f.tr('check'), exact: true }).click()
+    await f.page.getByText(f.tr('recovered'), { exact: true }).waitFor()
+    check(f.state.writes.length, 1); check(f.state.receipts.get(requestId).id, f.state.records.at(-1).id)
+    await f.close()
+  }
   await verifyImageFrames()
   for (const drop of ['before', 'after', 'conflict']) {
     const f = await fixture();
