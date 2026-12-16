@@ -1,4 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
+import type { CampaignDiscovery } from './CampaignDiscovery'
 
 export type Role = 'PlatformAdmin' | 'Owner' | 'Manager' | 'Waiter' | 'Kitchen' | 'Customer'
 
@@ -22,6 +23,7 @@ export type SettlementStatus = 'Open' | 'Payable' | 'PaidByRestaurant' | 'Disput
 export type StatusTone = 'success' | 'warning' | 'info' | 'danger' | 'neutral'
 
 export type Restaurant = {
+  campaigns?: CampaignDiscovery
   id: string
   name: string
   address: string

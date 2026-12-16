@@ -352,7 +352,7 @@ try {
     await f.page.keyboard.press('Escape'); check(await f.page.locator('.campaign-publish-confirm').count(), 0)
     check(await row.getByRole('button', { name: f.tr('publish'), exact: true }).evaluate(el => el === document.activeElement), true)
     await row.getByRole('button', { name: f.tr('publish'), exact: true }).click()
-    await f.page.getByRole('button', { name: f.tr('confirm'), exact: true }).click(); await f.page.getByText(f.tr('published'), { exact: true }).waitFor(); check(f.state.records.at(-1).isPublished, true)
+    await f.page.getByRole('button', { name: f.tr('confirm'), exact: true }).click(); await f.page.getByText(catalogs.az['ui.campaignDiscovery.queued'], { exact: true }).waitFor(); check(f.state.records.at(-1).isPublished, true)
     await row.getByRole('button', { name: f.tr('unpublish'), exact: true }).click(); await f.page.getByRole('button', { name: f.tr('confirm'), exact: true }).click(); await f.page.getByText(f.tr('unpublished'), { exact: true }).waitFor(); check(f.state.records.at(-1).isPublished, false)
     check(campaignFixtureRead(f.state, true).items.some(r => r.title === 'QA new draft'), false)
     await f.close()
