@@ -50,6 +50,7 @@ import { MyReservationsPage } from '../pages/customer/MyReservationsPage'
 import { MyOrdersPage } from '../pages/customer/MyOrdersPage'
 import { ProfilePage } from '../pages/customer/ProfilePage'
 import { RestaurantCatalogPage } from '../pages/customer/RestaurantCatalogPage'
+import { RestaurantCampaignsPage } from '../pages/admin/RestaurantCampaignsPage'
 import { RestaurantProfilePage } from '../pages/customer/RestaurantProfilePage'
 import { ReservationTimePage } from '../pages/customer/ReservationTimePage'
 import { TableSelectionPage } from '../pages/customer/TableSelectionPage'
@@ -192,6 +193,7 @@ export function AppRouter() {
           <Route path=":contractId" element={<AdminProtected moduleKey="contracts"><ContractDetailPage /></AdminProtected>} />
         </Route>
         <Route path="restaurants">
+          <Route path=":restaurantId/campaigns" element={<RequireAuth allowedRoleIds={[RoleIds.Manager]} anyPermission={['EditRestaurantInfo']}><RestaurantCampaignsPage /></RequireAuth>} />
           <Route path=":restaurantId/reservation-settings" element={<RequireAuth allowedRoleIds={[RoleIds.Manager]} anyPermission={['EditRestaurantInfo']}><ReservationPreselectionSettingsPage /></RequireAuth>} />
           <Route index element={<AdminProtected moduleKey="restaurants"><RestaurantManagementPage /></AdminProtected>} />
           <Route path="new" element={<AdminProtected moduleKey="restaurants"><RestaurantCreatePage /></AdminProtected>} />

@@ -74,6 +74,7 @@ export function RestaurantDetailPage() {
       {canCreateContracts ? <RestaurantMobileModuleSection key={restaurantId} restaurantId={restaurantId} /> : null}
 
       <div className="form-actions">
+        {user?.roleId === RoleIds.Manager && user.restaurantId === restaurantId && hasPermission(user, 'EditRestaurantInfo') ? <ButtonLink to={`/admin/restaurants/${restaurantId}/campaigns`} variant="secondary">{i18n.t('ui.restaurantCampaigns.heading')}</ButtonLink> : null}
         {user?.roleId === RoleIds.Manager && user.restaurantId === restaurantId && hasPermission(user, 'EditRestaurantInfo') ? <ButtonLink to={`/admin/restaurants/${restaurantId}/reservation-settings`} variant="secondary">{i18n.t('ui.preselection.title')}</ButtonLink> : null}
         <ButtonLink to="/admin/restaurants" variant="secondary">{i18n.t('ui.pages.admin.restaurant_detail_page.siyahiya_qayit_f779ce')}</ButtonLink>
         {canEditRestaurant ? (

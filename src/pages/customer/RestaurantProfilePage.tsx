@@ -14,6 +14,7 @@ import { WorkingHoursList } from '../../shared/ui/WorkingHoursField'
 import { formatWorkingHoursSummary, getRestaurantOpenState } from '../../shared/lib/workingHours'
 import './restaurant-profile.css'
 import { RestaurantPhotoDialog } from './RestaurantPhotoDialog'
+import { RestaurantCampaignsSection } from '../../features/restaurantCampaigns/RestaurantCampaignsSection'
 
 type ProfilePanel = 'tables' | 'menu'
 
@@ -93,6 +94,7 @@ export function RestaurantProfilePage() {
           {isCustomer ? <Link className="ui-button ui-button-primary" to={`/restaurants/${restaurant.id}/reserve${reservationDate ? `?reservationDate=${encodeURIComponent(reservationDate)}` : ''}`}><CalendarCheck size={18} aria-hidden="true" />{i18n.t('ui.pages.customer.restaurant_profile_page.rezervasiyaya_basla_64753c')}<ArrowUpRight size={18} aria-hidden="true" /></Link> : null}
         </div>
       </section>
+      {restaurant.id === restaurantId && /^[1-9]\d*$/.test(restaurantId) && Number(restaurantId) <= 2147483647 ? <RestaurantCampaignsSection restaurantId={Number(restaurantId)} /> : null}
       <div className="restaurant-profile-navigation" role="group" aria-label={i18n.t('ui.pages.customer.restaurant_profile_page.restoran_profili_76281b')}>
         <button aria-pressed={activePanel === 'tables'} aria-controls="restaurant-profile-content" type="button" onClick={() => setActivePanel('tables')}><Table2 size={18} aria-hidden="true" />{i18n.t('ui.pages.customer.restaurant_profile_page.stollar_7880ee')}<span>{tablesLoading ? '\u2014' : tables.length}</span></button>
         <button aria-pressed={activePanel === 'menu'} aria-controls="restaurant-profile-content" type="button" onClick={() => setActivePanel('menu')}><BookOpen size={18} aria-hidden="true" />{i18n.t('ui.pages.customer.restaurant_profile_page.menyu_da3241')}<span>{menuLoading ? '\u2014' : menuData.items.length}</span></button>
