@@ -24,6 +24,7 @@
 "ui.restaurantCampaigns.back": "Restorana qayıt",
 "ui.restaurantCampaigns.uncertain": "Əməliyyatın nəticəsi məlum deyil. Yeni sorğu yaratmadan əvvəl nəticəni yoxlayın.",
 "ui.restaurantCampaigns.saveFailed": "Əməliyyat təsdiqlənmədi. Son vəziyyəti yoxlayın; uğurlu saxlanma göstərilmir.",
+"ui.restaurantCampaigns.uploadFailed": "Şəkil yüklənmədi. Kampaniyanın saxlanması göndərilmədi. Şəkli yoxlayıb yenidən cəhd edin.",
 "ui.restaurantCampaigns.changed": "Kampaniya dəyişib. Qaralamanız saxlanır; son versiyaya ayrıca baxın.",
 "ui.restaurantCampaigns.invalid": "Başlıq, açıqlama və ya şəkli yoxlayın; dəyişiklik saxlanılmadı.",
 "ui.restaurantCampaigns.requestConflict": "Bu sorğunun məlumatları uyğun gəlmir. Yeni sorğu yaratmadan mövcud nəticəni yoxlayın.",

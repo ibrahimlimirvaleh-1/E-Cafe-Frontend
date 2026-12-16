@@ -22,7 +22,7 @@ http.createServer(async (req, res) => {
     if (p.endsWith('/announcements/pending')) return json({ roleId: role, restaurantId: role === 3 ? 1 : null, items: [], hasMore: false })
     if (p.endsWith('/notifications/paged')) return json({ items: [], pageIndex: 1, totalCount: 0, totalPages: 0, hasNextPage: false, hasPreviousPage: false })
     if (p.endsWith('/unread-count')) return json({ count: 0 })
-    if (p === '/api/v1/files/upload' && role === 3 && req.headers.authorization) { for await (const _ of req) { /* Discard local preview bytes. */ } return json({ id: state.nextFileId++, fileName: 'Synthetic upload' }) }
+    if (p === '/api/v1/file/upload' && role === 3 && req.headers.authorization) { for await (const _ of req) { /* Discard local preview bytes. */ } return json({ id: state.nextFileId++, fileName: 'Synthetic upload' }) }
     const match = p.match(/^\/api\/v1\/(public\/)?restaurants\/(\d+)\/campaigns(?:\/(.*))?$/)
     if (match) {
       const publicRead = Boolean(match[1]), rid = Number(match[2]), suffix = match[3] || ''

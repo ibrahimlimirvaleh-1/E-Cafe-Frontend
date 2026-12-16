@@ -1,4 +1,5 @@
 import { fetchProtectedBlob, getApiOrigin, httpClient } from '../../shared/api/httpClient'
+import { endpoints } from '../../shared/api/endpoints'
 import type { Campaign } from './Campaign'
 import type { CampaignPage } from './CampaignPage'
 import type { CampaignRequest } from './CampaignRequest'
@@ -65,7 +66,7 @@ export const campaignApi = {
   async image(rid: number, id: number, signal: AbortSignal) { return fetchProtectedBlob(`${campaignPath(rid)}/${id}/image`, options(signal)) },
   async upload(file: File, signal: AbortSignal) {
     const body = new FormData(); body.set('File', file)
-    const r = object((await httpClient<unknown>('/files/upload', { ...options(signal), method: 'POST', body })).data)
+    const r = object((await httpClient<unknown>(endpoints.files.upload, { ...options(signal), method: 'POST', body })).data)
     if (!positive(r.id)) throw Error('Invalid uploaded image')
     return r.id
   },

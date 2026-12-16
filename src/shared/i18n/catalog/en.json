@@ -24,6 +24,7 @@
 "ui.restaurantCampaigns.back": "Back to restaurant",
 "ui.restaurantCampaigns.uncertain": "The result is unknown. Check it before creating another request.",
 "ui.restaurantCampaigns.saveFailed": "The operation was not confirmed. Check the current state; no successful save is assumed.",
+"ui.restaurantCampaigns.uploadFailed": "The image could not be uploaded. No campaign save request was sent. Check the image and try again.",
 "ui.restaurantCampaigns.changed": "The campaign changed. Your draft is retained; explicitly review the latest version.",
 "ui.restaurantCampaigns.invalid": "Check the title, description or image; changes were not saved.",
 "ui.restaurantCampaigns.requestConflict": "This request has conflicting content. Check the existing result before creating another request.",
