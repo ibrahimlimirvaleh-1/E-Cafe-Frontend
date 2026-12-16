@@ -1,4 +1,6 @@
 {
+"ui.restaurantCampaigns.optionalTranslation": "İstəyə bağlı tərcümə",
+"ui.restaurantCampaigns.translationInvalid": "Mətni yoxlayın. Maksimum {{count}} simvol daxil edin.",
 "ui.restaurantCampaigns.manage": "İdarə et",
 "ui.restaurantCampaigns.loading": "Kampaniyalar yüklənir…",
 "ui.restaurantCampaigns.loadFailed": "Kampaniyaları yükləmək mümkün olmadı.",
