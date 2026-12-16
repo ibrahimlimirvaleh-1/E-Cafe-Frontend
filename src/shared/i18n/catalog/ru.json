@@ -1,4 +1,6 @@
 {
+"ui.restaurantCampaigns.optionalTranslation": "Необязательный перевод",
+"ui.restaurantCampaigns.translationInvalid": "Проверьте текст. Максимум символов: {{count}}.",
 "ui.restaurantCampaigns.manage": "Управлять",
 "ui.restaurantCampaigns.loading": "Загрузка акций…",
 "ui.restaurantCampaigns.loadFailed": "Не удалось загрузить акции.",

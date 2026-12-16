@@ -1,4 +1,6 @@
 {
+"ui.restaurantCampaigns.optionalTranslation": "Optional translation",
+"ui.restaurantCampaigns.translationInvalid": "Check the text. Enter no more than {{count}} characters.",
 "ui.restaurantCampaigns.manage": "Manage",
 "ui.restaurantCampaigns.loading": "Loading campaigns…",
 "ui.restaurantCampaigns.loadFailed": "Could not load campaigns.",

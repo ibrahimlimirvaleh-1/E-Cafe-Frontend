@@ -11,7 +11,7 @@ const catalogs = Object.fromEntries(['az', 'en', 'ru'].map(l => [l, JSON.parse(f
 let checks = 0, screenshots = 0
 const check = (a, b, why) => { assert.deepEqual(a, b, why); checks++ }, deferred = () => { let resolve; const promise = new Promise(r => resolve = r); return { promise, resolve } }
 async function fixture({ role = 3, language = 'az', manager = true, width = 1440, deviceScaleFactor = 1 } = {}) {
-  const state = Object.assign(campaignFixtureState(), { role, requests: [], writes: [], uploads: 0, imageHeaders: [], errors: [], failRead: false, failWrite: '', drop: '', hold: null, readHold: null, imageHold: null, brokenImage: false })
+  const state = Object.assign(campaignFixtureState(), { role, preference: language, requests: [], writes: [], uploads: 0, imageHeaders: [], errors: [], failRead: false, failWrite: '', drop: '', hold: null, readHold: null, imageHold: null, brokenImage: false })
   const context = await browser.newContext({ viewport: { width, height: 1050 }, deviceScaleFactor, reducedMotion: 'reduce' })
   await context.addInitScript(l => localStorage.setItem('ecafe.language', l), language)
   await context.routeWebSocket('**/hubs/user-events*', socket => socket.onMessage(raw => { if (String(raw).includes('protocol')) socket.send('{}\x1e') }))
@@ -23,8 +23,8 @@ async function fixture({ role = 3, language = 'az', manager = true, width = 1440
     if (p.startsWith('/api/')) {
       if (/\/user\/(refresh|login)$/.test(p)) return state.role ? json(route, { accessToken: campaignFixtureToken(state.role) }) : fail(route, 401, 'SessionInvalid')
       if (p.endsWith('/profile')) return json(route, campaignFixtureProfile(state.role))
-      if (p.includes('/localization/preference')) return json(route, { language })
-      if (p.includes('/localization/dictionaries/')) return json(route, { language, version: 'mock', messages: {} })
+      if (p.includes('/localization/preference')) { if (request.method() !== 'GET') state.preference = request.postDataJSON().language; return json(route, { language: state.preference }) }
+      if (p.includes('/localization/dictionaries/')) return json(route, { language: request.headers()['accept-language']?.split(',')[0] || state.preference, version: 'mock', messages: {} })
       if (p.endsWith('/announcements/pending')) return json(route, { roleId: state.role, restaurantId: state.role === 3 ? 1 : null, items: [], hasMore: false })
       if (p.endsWith('/notifications/paged')) return json(route, { items: [], pageIndex: 1, totalPages: 0, totalCount: 0, hasPreviousPage: false, hasNextPage: false })
       if (p.endsWith('/unread-count')) return json(route, { count: 0 })
@@ -39,7 +39,7 @@ async function fixture({ role = 3, language = 'az', manager = true, width = 1440
       const match = p.match(/^\/api\/v1\/(public\/)?restaurants\/(\d+)\/campaigns(?:\/(.*))?$/)
       if (match) {
         const publicRead = Boolean(match[1]), rid = Number(match[2]), suffix = match[3] || '', get = request.method() === 'GET'
-        state.requests.push({ p, method: request.method(), query: url.search })
+        state.requests.push({ p, method: request.method(), query: url.search, language: request.headers()['accept-language'] })
         if (rid !== 1 && !publicRead || !publicRead && state.role !== 3) return fail(route, 403, 'AccessDenied')
         if (suffix.endsWith('/image')) {
           state.imageHeaders.push(request.headers())
@@ -51,7 +51,8 @@ async function fixture({ role = 3, language = 'az', manager = true, width = 1440
         if (publicRead && suffix) return fail(route, 404, 'CampaignNotFound')
         if (get && state.failRead) return fail(route, 503, 'Unavailable')
         if (get && !suffix) {
-          const result = campaignFixtureRead(state, publicRead, Number(url.searchParams.get('beforeId') || Infinity), rid)
+          const requestLanguage = request.headers()['accept-language']?.split(',')[0]?.split('-')[0] || 'az'
+          const result = campaignFixtureRead(state, publicRead, Number(url.searchParams.get('beforeId') || Infinity), rid, requestLanguage)
           if (state.readHold && rid === 1) { const hold = state.readHold; state.readHold = null; hold.started.resolve(); await hold.release.promise }
           return json(route, result).catch(() => {})
         }
@@ -66,6 +67,7 @@ async function fixture({ role = 3, language = 'az', manager = true, width = 1440
         writeHold?.completed.resolve()
         if (state.drop === 'after') return route.abort()
         if (state.invalidAcknowledgement && !result.status) return json(route, { ...result.data, version: 0 })
+        if (state.dropTranslationAcknowledgement && !result.status) return json(route, { ...result.data, translations: [] })
         return (result.status ? fail(route, result.status, result.code) : json(route, result.data)).catch(() => {})
       }
       if (p === '/api/v1/public/restaurants/1' || p === '/api/v1/restaurants/1') return json(route, fixtureRestaurant)
@@ -88,6 +90,10 @@ async function fixture({ role = 3, language = 'az', manager = true, width = 1440
 }
 async function createDraft(f, title = 'QA new draft') { await f.page.getByRole('button', { name: f.tr('new'), exact: true }).click(); await f.page.locator('#campaign-title').fill(title); await f.page.locator('#campaign-description').fill('Plain description for the QA draft.') }
 async function save(f) { await f.page.getByRole('button', { name: f.tr('saveDraft'), exact: true }).click() }
+async function uiLanguage(f, language) {
+  await f.page.locator('.language-switcher-trigger').click()
+  await f.page.locator(`.language-switcher-option[lang="${language}"]`).click()
+}
 async function capture(f, name) {
   await f.page.evaluate(async () => {
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
@@ -140,6 +146,106 @@ async function verifyImageFrames() {
   }
 }
 try {
+  {
+    const f = await fixture(); await createDraft(f, 'QA base title')
+    await f.page.getByRole('tab', { name: 'EN', exact: true }).click()
+    await f.page.locator('#campaign-title').fill('English campaign')
+    await f.page.getByRole('tab', { name: 'RU', exact: true }).click()
+    await f.page.locator('#campaign-description').fill('Русское описание')
+    await f.page.getByRole('button', { name: f.tr('preview'), exact: true }).click()
+    check(await f.page.locator('.campaign-editor-preview h3').innerText(), 'QA base title', 'Blank RU title falls back independently')
+    check(await f.page.locator('.campaign-editor-preview .restaurant-campaign-full').innerText(), 'Русское описание')
+    await f.page.setViewportSize({ width: 320, height: 1050 }); await f.page.evaluate(() => document.documentElement.dataset.theme = 'dark')
+    await capture(f, 'translation-ru-320-dark')
+    await f.page.getByRole('tab', { name: 'EN', exact: true }).click()
+    check(await f.page.locator('#campaign-title').inputValue(), 'English campaign')
+    await f.page.locator('#campaign-title').fill('x'.repeat(121))
+    await f.page.getByRole('tab', { name: 'AZ', exact: true }).click()
+    await save(f)
+    check(f.state.writes.length, 0)
+    check(await f.page.getByRole('tab', { name: 'EN', exact: true }).getAttribute('aria-selected'), 'true')
+    check(await f.page.locator('#campaign-title').evaluate(el => el === document.activeElement), true)
+    await f.page.locator('#campaign-title').fill('English campaign')
+    await f.page.getByRole('tab', { name: 'EN', exact: true }).focus(); await f.page.keyboard.press('ArrowRight')
+    check(await f.page.getByRole('tab', { name: 'RU', exact: true }).getAttribute('aria-selected'), 'true')
+    await f.page.keyboard.press('Home'); check(await f.page.getByRole('tab', { name: 'AZ', exact: true }).getAttribute('aria-selected'), 'true')
+    await f.page.getByRole('tab', { name: 'EN', exact: true }).click()
+    await f.page.setViewportSize({ width: 1440, height: 1050 }); await f.page.evaluate(() => document.documentElement.dataset.theme = 'light')
+    await capture(f, 'translation-en-1440-light')
+    f.state.drop = 'before'; await save(f)
+    await f.page.getByRole('button', { name: f.tr('check'), exact: true }).waitFor()
+    check(await f.page.getByRole('tab', { name: 'EN', exact: true }).isDisabled(), true)
+    const request = f.state.writes[0].body
+    check(request.translations, [{ languageCode: 'en', title: 'English campaign', body: null }, { languageCode: 'ru', title: null, body: 'Русское описание' }])
+    f.state.drop = ''; await f.page.reload(); await f.page.getByRole('button', { name: f.tr('check'), exact: true }).click()
+    await f.page.getByRole('button', { name: f.tr('retrySame'), exact: true }).click()
+    await f.page.getByText(f.tr('recovered'), { exact: true }).waitFor()
+    check(f.state.writes[1].body, request, 'Reload retry preserves UUID and every translation field')
+    check(f.state.records.filter(row => row.title === 'QA base title').length, 1)
+    await f.page.getByRole('tab', { name: 'RU', exact: true }).click(); check(await f.page.locator('#campaign-description').inputValue(), 'Русское описание')
+    await f.page.locator('#campaign-description').fill('')
+    await f.page.getByRole('button', { name: f.tr('saveChanges'), exact: true }).click(); await f.page.getByText(f.tr('saved'), { exact: true }).waitFor()
+    check(f.state.records.at(-1).translations, [{ languageCode: 'en', title: 'English campaign', body: null }], 'Explicit full replacement removes omitted blank RU row')
+    await f.page.getByRole('tab', { name: 'EN', exact: true }).click(); await f.page.locator('#campaign-title').fill('')
+    await f.page.getByRole('button', { name: f.tr('saveChanges'), exact: true }).click()
+    await f.page.waitForFunction(() => document.querySelector('.campaign-editor-form[aria-busy="false"]'))
+    check(f.state.writes.at(-1).body.translations, [], 'Explicit empty translations clears extras')
+    check(f.state.records.at(-1).translations, [])
+    await f.close()
+  }
+  {
+    const f = await fixture({ manager: false, role: 5, language: 'en', width: 390 })
+    f.state.records[0].translations = [{ languageCode: 'en', title: 'English title only', body: null }, { languageCode: 'ru', title: null, body: 'Только русский текст' }]
+    await f.page.reload(); await f.page.getByRole('heading', { name: 'English title only', exact: true }).waitFor()
+    const card = f.page.locator('.restaurant-campaign-card').first()
+    check(await card.locator('p').innerText(), f.state.records[0].body)
+    check(f.state.requests.some(request => request.language === 'en' && request.p.includes('/public/')), true)
+    await capture(f, 'public-en-field-fallback-390')
+    await uiLanguage(f, 'ru'); await f.page.getByText('Только русский текст', { exact: true }).waitFor()
+    check(await card.locator('h3').innerText(), f.state.records[0].title)
+    await f.page.evaluate(() => document.documentElement.dataset.theme = 'dark'); await capture(f, 'public-ru-field-fallback-390-dark')
+    await f.close()
+  }
+  {
+    const f = await fixture(); await createDraft(f, 'QA translation acknowledgement')
+    await f.page.getByRole('tab', { name: 'EN', exact: true }).click(); await f.page.locator('#campaign-title').fill('Accepted English')
+    f.state.dropTranslationAcknowledgement = true; await save(f)
+    await f.page.getByRole('button', { name: f.tr('check'), exact: true }).waitFor()
+    check(await f.page.getByText(f.tr('saved'), { exact: true }).count(), 0, 'Missing translation acknowledgement is not successful save')
+    check(await f.page.getByRole('tab', { name: 'EN', exact: true }).isDisabled(), true)
+    f.state.dropTranslationAcknowledgement = false
+    await f.page.getByRole('button', { name: f.tr('check'), exact: true }).click(); await f.page.getByText(f.tr('recovered'), { exact: true }).waitFor()
+    await f.page.getByRole('tab', { name: 'EN', exact: true }).click()
+    check(await f.page.locator('#campaign-title').inputValue(), 'Accepted English'); check(f.state.writes.length, 1)
+    await f.close()
+  }
+  {
+    const f = await fixture(), legacy = { requestId: 'be3a9f44-b503-487e-8352-f5a94fb42166', title: 'Legacy pending draft', body: 'Existing intent without translations.', imageFileId: null }
+    await f.page.evaluate(body => sessionStorage.setItem('ecafe.campaignIntent.v1:42:campaign-qa-session:3:1', JSON.stringify(body)), legacy)
+    await f.page.reload(); await f.page.getByRole('button', { name: f.tr('check'), exact: true }).click()
+    await f.page.getByRole('button', { name: f.tr('retrySame'), exact: true }).click(); await f.page.getByText(f.tr('recovered'), { exact: true }).waitFor()
+    check(f.state.writes[0].body, legacy, 'Legacy pending body is not rewritten with an empty translations array')
+    check(f.state.records.at(-1).translations, [])
+    await f.close()
+  }
+  {
+    const f = await fixture({ manager: false, role: 5 })
+    const base = f.state.records[0]
+    f.state.records = Array.from({ length: 33 }, (_, i) => ({ ...base, id: i + 1, title: `AZ ${i + 1}`, translations: [{ languageCode: 'en', title: `English ${i + 1}`, body: null }, { languageCode: 'ru', title: `Русский ${i + 1}`, body: null }] }))
+    await f.page.reload(); await f.page.getByRole('button', { name: f.tr('moreCampaigns'), exact: true }).click()
+    await f.page.waitForFunction(() => document.querySelectorAll('.restaurant-campaign-card').length === 33)
+    const heldEnglish = { started: deferred(), release: deferred() }; f.state.readHold = heldEnglish
+    await uiLanguage(f, 'en'); await heldEnglish.started.promise
+    check(await f.page.locator('.restaurant-campaign-card').count(), 0, 'Old locale page is not shown while new locale is pending')
+    await uiLanguage(f, 'ru'); await f.page.getByRole('heading', { name: 'Русский 33', exact: true }).waitFor()
+    check(await f.page.locator('.restaurant-campaign-card').count(), 30, 'Locale change resets cursor to the first page')
+    f.state.records = f.state.records.map(row => ({ ...row, translations: [{ languageCode: 'en', title: `Fresh English ${row.id}`, body: null }] }))
+    await uiLanguage(f, 'en'); await f.page.getByRole('heading', { name: 'Fresh English 33', exact: true }).waitFor()
+    heldEnglish.release.resolve()
+    check(await f.page.locator('.restaurant-campaign-card').first().locator('h3').innerText(), 'Fresh English 33', 'Old EN response cannot overwrite fresh EN after EN/RU/EN ABA')
+    check(f.state.requests.filter(request => request.p.includes('/public/') && request.language === 'en').every(request => request.query === ''), true)
+    await f.close()
+  }
   {
     const f = await fixture(); await createDraft(f); f.state.drop = 'before'
     check(await f.page.evaluate(async () => (await fetch('/api/v1/files/upload', { method: 'POST' })).status), 404, 'Wrong plural route is not accepted by the mock API')
@@ -257,7 +363,7 @@ try {
     await f.page.locator('#campaign-image').setInputFiles({ name: 'qa.png', mimeType: 'image/png', buffer: png })
     await save(f); await f.page.getByText(f.tr('saved'), { exact: true }).waitFor()
     check(f.state.uploads, 1); check(f.state.writes[0].body.imageFileId, 72)
-    check(Object.keys(f.state.writes[0].body).sort(), ['body', 'imageFileId', 'requestId', 'title'])
+    check(Object.keys(f.state.writes[0].body).sort(), ['body', 'imageFileId', 'requestId', 'title', 'translations'])
     check(f.state.records.at(-1).isPublished, false)
     await f.close()
   }
@@ -309,6 +415,7 @@ try {
   }
   {
     const f = await fixture(); await createDraft(f, 'QA image recovery')
+    await f.page.getByRole('tab', { name: 'EN', exact: true }).click(); await f.page.locator('#campaign-title').fill('English image recovery')
     await f.page.locator('#campaign-image').setInputFiles({ name: 'qa.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jV0cAAAAASUVORK5CYII=', 'base64') })
     f.state.drop = 'after'; await save(f); await f.page.getByRole('button', { name: f.tr('check'), exact: true }).waitFor()
     const body = f.state.writes[0].body
@@ -319,11 +426,12 @@ try {
     check(f.state.writes.length, 1, 'Recovery reads the same intent without a new create')
     check(f.state.requests.some(request => request.method === 'DELETE'), false)
     check(f.state.records.at(-1).imageFileId, 72)
+    check(f.state.records.at(-1).translations, [{ languageCode: 'en', title: 'English image recovery', body: null }])
     await f.close()
   }
   {
     const f = await fixture(), hold = { started: deferred(), release: deferred(), completed: deferred() }
-    await createDraft(f, 'QA late create'); f.state.hold = hold
+    await createDraft(f, 'QA late create'); await f.page.getByRole('tab', { name: 'EN', exact: true }).click(); await f.page.locator('#campaign-title').fill('English late create'); f.state.hold = hold
     await save(f); await hold.started.promise
     check(await f.page.locator('.campaign-editor-form button[type=submit]').isDisabled(), true)
     check(f.state.writes.length, 1, 'Single-flight blocks repeat save')
@@ -334,6 +442,7 @@ try {
     await f.page.goto(origin + '/admin/restaurants/1/campaigns'); await f.page.getByRole('button', { name: f.tr('check'), exact: true }).click()
     await f.page.getByText(f.tr('recovered'), { exact: true }).waitFor()
     check(f.state.writes.length, 1); check(f.state.records.filter(row => row.title === 'QA late create').length, 1)
+    check(f.state.records.at(-1).translations, [{ languageCode: 'en', title: 'English late create', body: null }])
     await f.close()
   }
   for (const [language, width, theme] of [['az', 320, 'light'], ['en', 390, 'dark'], ['ru', 320, 'dark']]) {
@@ -359,11 +468,17 @@ try {
     await f.close()
   }
   {
-    const f = await fixture(); await f.page.locator('.campaign-management-list article').first().getByRole('button', { name: f.tr('edit'), exact: true }).click()
-    await f.page.locator('#campaign-title').fill('Unsent draft title'); f.state.records[0].version++
+    const f = await fixture({ language: 'en' }); await f.page.locator('.campaign-management-list article').first().getByRole('button', { name: f.tr('edit'), exact: true }).click()
+    await f.page.locator('#campaign-title').fill('Unsent draft title')
+    await f.page.getByRole('tab', { name: 'EN', exact: true }).click(); await f.page.locator('#campaign-title').fill('Unsent English')
+    f.state.records[0].version++; f.state.records[0].translations = [{ languageCode: 'en', title: 'Server English latest', body: null }]
     await f.page.getByRole('button', { name: f.tr('saveChanges'), exact: true }).click(); await f.page.getByText(f.tr('changed'), { exact: true }).waitFor()
-    check(await f.page.locator('#campaign-title').inputValue(), 'Unsent draft title'); check(await f.page.getByText(f.tr('saved'), { exact: true }).count(), 0)
+    check(await f.page.locator('#campaign-title').inputValue(), 'Unsent English')
+    check(await f.page.getByRole('tab', { name: 'EN', exact: true }).isDisabled(), true)
+    check(f.state.writes[0].body.title, 'Unsent draft title')
+    check(await f.page.getByText(f.tr('saved'), { exact: true }).count(), 0)
     await f.page.getByRole('button', { name: f.tr('check'), exact: true }).click(); await f.page.getByText(f.tr('reviewCurrent'), { exact: true }).waitFor(); check(await f.page.locator('#campaign-title').inputValue(), 'QA restaurant news')
+    await f.page.getByRole('tab', { name: 'EN', exact: true }).click(); check(await f.page.locator('#campaign-title').inputValue(), 'Server English latest')
     await f.close()
   }
   for (const role of [1, 2, 4, 5, 6]) { const f = await fixture({ role }); check(f.state.writes.length, 0); check(await f.page.locator('.campaign-editor-form').count(), 0); await f.close() }

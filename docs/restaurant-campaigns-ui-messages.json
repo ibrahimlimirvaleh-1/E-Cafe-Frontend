@@ -1,5 +1,7 @@
 {
   "az": {
+    "ui.restaurantCampaigns.optionalTranslation": "İstəyə bağlı tərcümə",
+    "ui.restaurantCampaigns.translationInvalid": "Mətni yoxlayın. Maksimum {{count}} simvol daxil edin.",
     "ui.restaurantCampaigns.heading": "Kampaniyalar",
     "ui.restaurantCampaigns.campaign": "Kampaniya və xəbər",
     "ui.restaurantCampaigns.more": "Ətraflı",
@@ -53,6 +55,8 @@
     "ui.restaurantCampaigns.reviewCurrent": "Serverdəki son vəziyyət yükləndi. Dəyişiklik etməzdən əvvəl nəzərdən keçirin."
   },
   "en": {
+    "ui.restaurantCampaigns.optionalTranslation": "Optional translation",
+    "ui.restaurantCampaigns.translationInvalid": "Check the text. Enter no more than {{count}} characters.",
     "ui.restaurantCampaigns.heading": "Campaigns",
     "ui.restaurantCampaigns.campaign": "Campaigns and news",
     "ui.restaurantCampaigns.more": "Read more",
@@ -106,6 +110,8 @@
     "ui.restaurantCampaigns.reviewCurrent": "The latest server state was loaded. Review it before changing anything."
   },
   "ru": {
+    "ui.restaurantCampaigns.optionalTranslation": "Необязательный перевод",
+    "ui.restaurantCampaigns.translationInvalid": "Проверьте текст. Максимум символов: {{count}}.",
     "ui.restaurantCampaigns.heading": "Акции",
     "ui.restaurantCampaigns.campaign": "Акции и новости",
     "ui.restaurantCampaigns.more": "Подробнее",
