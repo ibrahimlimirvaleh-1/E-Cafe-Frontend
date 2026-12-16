@@ -1,5 +1,5 @@
 import { i18n } from '../shared/i18n/i18n'
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, Route, Routes, useParams, useSearchParams } from 'react-router-dom'
 import type { ReactNode } from 'react'
@@ -11,6 +11,7 @@ import { adminModulePermissions, canAccessAdminModule } from '../shared/config/a
 import { AdminShell } from '../shared/layout/AdminShell'
 import { AuthShell } from '../shared/layout/AuthShell'
 import { SiteShell } from '../shared/layout/SiteShell'
+
 import { StaffShell } from '../shared/layout/StaffShell'
 import { AdminDashboardPage } from '../pages/admin/AdminDashboardPage'
 import { AdminModuleActionPage } from '../pages/admin/AdminModuleActionPage'
@@ -65,6 +66,7 @@ import { StitchFramePage } from '../pages/stitch/StitchFramePage'
 import { StitchIndexPage } from '../pages/stitch/StitchIndexPage'
 
 const customAdminRoutes = ['restaurants', 'contracts', 'restaurant-groups', 'staff', 'tables', 'categories', 'menu', 'inventory', 'inventory-movements', 'recipes', 'outbox', 'audit-logs', 'reservations', 'orders']
+const HolidayAppearancePage = lazy(() => import('../pages/admin/HolidayAppearancePage'))
 
 function RestaurantCatalogEntry() {
   const { user } = useAuth()
@@ -186,6 +188,7 @@ export function AppRouter() {
         }
       >
         <Route index element={<AdminDashboardEntry />} />
+        <Route path="appearance/holiday" element={<RequireAuth allowedRoleIds={[RoleIds.PlatformAdmin]}><Suspense fallback={null}><HolidayAppearancePage /></Suspense></RequireAuth>} />
         <Route path="announcements" element={<RequireAuth allowedRoleIds={[RoleIds.PlatformAdmin]}><AnnouncementsPage /></RequireAuth>} />
         <Route path="localization" element={<RequireAuth allowedRoleIds={[RoleIds.PlatformAdmin]}><LocalizationPage /></RequireAuth>} />
         <Route path="contracts">

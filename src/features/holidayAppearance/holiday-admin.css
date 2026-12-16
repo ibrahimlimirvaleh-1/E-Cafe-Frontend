@@ -1,0 +1,33 @@
+.holiday-admin { max-width: 1240px; padding-block: 28px 40px; container-type: inline-size; container-name: holiday-admin; }
+.holiday-admin-heading { margin-bottom: 24px; }
+.holiday-admin-heading > span { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--on-surface-variant); }
+.holiday-admin-heading h1 { font-size: 28px; margin: 10px 0 0; }
+.holiday-admin-layout { display: grid; grid-template-columns: minmax(260px, .8fr) minmax(0, 1.2fr); gap: 28px; align-items: start; }
+.holiday-settings-form { display: flex; flex-direction: column; gap: 12px; padding-block: 0 20px; }
+.holiday-settings-form > label { font-size: 13px; font-weight: 600; }
+.holiday-settings-form select { min-width: 0; width: 100%; min-height: 44px; padding: 10px 12px; color: var(--on-surface); background: var(--surface-lowest); border: 1px solid var(--outline-variant); border-radius: 6px; font: inherit; font-size: 14px; }
+.holiday-enable { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 52px; border-block-end: 1px solid var(--outline-variant); padding-block-end: 12px; margin-block-end: 8px; }
+.holiday-enable input { appearance: none; width: 42px; height: 24px; flex: 0 0 42px; margin: 0; background: var(--surface-high); border: 1px solid var(--outline-variant); border-radius: 20px; cursor: pointer; position: relative; }
+.holiday-enable input::before { content: ''; position: absolute; width: 16px; height: 16px; top: 3px; left: 3px; border-radius: 50%; background: var(--on-surface-variant); }
+.holiday-enable input:checked { background: var(--on-surface); }
+.holiday-enable input:checked::before { transform: translateX(18px); background: var(--surface-lowest); }
+.holiday-admin :is(select, input, button):focus-visible { outline: 2px solid var(--secondary); outline-offset: 3px; }
+.holiday-selected-summary { display: grid; grid-template-columns: 85px minmax(0, 1fr); align-items: center; gap: 12px; border-inline-start: 3px solid var(--secondary); padding: 4px 0 4px 12px; }
+.holiday-selected-summary img { width: 85px; height: 83px; object-fit: cover; border-radius: 5px; }
+.holiday-selected-summary strong { font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.holiday-selected-summary p, .holiday-draft-state { font-size: 13px; line-height: 1.7; color: var(--on-surface-variant); margin: 6px 0 0; }
+.holiday-settings-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.holiday-settings-actions .ui-button { white-space: normal; min-height: 44px; }
+.holiday-required { color: var(--error); font-size: 13px; margin: 0; }
+.holiday-preview-panel { min-width: 0; border-inline-start: 1px solid var(--outline-variant); padding-inline-start: 24px; }
+.holiday-preview-panel > h2 { font-size: 17px; display: flex; align-items: center; gap: 8px; margin: 0 0 12px; }
+.holiday-preview-modes { display: flex; gap: 4px; border-block-end: 1px solid var(--outline-variant); margin-block-end: 16px; }
+.holiday-preview-modes button { color: var(--on-surface-variant); min-height: 44px; padding: 9px 12px; border: 0; border-block-end: 2px solid transparent; background: transparent; cursor: pointer; font: inherit; font-size: 13px; }
+.holiday-preview-modes button[aria-pressed=true] { color: var(--on-surface); border-block-end-color: var(--on-surface); font-weight: 600; }
+.holiday-off-preview { min-height: 290px; display: grid; align-content: center; justify-items: center; gap: 16px; background: var(--surface-container-low); color: var(--on-surface-variant); }
+.holiday-saved-summary { border-block: 1px solid var(--outline-variant); margin-block-start: 16px; padding-block: 16px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.holiday-saved-summary :is(small, time) { color: var(--on-surface-variant); font-size: 12px; }
+.holiday-admin-message { border-inline-start: 3px solid var(--secondary); padding: 12px 16px; font-size: 14px; line-height: 1.7; margin: 0 0 20px; }
+@media (max-width: 900px) { .holiday-admin-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .holiday-preview-panel { padding: 20px 0 0; border-inline-start: 0; border-block-start: 1px solid var(--outline-variant); } }
+@container holiday-admin (max-width: 850px) { .holiday-admin-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .holiday-preview-panel { padding: 20px 0 0; border-inline-start: 0; border-block-start: 1px solid var(--outline-variant); } }
+@media (max-width: 600px) { .holiday-settings-form select { font-size: 16px; } .holiday-settings-actions { flex-direction: column; align-items: stretch; } .holiday-admin-heading h1 { font-size: 25px; } }

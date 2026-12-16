@@ -88,3 +88,5 @@ jobs:
         run: node scripts/restaurant-campaigns-contract-smoke.mjs
       - name: Verify campaign discovery, routing and email preference contracts
         run: node scripts/campaign-discovery-contract-smoke.mjs
+      - name: Verify holiday settings, whitelist, cache and locale contracts
+        run: node scripts/holiday-appearance-contract-smoke.mjs
