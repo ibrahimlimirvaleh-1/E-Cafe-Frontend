@@ -1,0 +1,257 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+import { campaignFixtureState, campaignFixtureRead, campaignFixtureMutation, campaignFixtureProfile, campaignFixtureToken, fixtureRestaurant } from './restaurant-campaigns-fixtures.mjs'
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright')
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe' })
+const origin = 'http://127.0.0.1:59990', dist = path.resolve('dist'), shots = path.join(dist, 'restaurant-campaigns')
+fs.mkdirSync(shots, { recursive: true })
+const catalogs = Object.fromEntries(['az', 'en', 'ru'].map(l => [l, JSON.parse(fs.readFileSync('src/shared/i18n/catalog/' + l + '.json'))]))
+let checks = 0, screenshots = 0
+const check = (a, b, why) => { assert.deepEqual(a, b, why); checks++ }, deferred = () => { let resolve; const promise = new Promise(r => resolve = r); return { promise, resolve } }
+async function fixture({ role = 3, language = 'az', manager = true, width = 1440, deviceScaleFactor = 1 } = {}) {
+  const state = Object.assign(campaignFixtureState(), { role, requests: [], writes: [], uploads: 0, imageHeaders: [], errors: [], failRead: false, failWrite: '', drop: '', hold: null, readHold: null, imageHold: null, brokenImage: false })
+  const context = await browser.newContext({ viewport: { width, height: 1050 }, deviceScaleFactor, reducedMotion: 'reduce' })
+  await context.addInitScript(l => localStorage.setItem('ecafe.language', l), language)
+  await context.routeWebSocket('**/hubs/user-events*', socket => socket.onMessage(raw => { if (String(raw).includes('protocol')) socket.send('{}\x1e') }))
+  const json = (route, data) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data }) }), fail = (route, status, code) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ code, message: 'Synthetic test response' }) })
+  await context.route('**/*', async route => {
+    const request = route.request(), url = new URL(request.url()), p = url.pathname
+    if (url.origin !== origin) return route.abort()
+    if (p.endsWith('/negotiate')) return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ negotiateVersion: 1, connectionId: 'mock', connectionToken: 'mock', availableTransports: [{ transport: 'WebSockets', transferFormats: ['Text', 'Binary'] }] }) })
+    if (p.startsWith('/api/')) {
+      if (/\/user\/(refresh|login)$/.test(p)) return state.role ? json(route, { accessToken: campaignFixtureToken(state.role) }) : fail(route, 401, 'SessionInvalid')
+      if (p.endsWith('/profile')) return json(route, campaignFixtureProfile(state.role))
+      if (p.includes('/localization/preference')) return json(route, { language })
+      if (p.includes('/localization/dictionaries/')) return json(route, { language, version: 'mock', messages: {} })
+      if (p.endsWith('/announcements/pending')) return json(route, { roleId: state.role, restaurantId: state.role === 3 ? 1 : null, items: [], hasMore: false })
+      if (p.endsWith('/notifications/paged')) return json(route, { items: [], pageIndex: 1, totalPages: 0, totalCount: 0, hasPreviousPage: false, hasNextPage: false })
+      if (p.endsWith('/unread-count')) return json(route, { count: 0 })
+      if (p === '/api/v1/files/upload') { state.uploads++; return json(route, { id: state.nextFileId++, fileName: 'qa.png' }) }
+      const match = p.match(/^\/api\/v1\/(public\/)?restaurants\/(\d+)\/campaigns(?:\/(.*))?$/)
+      if (match) {
+        const publicRead = Boolean(match[1]), rid = Number(match[2]), suffix = match[3] || '', get = request.method() === 'GET'
+        state.requests.push({ p, method: request.method(), query: url.search })
+        if (rid !== 1 && !publicRead || !publicRead && state.role !== 3) return fail(route, 403, 'AccessDenied')
+        if (suffix.endsWith('/image')) {
+          state.imageHeaders.push(request.headers())
+          const id = Number(suffix.split('/')[0]), row = state.records.find(r => r.id === id)
+          if (state.brokenImage || !row || publicRead && !row.isPublished || !publicRead && !request.headers().authorization) return fail(route, 404, 'CampaignNotFound')
+          if (state.imageHold) { const hold = state.imageHold; state.imageHold = null; hold.started.resolve(); await hold.release.promise }
+          return route.fulfill({ contentType: 'image/jpeg', body: fs.readFileSync(process.env.CAMPAIGN_PREVIEW_PHOTO || path.join(dist, 'ecafe-icon.png')) }).catch(() => {})
+        }
+        if (publicRead && suffix) return fail(route, 404, 'CampaignNotFound')
+        if (get && state.failRead) return fail(route, 503, 'Unavailable')
+        if (get && !suffix) {
+          const result = campaignFixtureRead(state, publicRead, Number(url.searchParams.get('beforeId') || Infinity), rid)
+          if (state.readHold && rid === 1) { const hold = state.readHold; state.readHold = null; hold.started.resolve(); await hold.release.promise }
+          return json(route, result).catch(() => {})
+        }
+        if (get && suffix.startsWith('by-request/')) { const receipt = state.receipts.get(suffix.split('/').at(-1)); return receipt ? json(route, state.records.find(r => r.id === receipt.id)) : fail(route, 404, 'CampaignNotFound') }
+        if (get) { const row = state.records.find(r => r.id === Number(suffix)); return row ? json(route, row) : fail(route, 404, 'CampaignNotFound') }
+        const body = request.postDataJSON(); state.writes.push({ p, body })
+        const writeHold = state.hold; state.hold = null
+        if (writeHold) { writeHold.started.resolve(); await writeHold.release.promise }
+        if (state.failWrite) return fail(route, state.failWrite === 'CampaignInvalid' ? 400 : 409, state.failWrite)
+        if (state.drop === 'before') return route.abort()
+        const result = campaignFixtureMutation(state, request.method(), suffix, body)
+        writeHold?.completed.resolve()
+        if (state.drop === 'after') return route.abort()
+        return (result.status ? fail(route, result.status, result.code) : json(route, result.data)).catch(() => {})
+      }
+      if (p === '/api/v1/public/restaurants/1' || p === '/api/v1/restaurants/1') return json(route, fixtureRestaurant)
+      if (p === '/api/v1/public/restaurants/2') return json(route, { ...fixtureRestaurant, id: 2, name: 'QA second restaurant' })
+      if (p.endsWith('/restaurants/1/menu') || p.endsWith('/restaurants/1/tables')) return json(route, [])
+      return json(route, [])
+    }
+    let file
+    if (p === '/fixture-restaurant.png') file = process.env.CAMPAIGN_PREVIEW_RESTAURANT_PHOTO || path.join(dist, 'ecafe-icon.png')
+    else file = path.resolve(dist, path.extname(p) ? p.slice(1) : 'index.html')
+    if (!file || !fs.existsSync(file)) return route.fulfill({ status: 404 })
+    return route.fulfill({ body: fs.readFileSync(file), contentType: { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg' }[path.extname(file)] || 'application/octet-stream' })
+  })
+  const page = await context.newPage(); page.setDefaultTimeout(10000); page.on('pageerror', e => state.errors.push(e.message))
+  await page.goto(origin + (manager ? '/admin/restaurants/1/campaigns' : '/restaurants/1'))
+  const tr = key => catalogs[language]['ui.restaurantCampaigns.' + key]
+  if (manager && role === 3) await page.locator('.campaign-management-list article').first().waitFor()
+  if (!manager) await page.locator('.restaurant-campaign-card').first().waitFor()
+  return { page, context, state, tr, async close() { await context.close(); check(state.errors, []) } }
+}
+async function createDraft(f, title = 'QA new draft') { await f.page.getByRole('button', { name: f.tr('new'), exact: true }).click(); await f.page.locator('#campaign-title').fill(title); await f.page.locator('#campaign-description').fill('Plain description for the QA draft.') }
+async function save(f) { await f.page.getByRole('button', { name: f.tr('saveDraft'), exact: true }).click() }
+async function capture(f, name) {
+  await f.page.evaluate(async () => {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    await Promise.all(document.getAnimations().filter(animation => Number.isFinite(animation.effect?.getComputedTiming().endTime)).map(animation => animation.finished.catch(() => {})))
+  })
+  await f.page.screenshot({ path: path.join(shots, name + '.png'), fullPage: true }); screenshots++
+  check(await f.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, 'No horizontal overflow')
+  check((await f.page.locator('main').innerText()).includes('ui.restaurantCampaigns.'), false)
+}
+try {
+  for (const drop of ['before', 'after', 'conflict']) {
+    const f = await fixture();
+    const row = f.page.locator('.campaign-management-list article').first();
+    await row.getByRole('button', { name: f.tr('unpublish'), exact: true }).click();
+    if (drop === 'conflict') f.state.records[0].version++; else f.state.drop = drop;
+    await f.page.locator('.campaign-publish-confirm').getByRole('button', { name: f.tr('confirm'), exact: true }).click();
+    await f.page.getByRole('button', { name: f.tr('check'), exact: true }).waitFor();
+    f.state.drop = '';
+    await f.page.locator('.campaign-publish-confirm').getByRole('button', { name: f.tr('cancel'), exact: true }).click();
+    await f.page.getByRole('button', { name: f.tr('check'), exact: true }).click();
+    await f.page.getByText(f.tr('reviewCurrent'), { exact: true }).waitFor();
+    check(await f.page.locator('.campaign-publish-confirm').count(), 0, 'Recovery retires the stale publication confirmation');
+    check(f.state.writes.length, 1, 'Checking an uncertain publication never sends a write');
+    check(await f.page.locator('#campaign-title').inputValue(), 'QA restaurant news');
+    await f.close();
+  }
+  for (const language of ['az', 'en', 'ru']) {
+    const f = await fixture({ language, manager: false, role: 5 })
+    check(await f.page.locator('.restaurant-campaign-card').count(), 2)
+    check(await f.page.locator('.restaurant-campaign-card.text-only img').count(), 0)
+    check(await f.page.getByRole('link', { name: f.tr('manage'), exact: true }).count(), 0)
+    for (const width of [320, 390, 1440]) for (const theme of ['light', 'dark']) { await f.page.setViewportSize({ width, height: 1050 }); await f.page.evaluate(t => document.documentElement.dataset.theme = t, theme); await capture(f, `public-${language}-${width}-${theme}`) }
+    await f.page.locator('.restaurant-campaign-reading summary').click(); check(await f.page.locator('.restaurant-campaign-reading details').evaluate(el => el.open), true)
+    check(await f.page.locator('.restaurant-profile-navigation button').count(), 2)
+    await f.close()
+  }
+  {
+    const f = await fixture(); await createDraft(f)
+    await f.page.locator('#campaign-title').fill(' '); await save(f); check(f.state.writes.length, 0); check(await f.page.locator('#campaign-title').evaluate(el => el === document.activeElement), true)
+    await f.page.locator('#campaign-title').fill('x'.repeat(121)); await save(f); check(f.state.writes.length, 0)
+    await f.page.locator('#campaign-title').fill('QA new draft'); await f.page.locator('#campaign-description').fill('x'.repeat(601)); await save(f); check(f.state.writes.length, 0)
+    await f.page.locator('#campaign-description').fill('Plain description.')
+    await f.page.locator('#campaign-image').setInputFiles({ name: 'unsafe.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg/>') }); await save(f); check(f.state.uploads, 0); check(f.state.writes.length, 0)
+    await f.page.locator('#campaign-image').setInputFiles([]); await f.page.getByRole('button', { name: f.tr('preview'), exact: true }).click(); await f.page.locator('.campaign-editor-preview .restaurant-campaign-card').waitFor()
+    check(f.state.writes.length, 0, 'Preview does not publish or save')
+    await capture(f, 'manager-draft-az-1440')
+    await save(f); await f.page.getByText(f.tr('saved'), { exact: true }).waitFor(); check(f.state.writes.length, 1); check(f.state.records.at(-1).isPublished, false)
+    const row = f.page.locator('.campaign-management-list article').filter({ hasText: 'QA new draft' })
+    await row.getByRole('button', { name: f.tr('publish'), exact: true }).click(); check(await f.page.locator('.campaign-publish-confirm h2').evaluate(el => el === document.activeElement), true)
+    await f.page.keyboard.press('Escape'); check(await f.page.locator('.campaign-publish-confirm').count(), 0)
+    check(await row.getByRole('button', { name: f.tr('publish'), exact: true }).evaluate(el => el === document.activeElement), true)
+    await row.getByRole('button', { name: f.tr('publish'), exact: true }).click()
+    await f.page.getByRole('button', { name: f.tr('confirm'), exact: true }).click(); await f.page.getByText(f.tr('published'), { exact: true }).waitFor(); check(f.state.records.at(-1).isPublished, true)
+    await row.getByRole('button', { name: f.tr('unpublish'), exact: true }).click(); await f.page.getByRole('button', { name: f.tr('confirm'), exact: true }).click(); await f.page.getByText(f.tr('unpublished'), { exact: true }).waitFor(); check(f.state.records.at(-1).isPublished, false)
+    check(campaignFixtureRead(f.state, true).items.some(r => r.title === 'QA new draft'), false)
+    await f.close()
+  }
+  {
+    const f = await fixture(); await createDraft(f, 'QA image draft')
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jV0cAAAAASUVORK5CYII=', 'base64')
+    await f.page.locator('#campaign-image').setInputFiles({ name: 'qa.png', mimeType: 'image/png', buffer: png })
+    await save(f); await f.page.getByText(f.tr('saved'), { exact: true }).waitFor()
+    check(f.state.uploads, 1); check(f.state.writes[0].body.imageFileId, 72)
+    check(Object.keys(f.state.writes[0].body).sort(), ['body', 'imageFileId', 'requestId', 'title'])
+    check(f.state.records.at(-1).isPublished, false)
+    await f.close()
+  }
+  {
+    const f = await fixture(), hold = { started: deferred(), release: deferred() }
+    f.state.imageHold = hold
+    await f.page.locator('.campaign-management-list article').filter({ hasText: 'QA breakfast campaign' }).getByRole('button', { name: f.tr('edit'), exact: true }).click()
+    await hold.started.promise; await f.page.locator('#campaign-title').fill('Typed while photo is loading')
+    hold.release.resolve(); await f.page.getByRole('button', { name: f.tr('preview'), exact: true }).click()
+    await f.page.locator('.campaign-editor-preview img').waitFor()
+    check(await f.page.locator('#campaign-title').inputValue(), 'Typed while photo is loading', 'Late photo cannot rehydrate or erase draft text')
+    check(f.state.imageHeaders.some(h => h.authorization?.startsWith('Bearer ')), true, 'Manager photo uses authenticated blob request')
+    await f.page.getByRole('button', { name: f.tr('removeImage'), exact: true }).click(); check(await f.page.locator('.campaign-editor-preview img').count(), 0)
+    await f.close()
+  }
+  {
+    const f = await fixture(); await createDraft(f); f.state.failWrite = 'CampaignInvalid'
+    await save(f); await f.page.getByText(f.tr('invalid'), { exact: true }).waitFor()
+    check(await f.page.locator('#campaign-title').inputValue(), 'QA new draft'); check(await f.page.locator('#campaign-title').isEnabled(), true)
+    check(f.state.records.length, 2); check(await f.page.getByText(f.tr('saved'), { exact: true }).count(), 0)
+    f.state.failWrite = ''; await save(f); await f.page.getByText(f.tr('saved'), { exact: true }).waitFor(); check(f.state.records.length, 3)
+    await f.close()
+  }
+  {
+    const f = await fixture({ manager: false, role: 5 }); f.state.brokenImage = true; await f.page.reload()
+    await f.page.waitForFunction(() => document.querySelectorAll('.restaurant-campaign-card.text-only').length === 2)
+    check(await f.page.locator('.restaurant-campaign-photo').count(), 0, 'Failed photo collapses to real text-only content')
+    f.state.failRead = true; await f.page.reload(); await f.page.getByText(f.tr('loadFailed'), { exact: true }).waitFor(); check(await f.page.locator('.restaurant-profile-navigation button').count(), 2)
+    f.state.failRead = false; f.state.records = []; await f.page.getByRole('button', { name: f.tr('retry'), exact: true }).click(); await f.page.getByText(f.tr('empty'), { exact: true }).waitFor()
+    check(await f.page.locator('.restaurant-campaign-card').count(), 0)
+    await f.close()
+  }
+  {
+    const f = await fixture({ manager: false, role: 5 }), hold = { started: deferred(), release: deferred() }
+    f.state.records.push({ ...f.state.records[0], id: 9, restaurantId: 2, title: 'Only the second restaurant' }); f.state.readHold = hold
+    await f.page.reload(); await hold.started.promise
+    await f.page.evaluate(() => { history.pushState({ ...history.state, key: 'qa-next' }, '', '/restaurants/2'); dispatchEvent(new PopStateEvent('popstate', { state: history.state })) })
+    await f.page.getByRole('heading', { name: 'Only the second restaurant', exact: true }).waitFor(); hold.release.resolve()
+    check(await f.page.locator('.restaurant-campaign-card').count(), 1); check(await f.page.locator('.restaurant-campaign-card h3').innerText(), 'Only the second restaurant')
+    await f.close()
+  }
+  for (const drop of ['before', 'after']) {
+    const f = await fixture(); await createDraft(f); f.state.drop = drop; await save(f); await f.page.getByRole('button', { name: f.tr('check'), exact: true }).waitFor()
+    const id = f.state.writes[0].body.requestId; check(await f.page.getByText(f.tr('saved'), { exact: true }).count(), 0)
+    f.state.drop = ''; await f.page.reload(); await f.page.getByRole('button', { name: f.tr('check'), exact: true }).click()
+    if (drop === 'before') { await f.page.getByRole('button', { name: f.tr('retrySame'), exact: true }).click(); check(f.state.writes.at(-1).body.requestId, id) }
+    await f.page.getByText(f.tr('recovered'), { exact: true }).waitFor(); check(f.state.records.filter(r => r.title === 'QA new draft').length, 1)
+    await f.close()
+  }
+  {
+    const f = await fixture(); await createDraft(f, 'QA image recovery')
+    await f.page.locator('#campaign-image').setInputFiles({ name: 'qa.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jV0cAAAAASUVORK5CYII=', 'base64') })
+    f.state.drop = 'after'; await save(f); await f.page.getByRole('button', { name: f.tr('check'), exact: true }).waitFor()
+    const body = f.state.writes[0].body
+    check(body.imageFileId, 72); check(f.state.records.filter(row => row.title === body.title).length, 1)
+    f.state.drop = ''; await f.page.reload(); await f.page.getByRole('button', { name: f.tr('check'), exact: true }).click()
+    await f.page.getByText(f.tr('recovered'), { exact: true }).waitFor()
+    check(f.state.uploads, 1, 'Unknown image create is recovered without reupload')
+    check(f.state.writes.length, 1, 'Recovery reads the same intent without a new create')
+    check(f.state.requests.some(request => request.method === 'DELETE'), false)
+    check(f.state.records.at(-1).imageFileId, 72)
+    await f.close()
+  }
+  {
+    const f = await fixture(), hold = { started: deferred(), release: deferred(), completed: deferred() }
+    await createDraft(f, 'QA late create'); f.state.hold = hold
+    await save(f); await hold.started.promise
+    check(await f.page.locator('.campaign-editor-form button[type=submit]').isDisabled(), true)
+    check(f.state.writes.length, 1, 'Single-flight blocks repeat save')
+    await f.page.evaluate(() => { history.pushState({ ...history.state, key: 'foreign' }, '', '/admin/restaurants/2/campaigns'); dispatchEvent(new PopStateEvent('popstate', { state: history.state })) })
+    await f.page.getByText(f.tr('denied'), { exact: true }).waitFor(); hold.release.resolve(); await hold.completed.promise
+    check(await f.page.locator('.campaign-editor-form').count(), 0)
+    check(await f.page.getByText(f.tr('saved'), { exact: true }).count(), 0, 'Late write cannot announce success in another scope')
+    await f.page.goto(origin + '/admin/restaurants/1/campaigns'); await f.page.getByRole('button', { name: f.tr('check'), exact: true }).click()
+    await f.page.getByText(f.tr('recovered'), { exact: true }).waitFor()
+    check(f.state.writes.length, 1); check(f.state.records.filter(row => row.title === 'QA late create').length, 1)
+    await f.close()
+  }
+  for (const [language, width, theme] of [['az', 320, 'light'], ['en', 390, 'dark'], ['ru', 320, 'dark']]) {
+    const f = await fixture({ language, width }); await createDraft(f)
+    await f.page.evaluate(t => document.documentElement.dataset.theme = t, theme)
+    await f.page.getByRole('button', { name: f.tr('preview'), exact: true }).click()
+    await capture(f, `manager-${language}-${width}-${theme}`)
+    check(await f.page.locator('.campaign-editor-form button[type=submit]').boundingBox().then(box => box.height >= 44), true)
+    await f.close()
+  }
+  {
+    const f = await fixture({ manager: false, role: 5, width: 720, deviceScaleFactor: 2 })
+    const base = f.state.records[0]
+    f.state.records = Array.from({ length: 33 }, (_, index) => ({ ...base, id: index + 1, title: 'LongWord'.repeat(15), body: '<script>window.__campaignInjected=true</script>' + ' Plain text.'.repeat(46) }))
+    await f.page.reload(); await f.page.getByRole('button', { name: f.tr('moreCampaigns'), exact: true }).waitFor()
+    check(await f.page.locator('.restaurant-campaign-card').count(), 30)
+    await f.page.getByRole('button', { name: f.tr('moreCampaigns'), exact: true }).click()
+    await f.page.waitForFunction(() => document.querySelectorAll('.restaurant-campaign-card').length === 33)
+    check(f.state.requests.some(request => request.query === '?beforeId=4'), true)
+    check(await f.page.locator('.restaurant-campaign-card').count(), 33)
+    check(await f.page.evaluate(() => window.__campaignInjected === undefined), true, 'Content stays escaped plain text')
+    check(await f.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, '200-percent-equivalent 720 CSS-pixel layout with long content fits')
+    await f.close()
+  }
+  {
+    const f = await fixture(); await f.page.locator('.campaign-management-list article').first().getByRole('button', { name: f.tr('edit'), exact: true }).click()
+    await f.page.locator('#campaign-title').fill('Unsent draft title'); f.state.records[0].version++
+    await f.page.getByRole('button', { name: f.tr('saveChanges'), exact: true }).click(); await f.page.getByText(f.tr('changed'), { exact: true }).waitFor()
+    check(await f.page.locator('#campaign-title').inputValue(), 'Unsent draft title'); check(await f.page.getByText(f.tr('saved'), { exact: true }).count(), 0)
+    await f.page.getByRole('button', { name: f.tr('check'), exact: true }).click(); await f.page.getByText(f.tr('reviewCurrent'), { exact: true }).waitFor(); check(await f.page.locator('#campaign-title').inputValue(), 'QA restaurant news')
+    await f.close()
+  }
+  for (const role of [1, 2, 4, 5, 6]) { const f = await fixture({ role }); check(f.state.writes.length, 0); check(await f.page.locator('.campaign-editor-form').count(), 0); await f.close() }
+  console.log(`PASS ${checks} campaign browser assertions; ${screenshots} screenshots (mock API, actual built app)`)
+} finally { await browser.close() }

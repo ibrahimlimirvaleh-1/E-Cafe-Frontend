@@ -84,3 +84,5 @@ jobs:
         run: node scripts/preselection-staff-ui-contract-smoke.mjs
       - name: Verify public catalog filter contracts
         run: node scripts/catalog-filters-contract-smoke.mjs
+      - name: Verify restaurant campaign contracts and recovery
+        run: node scripts/restaurant-campaigns-contract-smoke.mjs
