@@ -15,6 +15,7 @@ import { formatWorkingHoursSummary, getRestaurantOpenState } from '../../shared/
 import './restaurant-profile.css'
 import { RestaurantPhotoDialog } from './RestaurantPhotoDialog'
 import { RestaurantCampaignsSection } from '../../features/restaurantCampaigns/RestaurantCampaignsSection'
+import { CampaignProfileTeaser } from '../../features/restaurantCampaigns/CampaignProfileTeaser'
 
 type ProfilePanel = 'tables' | 'menu'
 
@@ -29,7 +30,9 @@ export function RestaurantProfilePage() {
   const [activePanel, setActivePanel] = useState<ProfilePanel>('tables')
   const [activeCategoryId, setActiveCategoryId] = useState('')
   const [photoOpen, setPhotoOpen] = useState(false)
-  const { data: restaurant } = useAsyncData<Restaurant | null>(() => ecafeApi.restaurants.detail(restaurantId), null, [restaurantId, language])
+  const { data: profileData } = useAsyncData<{ restaurant: Restaurant | null; language: string }>(async () => ({ restaurant: await ecafeApi.restaurants.detail(restaurantId), language }), { restaurant: null, language: '' }, [restaurantId, language])
+  const restaurant = profileData.restaurant
+  const latestCampaign = profileData.language === language && restaurant?.id === restaurantId ? restaurant.campaigns?.latest : null
   const { data: tables, isLoading: tablesLoading } = useAsyncData(() => ecafeApi.tables.listPublic(restaurantId), [], [restaurantId, language])
   const { data: menuData, isLoading: menuLoading } = useAsyncData(
     () => ecafeApi.menu.publicMenu(restaurantId),
@@ -75,6 +78,7 @@ export function RestaurantProfilePage() {
           {restaurant.rating > 0 ? <span className="restaurant-profile-rating"><Star size={16} fill="currentColor" aria-hidden="true" />{restaurant.rating} {i18n.t('ui.pages.customer.restaurant_profile_page.reytinq_ad3719')}</span> : null}
         </div>
       </section>
+      {latestCampaign ? <CampaignProfileTeaser title={latestCampaign.title} target={`#campaign-${latestCampaign.id}`} /> : null}
       <section className="restaurant-profile-information" aria-label={i18n.t('ui.pages.customer.restaurant_profile_page.restoran_profili_76281b')}>
         <div className="restaurant-profile-contact">
           <div className="restaurant-profile-address" title={restaurant.address}><MapPin size={19} aria-hidden="true" /><div><small>{i18n.t('ui.restaurantProfile.address')}</small><span>{restaurant.address}</span></div></div>

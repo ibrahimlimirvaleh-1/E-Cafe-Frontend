@@ -1,0 +1,27 @@
+.campaign-discovery-badge { position: absolute; inset-block-start: 10px; inset-inline-start: 10px; display: inline-flex; align-items: center; gap: 5px; max-width: calc(100% - 20px); min-height: 28px; padding: 5px 8px; border: 1px solid var(--outline-variant); border-radius: 6px; background: var(--surface-lowest); color: var(--on-surface); font-size: 11px; font-weight: 600; line-height: 1.4; }
+.campaign-discovery-badge svg { color: var(--secondary); flex: none; }
+.campaign-discovery-badge span { min-width: 0; overflow-wrap: anywhere; }
+.campaign-profile-teaser { display: flex; align-items: center; gap: 12px; padding: 12px 0; margin: 14px 0; border-block: 1px solid var(--outline-variant); }
+.campaign-profile-teaser-icon { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 6px; background: var(--warning-bg); color: var(--secondary); }
+.campaign-profile-teaser-copy { min-width: 0; flex: 1; }
+.campaign-profile-teaser-copy small { display: block; margin-bottom: 4px; color: var(--on-surface-variant); font-size: 12px; line-height: 1.5; }
+.campaign-profile-teaser-copy strong { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.campaign-profile-teaser > a { display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: none; min-height: 44px; font-size: 13px; font-weight: 600; }
+.campaign-profile-teaser > a:focus-visible { outline: 2px solid var(--secondary); outline-offset: 3px; }
+@media (max-width: 500px) {
+  .campaign-profile-teaser { flex-wrap: wrap; gap: 8px 10px; }
+  .campaign-profile-teaser-copy { flex-basis: calc(100% - 46px); }
+  .campaign-profile-teaser > a { margin-inline-start: 46px; justify-content: flex-start; }
+}
+.restaurant-card-media { position: relative; }
+.restaurant-campaign-card[id] { scroll-margin-top: 110px; }
+.restaurant-campaign-card[id]:focus-visible { outline: 2px solid var(--on-surface); outline-offset: 4px; }
+.campaign-email-preferences { padding: 24px 0; margin-block: 20px; border-block: 1px solid var(--outline-variant); }
+.campaign-email-preferences h2 { display: flex; align-items: center; gap: 10px; font-size: 20px; margin: 0 0 10px; }
+.campaign-email-preferences p { max-width: 720px; line-height: 1.6; overflow-wrap: anywhere; }
+.campaign-email-toggle { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; }
+.campaign-email-toggle input { width: 18px; height: 18px; flex: 0 0 18px; accent-color: var(--on-surface); }
+.campaign-email-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.campaign-email-feedback { border-inline-start: 3px solid var(--outline-variant); padding-inline-start: 12px; }
+.campaign-email-unsubscribe { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; overflow-wrap: anywhere; }
+.campaign-email-unsubscribe h1 { font-size: 24px; }

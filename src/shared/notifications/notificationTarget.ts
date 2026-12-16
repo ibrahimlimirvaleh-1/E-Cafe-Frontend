@@ -9,7 +9,8 @@ function parsePayload(payloadJson?: string) {
   }
 
   try {
-    return JSON.parse(payloadJson) as Record<string, unknown>
+    const value: unknown = JSON.parse(payloadJson)
+    return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
   } catch {
     return {}
   }
@@ -33,6 +34,15 @@ export function getNotificationTarget(notification: NotificationItem, user?: Cur
   const payloadRestaurantId = valueAsString(payload.restaurantId || payload.RestaurantId)
   const notificationRestaurantId = valueAsString(notification.restaurantId)
   const restaurantId = payloadRestaurantId || notificationRestaurantId
+
+  if (notification.typeId === 39 || notification.typeName?.toLowerCase() === 'restaurantcampaignpublished' || notification.relatedEntityType?.toLowerCase() === 'campaignpublication') {
+    const positive = (value: unknown) => typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 2147483647
+    if (!positive(payload.restaurantId) || !positive(payload.campaignId) || !positive(payload.publicationId) ||
+      notification.relatedEntityType?.toLowerCase() !== 'campaignpublication' ||
+      String(notification.relatedEntityId) !== String(payload.publicationId) ||
+      (notificationRestaurantId && notificationRestaurantId !== payloadRestaurantId)) return ''
+    return `/restaurants/${payload.restaurantId}#campaign-${payload.campaignId}`
+  }
 
   if (payload.section === 'order-cancellation-request') {
     if (payloadRestaurantId && notificationRestaurantId && payloadRestaurantId !== notificationRestaurantId) return ''

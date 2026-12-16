@@ -39,6 +39,7 @@ import { StaffCreatePage, StaffManagementPage } from '../pages/admin/StaffManage
 import { TableCreatePage, TablesManagementPage } from '../pages/admin/TablesManagementPage'
 import { AuthPage } from '../pages/auth/AuthPage'
 import { ConfirmEmailChangePage } from '../pages/auth/ConfirmEmailChangePage'
+import { CampaignEmailUnsubscribePage } from '../pages/auth/CampaignEmailUnsubscribePage'
 import { ForgotPasswordPage } from '../pages/auth/ForgotPasswordPage'
 import { ResetPasswordPage } from '../pages/auth/ResetPasswordPage'
 import { SetPasswordPage } from '../pages/auth/SetPasswordPage'
@@ -168,6 +169,7 @@ export function AppRouter() {
 
       <Route element={<AuthShell />}>
         <Route path="confirm-email-change" element={<ConfirmEmailChangePage />} />
+        <Route path="campaign-email/unsubscribe" element={<CampaignEmailUnsubscribePage />} />
         <Route path="login" element={<AuthPage mode="login" />} />
         <Route path="register" element={<AuthPage mode="register" />} />
         <Route path="set-password" element={<SetPasswordPage />} />

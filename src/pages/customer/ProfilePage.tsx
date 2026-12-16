@@ -4,6 +4,7 @@ import { LogOut, Mail, MonitorSmartphone, Save } from 'lucide-react'
 import { type FormEvent, useEffect, useState } from 'react'
 import type { UserSession } from '../../entities/types'
 import { EmployeeMobileDownload } from '../../features/mobileDownload/EmployeeMobileDownload'
+import { CampaignEmailPreferences } from '../../features/restaurantCampaigns/CampaignEmailPreferences'
 import { ecafeApi } from '../../shared/api/ecafeApi'
 import { normalizeCaughtApiError, type ApiErrorDetail } from '../../shared/api/httpClient'
 import { useAuth } from '../../shared/auth/AuthContext'
@@ -203,6 +204,7 @@ export function ProfilePage() {
       </section>
 
       <EmployeeMobileDownload />
+      <CampaignEmailPreferences />
 
       <div className="admin-grid profile-account-grid">
         <form className="admin-panel profile-account-form" onSubmit={handleProfileSubmit}>

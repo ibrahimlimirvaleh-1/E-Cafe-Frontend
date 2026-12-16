@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import type { Restaurant } from '../../entities/types'
+import { CampaignDiscoveryBadge } from '../../features/restaurantCampaigns/CampaignDiscoveryBadge'
 import { catalogApi } from '../../features/restaurantCatalog/catalogApi'
 import { canonicalDeposit, catalogQuery, emptyCatalogFilters, validateCatalogFilters } from '../../features/restaurantCatalog/catalogFilters'
 import type { CatalogFilterState } from '../../features/restaurantCatalog/CatalogFilterState'
@@ -132,7 +133,7 @@ export function RestaurantCatalogPage() {
             const url = `/restaurants/${restaurant.id}`
             const hours = restaurant.todayWorkingHours
             return <article className="restaurant-card" key={restaurant.id}>
-              <Link className="restaurant-card-media" to={url} aria-label={t('ui.restaurant.view', { name: restaurant.name })}><CatalogPhoto src={restaurant.image} alt={restaurant.name} /></Link>
+              <Link className="restaurant-card-media" to={url} aria-label={`${t('ui.restaurant.view', { name: restaurant.name })}${restaurant.campaigns?.activeCount ? ` · ${t('ui.campaignDiscovery.badge')}` : ''}`}><CatalogPhoto src={restaurant.image} alt={restaurant.name} />{restaurant.campaigns?.activeCount ? <CampaignDiscoveryBadge /> : null}</Link>
               <div className="restaurant-card-body">
                 <p className="catalog-card-group" title={restaurant.restaurantGroupName || undefined}>{restaurant.restaurantGroupName || '\u00a0'}</p>
                 <h2><Link to={url} title={restaurant.name}>{restaurant.name}</Link></h2>

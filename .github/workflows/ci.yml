@@ -86,3 +86,5 @@ jobs:
         run: node scripts/catalog-filters-contract-smoke.mjs
       - name: Verify restaurant campaign contracts and recovery
         run: node scripts/restaurant-campaigns-contract-smoke.mjs
+      - name: Verify campaign discovery, routing and email preference contracts
+        run: node scripts/campaign-discovery-contract-smoke.mjs

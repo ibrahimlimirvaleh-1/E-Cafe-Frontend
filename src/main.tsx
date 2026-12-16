@@ -1,4 +1,5 @@
 import './features/emailChange/confirmationToken'
+import './features/restaurantCampaigns/campaignUnsubscribeToken'
 import './features/passwordLink/passwordLinkToken'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
