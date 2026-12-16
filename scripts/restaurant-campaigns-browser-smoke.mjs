@@ -39,7 +39,7 @@ async function fixture({ role = 3, language = 'az', manager = true, width = 1440
           const id = Number(suffix.split('/')[0]), row = state.records.find(r => r.id === id)
           if (state.brokenImage || !row || publicRead && !row.isPublished || !publicRead && !request.headers().authorization) return fail(route, 404, 'CampaignNotFound')
           if (state.imageHold) { const hold = state.imageHold; state.imageHold = null; hold.started.resolve(); await hold.release.promise }
-          return route.fulfill({ contentType: 'image/jpeg', body: fs.readFileSync(process.env.CAMPAIGN_PREVIEW_PHOTO || path.join(dist, 'ecafe-icon.png')) }).catch(() => {})
+          return route.fulfill({ contentType: state.imageBytes ? 'image/png' : 'image/jpeg', body: state.imageBytes || fs.readFileSync(process.env.CAMPAIGN_PREVIEW_PHOTO || path.join(dist, 'ecafe-icon.png')) }).catch(() => {})
         }
         if (publicRead && suffix) return fail(route, 404, 'CampaignNotFound')
         if (get && state.failRead) return fail(route, 503, 'Unavailable')
@@ -89,7 +89,50 @@ async function capture(f, name) {
   check(await f.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, 'No horizontal overflow')
   check((await f.page.locator('main').innerText()).includes('ui.restaurantCampaigns.'), false)
 }
+async function verifyImageFrames() {
+  for (const manager of [false, true]) {
+    const f = await fixture({ manager, role: manager ? 3 : 5 })
+    for (const [shape, width, height] of [['poster', 900, 600], ['wide', 1200, 300], ['portrait', 300, 900]]) {
+      // Bounded synthetic images mark every edge; the reported poster can also be supplied locally.
+      const poster = shape === 'poster' && process.env.CAMPAIGN_POSTER_PATH
+      f.state.imageBytes = poster ? fs.readFileSync(poster) : Buffer.from(await f.page.evaluate(([w, h]) => {
+        const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h
+        const c = canvas.getContext('2d'); c.fillStyle = '#fafafa'; c.fillRect(0, 0, w, h)
+        c.fillStyle = '#bc2020'; c.fillRect(0, 0, w, 20); c.fillRect(0, h - 20, w, 20)
+        c.fillStyle = '#00754a'; c.fillRect(0, 0, 20, h); c.fillRect(w - 20, 0, 20, h)
+        c.fillStyle = '#111'; c.font = '24px sans-serif'; c.fillText(`${w} x ${h}`, 30, 60)
+        return canvas.toDataURL('image/png').split(',')[1]
+      }, [width, height]), 'base64')
+      await f.page.reload()
+      if (manager) {
+        await f.page.locator('.campaign-management-list article').filter({ hasText: 'QA breakfast campaign' }).getByRole('button', { name: f.tr('edit'), exact: true }).click()
+        await f.page.getByRole('button', { name: f.tr('preview'), exact: true }).click()
+      }
+      const photo = f.page.locator('.restaurant-campaign-photo').first()
+      await photo.scrollIntoViewIfNeeded()
+      await photo.evaluate(image => image.decode())
+      for (const viewport of [320, 390, 1440]) for (const theme of ['light', 'dark']) {
+        await f.page.setViewportSize({ width: viewport, height: 1050 })
+        await f.page.evaluate(t => document.documentElement.dataset.theme = t, theme)
+        await photo.scrollIntoViewIfNeeded()
+        const card = photo.locator('..')
+        await card.screenshot({ path: path.join(shots, `image-${manager ? 'preview' : 'public'}-${shape}-${viewport}-${theme}.png`), animations: 'disabled' }); screenshots++
+        const geometry = await photo.evaluate(image => {
+          const box = image.getBoundingClientRect(), style = getComputedStyle(image)
+          const scale = Math.min(box.width / image.naturalWidth, box.height / image.naturalHeight)
+          return { fit: style.objectFit, boxRatio: box.width / box.height, contained: image.naturalWidth * scale <= box.width + 1 && image.naturalHeight * scale <= box.height + 1, width: image.naturalWidth, height: image.naturalHeight }
+        })
+        check(geometry.fit, 'contain', 'All poster edges must remain visible, never cover/crop')
+        check(Math.abs(geometry.boxRatio - 1.5) < 0.02, true, 'Public, mobile and preview share a stable 3:2 frame')
+        check(geometry.contained && geometry.width > 0 && geometry.height > 0, true)
+        check(await f.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true)
+      }
+    }
+    await f.close()
+  }
+}
 try {
+  await verifyImageFrames()
   for (const drop of ['before', 'after', 'conflict']) {
     const f = await fixture();
     const row = f.page.locator('.campaign-management-list article').first();
