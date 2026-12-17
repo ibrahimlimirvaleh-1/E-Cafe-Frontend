@@ -10,7 +10,6 @@ import { WorkspaceSwitcher } from './WorkspaceSwitcher'
 import { LanguageSwitcher } from './LanguageSwitcher'
 import { useTranslation } from 'react-i18next'
 import { HolidayPublicProvider } from '../../features/holidayAppearance/HolidayPublicProvider'
-import { HolidayBrandMark } from '../../features/holidayAppearance/HolidayBrandMark'
 
 export function SiteShell() {
   const { pathname } = useLocation()
@@ -41,7 +40,7 @@ function SiteShellContent() {
     <div className="app-shell">
       <header className="site-topbar">
         <div className="site-topbar-inner">
-          <div className="site-brand-season"><Brand /><HolidayBrandMark /></div>
+          <Brand />
           {isAuthenticated && isCustomer ? (
             <nav className="site-nav" aria-label={t('ui.nav.site')} ref={navRef}>
               <NavLink to="/">{t('ui.nav.restaurants')}</NavLink>
