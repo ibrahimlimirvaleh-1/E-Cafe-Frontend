@@ -6,7 +6,8 @@ export function reviewFixtureState(role = 5) {
   const state = discoveryFixtureState(); Object.assign(state, { role, noCampaigns: true, records: [], notifications: false, receipts: new Map(), reviewCalls: [], nextReview: 41, failNext: 0, dropNext: false, dropBeforeSave: false, adminPermission: true })
   state.visits = [{ visitId: 300, openedAt: reviewTime, closedAt: reviewTime, eligibilityCode: 'Eligible', canCreate: true, version: 0, awaitingAdminReview: false, review: null }, { visitId: 299, openedAt: reviewTime, closedAt: null, eligibilityCode: 'AccountOpen', canCreate: false, version: 0, awaitingAdminReview: false, review: null }, { visitId: 298, openedAt: reviewTime, closedAt: reviewTime, eligibilityCode: 'ServiceNotReceived', canCreate: false, version: 0, awaitingAdminReview: false, review: null }]
   state.reviews = Array.from({ length: 40 }, (_, i) => ({ id: 40 - i, rid: 1, visitId: 1040 - i, owner: 'other', authorName: i === 0 ? 'Aysel' : 'QA', rating: i % 5 + 1, comment: i === 2 ? null : i === 0 ? 'Yeməklər və xidmət xoşuma gəldi. <script>plain text</script>' : 'Synthetic review ' + (40 - i), createdAt: reviewTime, editedAt: null, likeCount: 2, reply: i === 0 ? { body: 'Ziyarətiniz üçün təşəkkür edirik.', updatedAt: reviewTime, isEdited: false } : null, replyVersion: i === 0 ? 1 : 0, canReply: true, restricted: false, deleted: false, version: 1 }))
-  const own = state.reviews.find(r => r.id === 20); own.owner = '42'; own.visitId = 297
+  state.reviews[0].rating = 3.4; state.reviews[1].rating = 3.7
+  const own = state.reviews.find(r => r.id === 20); own.owner = '42'; own.visitId = 297; own.rating = 4
   state.visits.push({ visitId: 297, openedAt: reviewTime, closedAt: reviewTime, eligibilityCode: 'AlreadyReviewed', canCreate: false, version: 1, awaitingAdminReview: false, review: ownReview(own) })
   state.reactions = new Map(); state.reports = []; state.history = []
   return state
@@ -14,7 +15,7 @@ export function reviewFixtureState(role = 5) {
 const visible = row => !row.restricted && !row.deleted
 const ownReview = r => ({ id: r.id, rating: r.rating, comment: r.comment, createdAt: r.createdAt, editedAt: r.editedAt, visibility: r.restricted ? 'Hidden' : 'Public' })
 export const publicReview = r => ({ id: r.id, authorName: r.authorName, rating: r.rating, comment: r.comment, createdAt: r.createdAt, editedAt: r.editedAt, likeCount: r.likeCount, reply: r.reply })
-export function fixtureSummary(state, rid) { const rows = state.reviews.filter(r => r.rid === rid && visible(r)); return { average: rows.length ? Math.round(rows.reduce((a, r) => a + r.rating, 0) / rows.length * 100) / 100 : null, count: rows.length } }
+export function fixtureSummary(state, rid) { const rows = state.reviews.filter(r => r.rid === rid && visible(r)); return { average: rows.length ? Math.round(rows.reduce((a, r) => a + r.rating, 0) / rows.length * 10) / 10 : null, count: rows.length } }
 const page = (items, cursor, id) => { const rows = items.filter(r => BigInt(id(r)) < BigInt(cursor || '9223372036854775807')).sort((a, b) => BigInt(id(a)) > BigInt(id(b)) ? -1 : 1); return { items: structuredClone(rows.slice(0, 20)), nextBeforeId: rows.length > 20 ? id(rows[19]) : null } }
 export function reviewFixtureResponse(state, url, method, body, headers = {}) {
   const p = url.pathname, ok = data => ({ status: 200, data }), fail = (status, code) => ({ status, code })

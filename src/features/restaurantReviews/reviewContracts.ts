@@ -13,6 +13,7 @@ import type { ReviewHistoryPage } from './types/ReviewHistoryPage'
 import type { ReviewIntent } from './types/ReviewIntent'
 import type { ReviewReceipt } from './types/ReviewReceipt'
 import type { ReviewOperationKind } from './types/ReviewOperationKind'
+import { isReviewRating } from './reviewRating'
 
 const invalid = (): never => { throw Error('Invalid review contract') }
 export function reviewRecord(value: unknown): Record<string, unknown> {
@@ -31,7 +32,7 @@ function date(value: unknown, nullable = false): string | null {
   if (nullable && value === null) return null
   return typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,7})?(?:Z|\+00:00)$/.test(value) && Number.isFinite(Date.parse(value)) ? value : invalid()
 }
-export function reviewRating(value: unknown): number { const rating = reviewInteger(value); return rating <= 5 ? rating : invalid() }
+export function reviewRating(value: unknown): number { return isReviewRating(value) ? value : invalid() }
 export function reviewUuid(value: unknown): string {
   return typeof value === 'string' && value !== '00000000-0000-0000-0000-000000000000' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value) ? value.toLowerCase() : invalid()
 }

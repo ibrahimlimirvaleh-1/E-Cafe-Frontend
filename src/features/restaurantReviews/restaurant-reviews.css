@@ -12,15 +12,21 @@
 .reviews-summary-score span { font-size: 13px; color: var(--on-surface-variant); font-weight: 400; }
 .reviews-read-state { display: grid; min-height: 160px; padding-block: 28px; gap: 12px; align-content: center; justify-items: center; text-align: center; color: var(--on-surface-variant); }
 .reviews-read-state h3 { margin: 0; font-size: 17px; line-height: 1.4; color: var(--on-surface); }
-.review-stars { display: inline-flex; gap: 3px; color: var(--reviews-gold); flex: none; }
+.review-stars { display: inline-flex; align-items: center; gap: 7px; color: var(--reviews-gold); flex: none; white-space: nowrap; }
+.review-stars-icons { display: inline-flex; gap: 3px; }
+.review-star { position: relative; display: inline-block; width: 15px; height: 15px; flex: none; }
+.review-star svg { display: block; width: 15px; height: 15px; max-width: none; }
+.review-star-fill { position: absolute; inset-block: 0; inset-inline-start: 0; overflow: hidden; }
+.review-stars-value { display: inline-flex; align-items: baseline; gap: 2px; color: var(--on-surface); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.review-stars-value > span { color: var(--on-surface-variant); font-size: 11px; font-weight: 400; }
 .review-rating-field { min-width: 0; margin: 0; padding: 0; border: 0; }
 .review-rating-field legend { padding: 0; margin-bottom: 8px; font-size: 12px; font-weight: 600; }
-.review-rating-options { display: flex; gap: 2px; }
-.review-rating-options label { position: relative; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 6px; color: var(--on-surface-variant); }
-.review-rating-options input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-.review-rating-options label:focus-within { outline: 2px solid var(--secondary); outline-offset: 1px; }
-.review-rating-options label[data-filled=true] { color: var(--reviews-gold); }
-.review-rating-options label[data-filled=true] svg { fill: currentColor; }
+.review-rating-picker { display: inline-grid; grid-template-columns: 44px minmax(64px, 84px) 44px; gap: 6px; align-items: center; }
+.review-rating-picker button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--outline-variant); border-radius: 6px; background: var(--surface-lowest); color: var(--on-surface); cursor: pointer; }
+.review-rating-picker button:disabled { opacity: .5; cursor: default; }
+.review-rating-picker input { width: 100%; min-width: 0; height: 44px; padding: 8px; border: 1px solid var(--outline-variant); border-radius: 6px; background: var(--surface-lowest); color: var(--on-surface); font: inherit; font-size: 16px; font-variant-numeric: tabular-nums; text-align: center; }
+.review-rating-picker input[aria-invalid=true] { border-color: var(--error); }
+.review-rating-preview { min-height: 22px; margin-top: 10px; }
 .review-composer { display: grid; gap: 12px; padding-block: 16px; }
 .review-composer h3 { margin: 0; font-size: 17px; line-height: 1.4; letter-spacing: 0; }
 .review-composer > label { font-size: 12px; font-weight: 600; }
@@ -61,7 +67,7 @@
 .reviews-selection-list button { display: grid; gap: 8px; width: 100%; min-height: 88px; padding: 14px; text-align: start; color: var(--on-surface); background: transparent; border: 0; border-inline-start: 3px solid transparent; font: inherit; font-size: 13px; cursor: pointer; }
 .reviews-selection-list button[aria-pressed=true] { background: var(--surface-low); border-inline-start-color: var(--secondary); }
 .reviews-selection-list button:disabled { cursor: default; opacity: .65; }
-.reviews-selection-list span { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.reviews-selection-list button > span:not(.review-stars) { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .reviews-selection-list small { color: var(--on-surface-variant); line-height: 1.7; }
 .reviews-editor h2 { margin-top: 0; font-size: 21px; }
 .reviews-editor h3 { font-size: 16px; }

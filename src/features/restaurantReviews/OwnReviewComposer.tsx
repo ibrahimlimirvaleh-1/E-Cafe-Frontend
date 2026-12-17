@@ -4,17 +4,19 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '../../shared/ui/Button'
 import { ReviewForm } from './ReviewForm'
 import { ReviewStars } from './ReviewStars'
+import { formatReviewRating, parseReviewRatingInput } from './reviewRating'
 import type { ReviewVisit } from './types/ReviewVisit'
 import type { useReviewOperation } from './useReviewOperation'
 
 export function OwnReviewComposer({ restaurantId, visit, canInteract, maxCommentLength, operation, refresh }: { restaurantId: number; visit: ReviewVisit; canInteract: boolean; maxCommentLength: number; operation: ReturnType<typeof useReviewOperation>; refresh: () => Promise<unknown> }) {
-  const { t } = useTranslation(), id = useId(), region = useRef<HTMLDivElement>(null), trigger = useRef<HTMLButtonElement>(null)
-  const [open, setOpen] = useState(false), [deleting, setDeleting] = useState(false), [draft, setDraft] = useState({ rating: visit.review?.rating || 0, text: visit.review?.comment || '', version: visit.version, reviewId: visit.review?.id ?? null })
+  const { t, i18n } = useTranslation(), id = useId(), region = useRef<HTMLDivElement>(null), trigger = useRef<HTMLButtonElement>(null)
+  const savedRating = () => visit.review ? formatReviewRating(visit.review.rating, i18n.resolvedLanguage) : ''
+  const [open, setOpen] = useState(false), [deleting, setDeleting] = useState(false), [draft, setDraft] = useState({ rating: savedRating(), text: visit.review?.comment || '', version: visit.version, reviewId: visit.review?.id ?? null })
   const [latest, setLatest] = useState(false), [error, setError] = useState<string | undefined>()
   const submitted = useRef<string | null>(null), handled = useRef<string | null>(null)
   const disabled = operation.busy || operation.locked || !canInteract
-  function begin() { setDraft({ rating: visit.review?.rating || 0, text: visit.review?.comment || '', version: visit.version, reviewId: visit.review?.id ?? null }); setOpen(true); setLatest(false); setError(undefined) }
-  useEffect(() => { if (open) region.current?.querySelector<HTMLInputElement>('input[type=radio]')?.focus() }, [open])
+  function begin() { setDraft({ rating: savedRating(), text: visit.review?.comment || '', version: visit.version, reviewId: visit.review?.id ?? null }); setOpen(true); setLatest(false); setError(undefined) }
+  useEffect(() => { if (open) region.current?.querySelector<HTMLInputElement>('[role=spinbutton]')?.focus() }, [open])
   useEffect(() => {
     const last = operation.last
     if (!last || handled.current === last.receipt.requestId || submitted.current !== last.intent.kind || last.receipt.visitId !== visit.visitId) return
@@ -24,10 +26,11 @@ export function OwnReviewComposer({ restaurantId, visit, canInteract, maxComment
   }, [operation.last, visit])
   async function inspectLatest() { try { await refresh(); setLatest(true) } catch { setError(t('ui.restaurantReviews.loadFailed')) } }
   function save() {
-    if (disabled) return
+    const rating = parseReviewRatingInput(draft.rating)
+    if (disabled || rating === null) return
     if (draft.text.length > maxCommentLength) { setError(t('ui.restaurantReviews.textTooLong', { count: maxCommentLength })); return }
     submitted.current = draft.reviewId ? 'edit' : 'create'
-    operation.start({ kind: draft.reviewId ? 'edit' : 'create', restaurantId, targetId: draft.reviewId ?? visit.visitId, expectedVersion: draft.version, rating: draft.rating, comment: draft.text.trim() || null })
+    operation.start({ kind: draft.reviewId ? 'edit' : 'create', restaurantId, targetId: draft.reviewId ?? visit.visitId, expectedVersion: draft.version, rating, comment: draft.text.trim() || null })
   }
   return <div className="reviews-own" ref={region}>
     {!open && error ? <p className="reviews-error" role="alert">{error}</p> : null}

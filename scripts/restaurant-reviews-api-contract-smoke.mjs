@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { buildSync } from 'esbuild'
-const compiled = buildSync({ stdin: { resolveDir: process.cwd(), loader: 'ts', contents: "export * from './src/features/restaurantReviews/reviewContracts'; export * from './src/features/restaurantReviews/reviewAccess'; export * from './src/features/restaurantReviews/reviewIntentStorage'" }, bundle: true, write: false, platform: 'node', format: 'cjs' }).outputFiles[0].text
+const compiled = buildSync({ stdin: { resolveDir: process.cwd(), loader: 'ts', contents: "export * from './src/features/restaurantReviews/reviewContracts'; export * from './src/features/restaurantReviews/reviewAccess'; export * from './src/features/restaurantReviews/reviewIntentStorage'; export * from './src/features/restaurantReviews/reviewRating'" }, bundle: true, write: false, platform: 'node', format: 'cjs' }).outputFiles[0].text
 const module = { exports: {} }
 new Function('module', 'exports', 'require', compiled)(module, module.exports, createRequire(import.meta.url))
 const c = module.exports
@@ -12,7 +12,7 @@ const review = { id: 9, authorName: 'QA', rating: 4, comment: '<script>text</scr
 pass(c.publicReview({ ...review, customerId: 5, phone: 'private', visitId: 100, visibility: 'hidden' }), review)
 pass(c.reviewSummary({ average: null, count: 0 }), { average: null, count: 0 })
 for (const summary of [{ average: 0, count: 0 }, { average: null, count: 3 }, { average: 4, count: 0 }, { average: '4', count: 2 }, { average: 6, count: 1 }]) rejects(() => c.reviewSummary(summary))
-for (const patch of [{ id: '9' }, { likeCount: -1 }, { rating: 0 }, { rating: 1.5 }, { authorName: '' }, { reply: {} }, { editedAt: 'invalid' }]) rejects(() => c.publicReview({ ...review, ...patch }))
+for (const patch of [{ id: '9' }, { likeCount: -1 }, { rating: 0 }, { rating: 1.55 }, { authorName: '' }, { reply: {} }, { editedAt: 'invalid' }]) rejects(() => c.publicReview({ ...review, ...patch }))
 pass(c.publicReviewPage({ items: [review], nextBeforeId: 9, summary: { average: 4.5, count: 230 } }).summary.count, 230)
 for (const items of [[review, review], [{ ...review, id: 8 }, review], Array(21).fill(review)]) rejects(() => c.reviewPage({ items, nextBeforeId: null }, c.publicReview, r => r.id))
 rejects(() => c.publicReviewPage({ items: [review], nextBeforeId: 8, summary: { average: 4, count: 1 } }))
@@ -53,4 +53,24 @@ pass(c.saveReviewIntent('owner', intents[0]), intents[0]); pass(c.readReviewInte
 rejects(() => c.saveReviewIntent('owner', intents[1])); c.clearReviewIntent('owner', 'different'); pass(c.readReviewIntent('owner'), intents[0])
 c.clearReviewIntent('owner', uuid); pass(c.readReviewIntent('owner'), null)
 data.set('bad', '{}'); rejects(() => c.readReviewIntent('bad'))
-console.log(`PASS ${checks} safe projection, receipt, payload, role, storage and Int64 cursor contract checks; no backend E2E claim`)
+for (let tenth = 10; tenth <= 50; tenth++) {
+  const rating = tenth / 10
+  pass(c.reviewRating(rating), rating)
+  pass(c.publicReview({ ...review, rating }).rating, rating)
+  pass(c.parseReviewRatingInput(rating.toFixed(1)), rating)
+  pass(c.parseReviewRatingInput(rating.toFixed(1).replace('.', ',')), rating)
+  const intent = { ...intents[0], rating }
+  pass(c.reviewRequestBody(intent).rating, rating)
+  pass(c.saveReviewIntent('decimal', intent).rating, rating); pass(c.readReviewIntent('decimal').rating, rating); c.clearReviewIntent('decimal', uuid)
+}
+for (const rating of [0.9, 5.1, 3.45, 3.49, 4.01, 3.4000000000000004, '3.4', null, true, NaN, Infinity]) rejects(() => c.reviewRating(rating))
+for (const input of ['', ' ', '0', '0.9', '5.1', '5.01', '3.45', '3,45', '3e0', '3.', '3,', 'NaN', '-3.4', '1,2.3', '3.400000000000000000000001']) pass(c.parseReviewRatingInput(input), null)
+for (const input of ['3.40', '3,40', ' 3,400 ', '03.40']) pass(c.parseReviewRatingInput(input), 3.4)
+pass(c.reviewRequestBody({ ...intents[0], rating: 4.0 }), c.reviewRequestBody({ ...intents[0], rating: 4 }))
+pass(JSON.stringify(c.reviewRequestBody({ ...intents[0], rating: 4.0 })), JSON.stringify(c.reviewRequestBody({ ...intents[0], rating: 4 })))
+rejects(() => c.reviewInteger(3.4)); rejects(() => c.reviewInteger(3.4, 0))
+const own = c.customerReviews({ canInteract: true, maxCommentLength: 1000, visits: { items: [{ visitId: 100, openedAt: time, closedAt: time, eligibilityCode: 'AlreadyReviewed', canCreate: false, version: 2, awaitingAdminReview: false, review: { id: 9, rating: 3.4, comment: 'unchanged', createdAt: time, editedAt: null, visibility: 'Public' } }], nextBeforeId: null } })
+pass(own.visits.items[0].review.rating, 3.4)
+pass(c.managerReviews({ items: [{ review: { ...review, rating: 3.7 }, replyVersion: 2, canReply: true }], nextBeforeId: null }).items[0].review.rating, 3.7)
+pass(c.moderationReviews({ items: [{ visitId: 100, restaurantId: 1, version: 2, isRestricted: false, isDeleted: false, review: { ...review, rating: 3.4 }, reportCount: 0 }], nextBeforeId: null }).items[0].review.rating, 3.4)
+console.log(`PASS ${checks} decimal rating, safe projection, receipt, payload, role, storage and Int64 cursor contract checks; no backend E2E claim`)
