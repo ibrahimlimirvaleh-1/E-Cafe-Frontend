@@ -17,7 +17,8 @@ try {
   for (const [language, roleId] of [['az', 5], ['en', null], ['ru', 3]]) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
     const page = await context.newPage()
-    const token = `header.${Buffer.from(JSON.stringify({ userId: '42', name: 'Test', surname: 'User', roleId: String(roleId), restaurantId: roleId === 3 ? '1' : null })).toString('base64url')}.signature`
+    const profiles = roleId === 3 ? [{ restaurantId: 1, restaurantName: 'Dolce Vita Port Baku', roleId: 3, isActive: true }] : []
+    const token = `header.${Buffer.from(JSON.stringify({ userId: '42', name: 'Test', surname: 'User', roleId: String(roleId), restaurantId: roleId === 3 ? '1' : null, restaurantRoles: roleId === 3 ? ['1:3'] : [], sessionId: 'profile-layout-qa', sessionVersion: 1 })).toString('base64url')}.signature`
     let rating = 0
     let hasActiveContract = true
     let restaurantName = 'Dolce Vita Port Baku'
@@ -28,10 +29,11 @@ try {
       const pathname = new URL(route.request().url()).pathname
       if (pathname.startsWith('/api/v1/')) {
         if (pathname === '/api/v1/user/refresh') return roleId ? json(route, { accessToken: token }) : route.fulfill({ status: 401, body: '{}' })
-        if (pathname === '/api/v1/profile') return json(route, { userId: '42', name: 'Test', surname: 'User', roleId, restaurantId: roleId === 3 ? 1 : null, isActive: true })
+        if (pathname === '/api/v1/profile') return json(route, { userId: '42', name: 'Test', surname: 'User', roleId, restaurantId: roleId === 3 ? 1 : null, isActive: true, profiles })
         if (pathname === '/api/v1/localization/preference') return json(route, { language })
         if (pathname.includes('/localization/dictionaries/')) return json(route, { language, version: 'v1', fallbackLanguage: 'az', messages: {} })
         if (pathname === '/api/v1/public/restaurants/1') return json(route, { id: 1, name: restaurantName, cuisine: 'Dolce Vita', location: 'Port Baku, 153 Neftchilar Avenue, Nasimi district, Baku, Azerbaijan', phone, rating, ratingAverage: rating, imageUrl: `${origin}/profile-photo.jpg`, timeZone: 'Asia/Baku', workingHours: hours, isOpen: true, hasActiveContract })
+        if (pathname === '/api/v1/public/restaurants/1/campaigns') return json(route, { items: [], hasMore: false, nextBeforeId: null })
         if (pathname === '/api/v1/public/restaurants/1/tables') return json(route, Array.from({ length: 4 }, (_, i) => ({ id: i + 1, tableNo: i + 1, name: `Masa-${i + 1}`, capacity: 2, isEmpty: i !== 3 })))
         if (pathname === '/api/v1/public/restaurants/1/menu') return json(route, [{ id: 1, name: 'Coffee', isActive: true, items: [{ id: 11, name: 'Double espresso', description: 'Freshly roasted coffee', price: 6, isActive: true, imageUrl: `${origin}/profile-photo.jpg` }] }, { id: 2, name: 'Desserts', isActive: true, items: [{ id: 12, name: 'Chocolate cake', price: 12, isActive: true, imageUrl: `${origin}/profile-photo.jpg` }] }])
         if (pathname.endsWith('/notifications')) return json(route, { items: [], totalCount: 0 })
@@ -44,13 +46,14 @@ try {
       return route.fulfill({ status: 200, body: fs.readFileSync(file), contentType: { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png' }[path.extname(file)] || 'application/octet-stream' })
     })
     await page.goto(`${origin}/restaurants/1?reservationDate=2026-11-10`)
-    await page.locator('.restaurant-profile-cover img').waitFor()
+    try { await page.locator('.restaurant-profile-cover img').waitFor() }
+    catch (error) { console.log(JSON.stringify({ language, roleId, errors, body: await page.locator('body').innerText() })); throw error }
     await page.waitForFunction(() => document.querySelector('.restaurant-profile-cover img')?.naturalWidth > 0)
     await page.locator('.public-profile-grid .choice-card').first().waitFor()
     assert.equal(await page.locator('.restaurant-profile-rating').count(), 0)
     assert.equal(await page.locator('.restaurant-profile-table-status.is-available').count(), 3)
     assert.equal(await page.locator('.restaurant-profile-navigation button > span').first().innerText(), '4')
-    assert.equal(await page.locator('.restaurant-profile-navigation button > span').last().innerText(), '2')
+    assert.equal(await page.locator('.restaurant-profile-navigation button > span').last().innerText(), '\u2014', 'Inactive menu has not been requested yet')
     const booking = page.locator('.restaurant-profile-booking a')
     assert.equal(await booking.count(), roleId === 5 ? 1 : 0)
     if (roleId === 5) assert.match(await booking.getAttribute('href'), /reserve\?reservationDate=2026-11-10$/)
@@ -61,8 +64,9 @@ try {
       assert.equal(await page.locator('.restaurant-profile-address span').evaluate(node => getComputedStyle(node).whiteSpace), 'nowrap')
       assert.equal(await page.locator('.restaurant-profile-hours').getAttribute('open'), null)
       if (viewport.height >= 740) {
-        const section = await page.locator('.public-profile-section').boundingBox()
-        assert.ok(section.y < viewport.height, 'The next section should remain visible')
+        // Campaigns now precede the table/menu panel in the existing profile.
+        const section = await page.locator('#restaurant-campaigns').boundingBox()
+        assert.ok(section.y < viewport.height, `The next section should remain visible: ${language} ${viewport.width}x${viewport.height}, y=${section.y}`)
       }
       await page.screenshot({ path: path.join(dist, `restaurant-profile-${language}-${viewport.width}.png`), fullPage: true })
       const photoButton = page.locator('.restaurant-profile-photo-open')
@@ -92,6 +96,7 @@ try {
     }
     await page.locator('.restaurant-profile-navigation button').last().click()
     await page.getByText('Double espresso', { exact: true }).waitFor()
+    assert.equal(await page.locator('.restaurant-profile-navigation button > span').last().innerText(), '2')
     assert.equal(await page.locator('.restaurant-profile-navigation button').last().getAttribute('aria-pressed'), 'true')
     await page.getByRole('button', { name: /Desserts/ }).click()
     await page.getByText('Chocolate cake', { exact: true }).waitFor()

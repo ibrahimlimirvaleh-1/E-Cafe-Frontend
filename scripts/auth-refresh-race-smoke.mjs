@@ -32,7 +32,7 @@ function setup() {
   window.addEventListener('ecafe:auth-expired', () => { expired += 1 })
   const context = vm.createContext({
     window, document: { cookie: '', documentElement: { lang: 'en' } }, console,
-    Event, CustomEvent, Headers, Response, FormData, Blob, URL, URLSearchParams, atob, btoa, setTimeout, clearTimeout,
+    Event, CustomEvent, Headers, Response, FormData, Blob, URL, URLSearchParams, AbortController, AbortSignal, DOMException, atob, btoa, setTimeout, clearTimeout,
     fetch: (url, init) => {
       requests.push({ url, init })
       assert.ok(responses.length, `Unexpected request: ${url}`)

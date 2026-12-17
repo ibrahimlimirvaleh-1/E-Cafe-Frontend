@@ -1,5 +1,6 @@
 import { i18n } from '../shared/i18n/i18n'
-import { lazy, Suspense, useEffect } from 'react'
+import { Suspense, useEffect } from 'react'
+import { lazyRoute } from '../shared/routing/lazyRoute'
 import { useTranslation } from 'react-i18next'
 import { Navigate, Route, Routes, useParams, useSearchParams } from 'react-router-dom'
 import type { ReactNode } from 'react'
@@ -13,60 +14,75 @@ import { AuthShell } from '../shared/layout/AuthShell'
 import { SiteShell } from '../shared/layout/SiteShell'
 
 import { StaffShell } from '../shared/layout/StaffShell'
-import { AdminDashboardPage } from '../pages/admin/AdminDashboardPage'
-import { AdminModuleActionPage } from '../pages/admin/AdminModuleActionPage'
-import { AdminModuleDetailPage } from '../pages/admin/AdminModuleDetailPage'
-import { AdminModuleFormPage } from '../pages/admin/AdminModuleFormPage'
-import { AdminModuleListPage } from '../pages/admin/AdminModuleListPage'
-import { AuditLogPage } from '../pages/admin/AuditLogPage'
-import { WorkspaceOrdersPage } from '../pages/admin/WorkspaceOrdersPage'
-import { ManagerRefundPage } from '../pages/admin/ManagerRefundPage'
-import { ContractDetailPage } from '../pages/admin/contracts/ContractDetailPage'
-import { ContractFormPage } from '../pages/admin/contracts/ContractFormPage'
-import { ContractListPage } from '../pages/admin/contracts/ContractListPage'
-import { InventoryCreatePage, InventoryManagementPage, InventoryMovementCreatePage, InventoryMovementsPage, RecipeCreatePage, RecipeManagementPage } from '../pages/admin/InventoryManagementPage'
-import { CategoryCreatePage, MenuItemCreatePage, MenuManagementPage } from '../pages/admin/MenuManagementPage'
-import { RestaurantGroupCreatePage, RestaurantGroupsPage } from '../pages/admin/RestaurantGroupsPage'
-import { RestaurantDetailPage } from '../pages/admin/RestaurantDetailPage'
-import { ReservationPreselectionSettingsPage } from '../pages/admin/ReservationPreselectionSettingsPage'
-import { RestaurantReservationDetailPage } from '../pages/admin/RestaurantReservationDetailPage'
-import { RestaurantReservationsPage } from '../pages/admin/RestaurantReservationsPage'
-import { RestaurantEditPage } from '../pages/admin/RestaurantEditPage'
-import { RestaurantCreatePage, RestaurantManagementPage } from '../pages/admin/RestaurantManagementPage'
-import { OutboxPage } from '../pages/admin/OutboxPage'
-import { LocalizationPage } from '../pages/admin/LocalizationPage'
-import { AnnouncementsPage } from '../pages/admin/AnnouncementsPage'
-import { StaffCreatePage, StaffManagementPage } from '../pages/admin/StaffManagementPage'
-import { TableCreatePage, TablesManagementPage } from '../pages/admin/TablesManagementPage'
+
 import { AuthPage } from '../pages/auth/AuthPage'
 import { ConfirmEmailChangePage } from '../pages/auth/ConfirmEmailChangePage'
 import { CampaignEmailUnsubscribePage } from '../pages/auth/CampaignEmailUnsubscribePage'
 import { ForgotPasswordPage } from '../pages/auth/ForgotPasswordPage'
 import { ResetPasswordPage } from '../pages/auth/ResetPasswordPage'
 import { SetPasswordPage } from '../pages/auth/SetPasswordPage'
-import { ConfirmationPage } from '../pages/customer/ConfirmationPage'
-import { CustomerMobileDownloadPage } from '../pages/customer/CustomerMobileDownloadPage'
-import { MenuSelectionPage } from '../pages/customer/MenuSelectionPage'
-import { NotificationsPage } from '../pages/customer/NotificationsPage'
-import { MyReservationsPage } from '../pages/customer/MyReservationsPage'
-import { MyOrdersPage } from '../pages/customer/MyOrdersPage'
-import { ProfilePage } from '../pages/customer/ProfilePage'
+
 import { RestaurantCatalogPage } from '../pages/customer/RestaurantCatalogPage'
-import { RestaurantCampaignsPage } from '../pages/admin/RestaurantCampaignsPage'
-import { RestaurantProfilePage } from '../pages/customer/RestaurantProfilePage'
-import { ReservationTimePage } from '../pages/customer/ReservationTimePage'
-import { TableSelectionPage } from '../pages/customer/TableSelectionPage'
-import { TrackingPage } from '../pages/customer/TrackingPage'
+
 import { NotFoundPage } from '../pages/NotFoundPage'
-import { KitchenBoardPage } from '../pages/staff/KitchenBoardPage'
-import { WaiterDashboardPage } from '../pages/staff/WaiterDashboardPage'
-import { WaiterSessionOrdersPage } from '../pages/staff/WaiterSessionOrdersPage'
-import { WaiterOrdersPage } from '../pages/staff/WaiterOrdersPage'
-import { StitchFramePage } from '../pages/stitch/StitchFramePage'
-import { StitchIndexPage } from '../pages/stitch/StitchIndexPage'
+
+const AdminDashboardPage = lazyRoute(() => import('../pages/admin/AdminDashboardPage').then(module => ({ default: module.AdminDashboardPage })))
+const AdminModuleActionPage = lazyRoute(() => import('../pages/admin/AdminModuleActionPage').then(module => ({ default: module.AdminModuleActionPage })))
+const AdminModuleDetailPage = lazyRoute(() => import('../pages/admin/AdminModuleDetailPage').then(module => ({ default: module.AdminModuleDetailPage })))
+const AdminModuleFormPage = lazyRoute(() => import('../pages/admin/AdminModuleFormPage').then(module => ({ default: module.AdminModuleFormPage })))
+const AdminModuleListPage = lazyRoute(() => import('../pages/admin/AdminModuleListPage').then(module => ({ default: module.AdminModuleListPage })))
+const AuditLogPage = lazyRoute(() => import('../pages/admin/AuditLogPage').then(module => ({ default: module.AuditLogPage })))
+const WorkspaceOrdersPage = lazyRoute(() => import('../pages/admin/WorkspaceOrdersPage').then(module => ({ default: module.WorkspaceOrdersPage })))
+const ManagerRefundPage = lazyRoute(() => import('../pages/admin/ManagerRefundPage').then(module => ({ default: module.ManagerRefundPage })))
+const ContractDetailPage = lazyRoute(() => import('../pages/admin/contracts/ContractDetailPage').then(module => ({ default: module.ContractDetailPage })))
+const ContractFormPage = lazyRoute(() => import('../pages/admin/contracts/ContractFormPage').then(module => ({ default: module.ContractFormPage })))
+const ContractListPage = lazyRoute(() => import('../pages/admin/contracts/ContractListPage').then(module => ({ default: module.ContractListPage })))
+const InventoryCreatePage = lazyRoute(() => import('../pages/admin/InventoryManagementPage').then(module => ({ default: module.InventoryCreatePage })))
+const InventoryManagementPage = lazyRoute(() => import('../pages/admin/InventoryManagementPage').then(module => ({ default: module.InventoryManagementPage })))
+const InventoryMovementCreatePage = lazyRoute(() => import('../pages/admin/InventoryManagementPage').then(module => ({ default: module.InventoryMovementCreatePage })))
+const InventoryMovementsPage = lazyRoute(() => import('../pages/admin/InventoryManagementPage').then(module => ({ default: module.InventoryMovementsPage })))
+const RecipeCreatePage = lazyRoute(() => import('../pages/admin/InventoryManagementPage').then(module => ({ default: module.RecipeCreatePage })))
+const RecipeManagementPage = lazyRoute(() => import('../pages/admin/InventoryManagementPage').then(module => ({ default: module.RecipeManagementPage })))
+const CategoryCreatePage = lazyRoute(() => import('../pages/admin/MenuManagementPage').then(module => ({ default: module.CategoryCreatePage })))
+const MenuItemCreatePage = lazyRoute(() => import('../pages/admin/MenuManagementPage').then(module => ({ default: module.MenuItemCreatePage })))
+const MenuManagementPage = lazyRoute(() => import('../pages/admin/MenuManagementPage').then(module => ({ default: module.MenuManagementPage })))
+const RestaurantGroupCreatePage = lazyRoute(() => import('../pages/admin/RestaurantGroupsPage').then(module => ({ default: module.RestaurantGroupCreatePage })))
+const RestaurantGroupsPage = lazyRoute(() => import('../pages/admin/RestaurantGroupsPage').then(module => ({ default: module.RestaurantGroupsPage })))
+const RestaurantDetailPage = lazyRoute(() => import('../pages/admin/RestaurantDetailPage').then(module => ({ default: module.RestaurantDetailPage })))
+const ReservationPreselectionSettingsPage = lazyRoute(() => import('../pages/admin/ReservationPreselectionSettingsPage').then(module => ({ default: module.ReservationPreselectionSettingsPage })))
+const RestaurantReservationDetailPage = lazyRoute(() => import('../pages/admin/RestaurantReservationDetailPage').then(module => ({ default: module.RestaurantReservationDetailPage })))
+const RestaurantReservationsPage = lazyRoute(() => import('../pages/admin/RestaurantReservationsPage').then(module => ({ default: module.RestaurantReservationsPage })))
+const RestaurantEditPage = lazyRoute(() => import('../pages/admin/RestaurantEditPage').then(module => ({ default: module.RestaurantEditPage })))
+const RestaurantCreatePage = lazyRoute(() => import('../pages/admin/RestaurantManagementPage').then(module => ({ default: module.RestaurantCreatePage })))
+const RestaurantManagementPage = lazyRoute(() => import('../pages/admin/RestaurantManagementPage').then(module => ({ default: module.RestaurantManagementPage })))
+const OutboxPage = lazyRoute(() => import('../pages/admin/OutboxPage').then(module => ({ default: module.OutboxPage })))
+const LocalizationPage = lazyRoute(() => import('../pages/admin/LocalizationPage').then(module => ({ default: module.LocalizationPage })))
+const AnnouncementsPage = lazyRoute(() => import('../pages/admin/AnnouncementsPage').then(module => ({ default: module.AnnouncementsPage })))
+const StaffCreatePage = lazyRoute(() => import('../pages/admin/StaffManagementPage').then(module => ({ default: module.StaffCreatePage })))
+const StaffManagementPage = lazyRoute(() => import('../pages/admin/StaffManagementPage').then(module => ({ default: module.StaffManagementPage })))
+const TableCreatePage = lazyRoute(() => import('../pages/admin/TablesManagementPage').then(module => ({ default: module.TableCreatePage })))
+const TablesManagementPage = lazyRoute(() => import('../pages/admin/TablesManagementPage').then(module => ({ default: module.TablesManagementPage })))
+const ConfirmationPage = lazyRoute(() => import('../pages/customer/ConfirmationPage').then(module => ({ default: module.ConfirmationPage })))
+const CustomerMobileDownloadPage = lazyRoute(() => import('../pages/customer/CustomerMobileDownloadPage').then(module => ({ default: module.CustomerMobileDownloadPage })))
+const MenuSelectionPage = lazyRoute(() => import('../pages/customer/MenuSelectionPage').then(module => ({ default: module.MenuSelectionPage })))
+const NotificationsPage = lazyRoute(() => import('../pages/customer/NotificationsPage').then(module => ({ default: module.NotificationsPage })))
+const MyReservationsPage = lazyRoute(() => import('../pages/customer/MyReservationsPage').then(module => ({ default: module.MyReservationsPage })))
+const MyOrdersPage = lazyRoute(() => import('../pages/customer/MyOrdersPage').then(module => ({ default: module.MyOrdersPage })))
+const ProfilePage = lazyRoute(() => import('../pages/customer/ProfilePage').then(module => ({ default: module.ProfilePage })))
+const RestaurantCampaignsPage = lazyRoute(() => import('../pages/admin/RestaurantCampaignsPage').then(module => ({ default: module.RestaurantCampaignsPage })))
+const RestaurantProfilePage = lazyRoute(() => import('../pages/customer/RestaurantProfilePage').then(module => ({ default: module.RestaurantProfilePage })))
+const ReservationTimePage = lazyRoute(() => import('../pages/customer/ReservationTimePage').then(module => ({ default: module.ReservationTimePage })))
+const TableSelectionPage = lazyRoute(() => import('../pages/customer/TableSelectionPage').then(module => ({ default: module.TableSelectionPage })))
+const TrackingPage = lazyRoute(() => import('../pages/customer/TrackingPage').then(module => ({ default: module.TrackingPage })))
+const KitchenBoardPage = lazyRoute(() => import('../pages/staff/KitchenBoardPage').then(module => ({ default: module.KitchenBoardPage })))
+const WaiterDashboardPage = lazyRoute(() => import('../pages/staff/WaiterDashboardPage').then(module => ({ default: module.WaiterDashboardPage })))
+const WaiterSessionOrdersPage = lazyRoute(() => import('../pages/staff/WaiterSessionOrdersPage').then(module => ({ default: module.WaiterSessionOrdersPage })))
+const WaiterOrdersPage = lazyRoute(() => import('../pages/staff/WaiterOrdersPage').then(module => ({ default: module.WaiterOrdersPage })))
+const StitchFramePage = lazyRoute(() => import('../pages/stitch/StitchFramePage').then(module => ({ default: module.StitchFramePage })))
+const StitchIndexPage = lazyRoute(() => import('../pages/stitch/StitchIndexPage').then(module => ({ default: module.StitchIndexPage })))
 
 const customAdminRoutes = ['restaurants', 'contracts', 'restaurant-groups', 'staff', 'tables', 'categories', 'menu', 'inventory', 'inventory-movements', 'recipes', 'outbox', 'audit-logs', 'reservations', 'orders']
-const HolidayAppearancePage = lazy(() => import('../pages/admin/HolidayAppearancePage'))
+const HolidayAppearancePage = lazyRoute(() => import('../pages/admin/HolidayAppearancePage'))
 
 function RestaurantCatalogEntry() {
   const { user } = useAuth()

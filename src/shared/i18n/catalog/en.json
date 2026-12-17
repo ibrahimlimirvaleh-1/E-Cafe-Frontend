@@ -3317,5 +3317,13 @@
   "ui.holiday.heading.flag_day": "Gatherings united by three colours.",
   "ui.holiday.heading.constitution": "Happy days celebrated together.",
   "ui.holiday.heading.national_revival": "Gatherings for our unity.",
-  "ui.holiday.heading.solidarity": "One table, wherever we are."
+  "ui.holiday.heading.solidarity": "One table, wherever we are.",
+  "ui.http.timeout": "The request did not respond in time. Check the operation's result before sending it again.",
+  "ui.http.refreshTimeout": "The session check did not finish in time. Try again.",
+  "ui.route.loading": "Loading page…",
+  "ui.route.failed": "Page could not be loaded",
+  "ui.route.failureHint": "Check your connection and try again. No operation is automatically resubmitted.",
+  "ui.route.retry": "Check again",
+  "ui.route.reload": "Reload page",
+  "ui.profileRead.failed": "Restaurant information could not be loaded. Check again."
 }

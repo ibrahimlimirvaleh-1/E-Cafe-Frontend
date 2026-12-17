@@ -1019,9 +1019,10 @@ async function emptyListOnCategoryEmpty<T>(request: () => Promise<T[]>): Promise
   }
 }
 
-async function fetchPublicMenu(restaurantId: string, options?: { signal?: AbortSignal; photosOnly?: boolean }) {
+async function fetchPublicMenu(restaurantId: string, options?: { signal?: AbortSignal; photosOnly?: boolean; strictResponse?: boolean }) {
   const result = await httpClient<unknown>(endpoints.publicRestaurant.menu(restaurantId), { signal: options?.signal, ...(options?.photosOnly ? { skipAuthRefresh: true, sessionEffects: 'none' as const } : {}) })
   const categoryRecords = asArray<AnyRecord>(result.data)
+  if (options?.strictResponse && !Array.isArray(result.data)) throw new Error(i18n.t('ui.profileRead.failed'))
 
   const categories = categoryRecords.map((category) => mapCategory(category, restaurantId))
   const items = categoryRecords.flatMap((category) => {
@@ -1041,6 +1042,7 @@ async function fetchPublicMenu(restaurantId: string, options?: { signal?: AbortS
     )
   })
 
+  if (options?.strictResponse && [...categories, ...items].some(row => row.restaurantId !== restaurantId)) throw new Error(i18n.t('ui.profileRead.failed'))
   return { categories, items }
 }
 
@@ -1964,6 +1966,12 @@ export const ecafeApi = {
         hasPreviousPage: false,
         hasNextPage: false,
       }),
+    detailStrict: async (id: string, signal?: AbortSignal) => {
+      const result = await httpClient<unknown>(endpoints.restaurants.publicDetail(id), { signal })
+      const restaurant = mapRestaurant(result.data as AnyRecord)
+      if (restaurant.id !== id) throw new Error(i18n.t('ui.profileRead.failed'))
+      return restaurant
+    },
     detail: (id: string) =>
       safe(async () => {
         const result = await httpClient<unknown>(endpoints.restaurants.publicDetail(id))
@@ -2293,6 +2301,13 @@ export const ecafeApi = {
         const result = await httpClient<unknown>(endpoints.tables.list(restaurantId))
         return asArray<AnyRecord>(result.data).map((table) => mapTable(table, restaurantId))
       }, tables.filter((table) => table.restaurantId === restaurantId)),
+    listPublicStrict: async (restaurantId: string, signal?: AbortSignal) => {
+      const result = await httpClient<unknown>(endpoints.publicRestaurant.tables(restaurantId), { signal })
+      if (!Array.isArray(result.data)) throw new Error(i18n.t('ui.profileRead.failed'))
+      const records = result.data.map(table => mapTable(table as AnyRecord, restaurantId))
+      if (records.some(table => table.restaurantId !== restaurantId || !/^[1-9]\d*$/.test(table.id))) throw new Error(i18n.t('ui.profileRead.failed'))
+      return records
+    },
     listPublic: (restaurantId: string) =>
       safe(async () => {
         const result = await httpClient<unknown>(endpoints.publicRestaurant.tables(restaurantId))

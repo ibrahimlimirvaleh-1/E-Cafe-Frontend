@@ -7,18 +7,20 @@ type AsyncState<T> = {
   isLoading: boolean
 }
 
-export function useAsyncData<T>(loader: () => Promise<T>, initialData: T, dependencies: unknown[] = []): AsyncState<T> {
+export function useAsyncData<T>(loader: (signal: AbortSignal) => Promise<T>, initialData: T, dependencies: unknown[] = [], enabled = true): AsyncState<T> {
   const [data, setData] = useState(initialData)
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
+    if (!enabled) { setIsLoading(false); return }
     let isMounted = true
+    const controller = new AbortController()
 
     setIsLoading(true)
     setError('')
 
-    loader()
+    Promise.resolve().then(() => { controller.signal.throwIfAborted(); return loader(controller.signal) })
       .then((result) => {
         if (isMounted) {
           setData(result)
@@ -37,22 +39,23 @@ export function useAsyncData<T>(loader: () => Promise<T>, initialData: T, depend
 
     return () => {
       isMounted = false
+      controller.abort()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, dependencies)
+  }, [...dependencies, enabled])
 
   return { data, error, isLoading }
 }
 
 export function useKeyedAsyncData<T>(
-  loader: () => Promise<T>,
+  loader: (signal: AbortSignal) => Promise<T>,
   initialData: T,
   scopeKey: string,
   dependencies: unknown[],
 ) {
   const initialDataRef = useRef(initialData)
   const { data: result, error, isLoading } = useAsyncData(
-    () => loader().then((data) => ({ scopeKey, data, loaded: true })),
+    signal => loader(signal).then((data) => ({ scopeKey, data, loaded: true })),
     { scopeKey: '', data: initialDataRef.current, loaded: false },
     [scopeKey, ...dependencies],
   )
