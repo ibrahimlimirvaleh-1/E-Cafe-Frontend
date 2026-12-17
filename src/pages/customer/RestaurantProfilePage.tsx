@@ -1,8 +1,8 @@
 import { i18n } from '../../shared/i18n/i18n'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, ArrowUpRight, BookOpen, CalendarCheck, ChevronDown, Clock, Maximize2, MapPin, Phone, Star, Table2, UsersRound } from 'lucide-react'
-import { useMemo, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { ArrowLeft, ArrowUpRight, BookOpen, CalendarCheck, ChevronDown, Clock, Maximize2, MapPin, MessageSquare, Phone, Star, Table2, UsersRound } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import type { Restaurant, Table } from '../../entities/types'
 import { ecafeApi } from '../../shared/api/ecafeApi'
 import { useAuth } from '../../shared/auth/AuthContext'
@@ -16,8 +16,11 @@ import './restaurant-profile.css'
 import { RestaurantPhotoDialog } from './RestaurantPhotoDialog'
 import { RestaurantCampaignsSection } from '../../features/restaurantCampaigns/RestaurantCampaignsSection'
 import { CampaignProfileTeaser } from '../../features/restaurantCampaigns/CampaignProfileTeaser'
+import { lazyRoute } from '../../shared/routing/lazyRoute'
+import type { ReviewSummaryData } from '../../features/restaurantReviews/types/ReviewSummaryData'
 
-type ProfilePanel = 'tables' | 'menu'
+const RestaurantReviewsSection = lazyRoute(() => import('../../features/restaurantReviews/RestaurantReviewsSection').then(module => ({ default: module.RestaurantReviewsSection })))
+type ProfilePanel = 'tables' | 'menu' | 'reviews'
 
 export function RestaurantProfilePage() {
   const { i18n: translation } = useTranslation()
@@ -26,8 +29,10 @@ export function RestaurantProfilePage() {
   const [searchParams] = useSearchParams()
   const reservationDate = searchParams.get('reservationDate')
   const { user, scopeRevision } = useAuth()
-  const [panelScope, setPanelScope] = useState<{ restaurantId: string; panel: ProfilePanel }>({ restaurantId, panel: 'tables' })
-  const activePanel = panelScope.restaurantId === restaurantId ? panelScope.panel : 'tables'
+  const location = useLocation()
+  const [panelScope, setPanelScope] = useState<{ restaurantId: string; panel: ProfilePanel }>({ restaurantId, panel: location.hash === '#restaurant-reviews' ? 'reviews' : 'tables' })
+  useEffect(() => { if (location.hash === '#restaurant-reviews') setPanelScope({ restaurantId, panel: 'reviews' }) }, [location.hash, restaurantId])
+  const activePanel = panelScope.restaurantId === restaurantId ? panelScope.panel : location.hash === '#restaurant-reviews' ? 'reviews' : 'tables'
   return <RestaurantProfileContent key={`${restaurantId}:${language}:${scopeRevision}:${user?.userId}:${user?.roleId}:${user?.restaurantId}`} restaurantId={restaurantId} reservationDate={reservationDate} activePanel={activePanel} onPanelChange={panel => setPanelScope({ restaurantId, panel })} />
 }
 
@@ -35,13 +40,16 @@ function RestaurantProfileContent({ restaurantId, reservationDate, activePanel, 
   const { user } = useAuth()
   const isCustomer = isInRole(user, [RoleIds.Customer])
   const [visited, setVisited] = useState({ tables: activePanel === 'tables', menu: activePanel === 'menu' })
-  const setActivePanel = (panel: ProfilePanel) => { setVisited(old => ({ ...old, [panel]: true })); onPanelChange(panel) }
+  const setActivePanel = (panel: ProfilePanel) => { setVisited(old => ({ ...old, [panel]: true })); onPanelChange(panel); if (panel === 'reviews') requestAnimationFrame(() => document.getElementById('restaurant-profile-content')?.scrollIntoView({ block: 'start' })) }
   const [activeCategoryId, setActiveCategoryId] = useState('')
   const [photoOpen, setPhotoOpen] = useState(false)
+  const [reviewSummary, setReviewSummary] = useState<ReviewSummaryData | null | undefined>()
   const [reload, setReload] = useState({ profile: 0, tables: 0, menu: 0 })
   const retryRead = (key: 'profile' | 'tables' | 'menu') => setReload(old => ({ ...old, [key]: old[key] + 1 }))
   const profileRead = useAsyncData<Restaurant | null>(signal => ecafeApi.restaurants.detailStrict(restaurantId, signal), null, [reload.profile])
   const restaurant = profileRead.data
+  const rating = reviewSummary === undefined ? restaurant?.rating ?? null : reviewSummary?.average ?? null
+  const ratingCount = reviewSummary === undefined ? restaurant?.ratingCount ?? null : reviewSummary?.count ?? null
   const latestCampaign = restaurant?.id === restaurantId ? restaurant.campaigns?.latest : null
   const tableRead = useAsyncData<Table[] | null>(signal => ecafeApi.tables.listPublicStrict(restaurantId, signal), null, [reload.tables], visited.tables)
   const menuRead = useAsyncData<Awaited<ReturnType<typeof ecafeApi.menu.publicMenuStrict>> | null>(signal => ecafeApi.menu.publicMenuStrict(restaurantId, { signal, strictResponse: true }), null, [reload.menu], visited.menu)
@@ -83,7 +91,7 @@ function RestaurantProfileContent({ restaurantId, reservationDate, activePanel, 
             {restaurant.cuisine ? <p>{restaurant.cuisine}</p> : null}
             <h1 id="restaurant-profile-title">{restaurant.name}</h1>
           </div>
-          {restaurant.rating > 0 ? <span className="restaurant-profile-rating"><Star size={16} fill="currentColor" aria-hidden="true" />{restaurant.rating} {i18n.t('ui.pages.customer.restaurant_profile_page.reytinq_ad3719')}</span> : null}
+          {rating !== null && ratingCount !== null && ratingCount > 0 ? <button type="button" className="restaurant-profile-rating" onClick={() => setActivePanel('reviews')} aria-label={i18n.t('ui.restaurantReviews.ratingLink', { average: rating, count: ratingCount })}><Star size={16} fill="currentColor" aria-hidden="true" />{rating.toFixed(1)} · {ratingCount}</button> : null}
         </div>
       </section>
       {latestCampaign ? <CampaignProfileTeaser title={latestCampaign.title} target={`#campaign-${latestCampaign.id}`} /> : null}
@@ -110,10 +118,12 @@ function RestaurantProfileContent({ restaurantId, reservationDate, activePanel, 
       <div className="restaurant-profile-navigation" role="group" aria-label={i18n.t('ui.pages.customer.restaurant_profile_page.restoran_profili_76281b')}>
         <button aria-pressed={activePanel === 'tables'} aria-controls="restaurant-profile-content" type="button" onClick={() => setActivePanel('tables')}><Table2 size={18} aria-hidden="true" />{i18n.t('ui.pages.customer.restaurant_profile_page.stollar_7880ee')}<span>{tablesLoading || !tableRead.data ? '\u2014' : tables.length}</span></button>
         <button aria-pressed={activePanel === 'menu'} aria-controls="restaurant-profile-content" type="button" onClick={() => setActivePanel('menu')}><BookOpen size={18} aria-hidden="true" />{i18n.t('ui.pages.customer.restaurant_profile_page.menyu_da3241')}<span>{menuLoading || !menuRead.data ? '\u2014' : menuData.items.length}</span></button>
+        <button aria-pressed={activePanel === 'reviews'} aria-controls="restaurant-profile-content" type="button" onClick={() => setActivePanel('reviews')}><MessageSquare size={18} aria-hidden="true" />{i18n.t('ui.restaurantReviews.title')}<span>{ratingCount ?? '\u2014'}</span></button>
       </div>
 
       <section className="public-profile-section" id="restaurant-profile-content">
-        {(activePanel === 'tables' ? tableRead.error : menuRead.error) ? <div role="alert"><p>{i18n.t('ui.profileRead.failed')}</p><button className="ui-button ui-button-secondary" type="button" onClick={() => retryRead(activePanel)}>{i18n.t('ui.route.retry')}</button></div> : null}
+        {activePanel !== 'reviews' && (activePanel === 'tables' ? tableRead.error : menuRead.error) ? <div role="alert"><p>{i18n.t('ui.profileRead.failed')}</p><button className="ui-button ui-button-secondary" type="button" onClick={() => retryRead(activePanel)}>{i18n.t('ui.route.retry')}</button></div> : null}
+        {activePanel === 'reviews' && /^[1-9]\d*$/.test(restaurantId) && Number(restaurantId) <= 2147483647 ? <RestaurantReviewsSection restaurantId={Number(restaurantId)} onSummary={setReviewSummary} /> : null}
         {activePanel === 'tables' ? (
           <>
             <div className="section-heading">

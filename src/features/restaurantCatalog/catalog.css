@@ -110,3 +110,5 @@
   .catalog-filter-fields input::after { display: none; }
   .catalog-search-field:focus-within { outline: 2px solid Highlight; box-shadow: none; }
 }
+.catalog-review-rating { min-height: 24px; font-size: 12px; line-height: 1.7; color: var(--on-surface-variant); }
+.catalog-review-rating a { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; color: var(--on-surface); text-decoration: none; }

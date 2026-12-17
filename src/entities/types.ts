@@ -32,7 +32,8 @@ export type Restaurant = {
   placeId?: string | null
   phone: string
   restaurantGroupEmail?: string
-  rating: number
+  rating: number | null
+  ratingCount?: number | null
   cuisine: string
   branchName?: string
   restaurantGroupId?: string

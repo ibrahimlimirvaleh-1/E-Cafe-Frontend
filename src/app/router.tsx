@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { Navigate, Route, Routes, useParams, useSearchParams } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { RequireAuth } from '../shared/auth/RequireAuth'
+import { ReviewAccessGuard } from '../features/restaurantReviews/ReviewAccessGuard'
 import { useAuth } from '../shared/auth/AuthContext'
 import { AdminRoleIds, RoleIds, getHomePathForUser, isInRole } from '../shared/auth/authz'
 import { adminRouteConfig } from '../shared/config/adminRoutes'
@@ -70,6 +71,8 @@ const MyReservationsPage = lazyRoute(() => import('../pages/customer/MyReservati
 const MyOrdersPage = lazyRoute(() => import('../pages/customer/MyOrdersPage').then(module => ({ default: module.MyOrdersPage })))
 const ProfilePage = lazyRoute(() => import('../pages/customer/ProfilePage').then(module => ({ default: module.ProfilePage })))
 const RestaurantCampaignsPage = lazyRoute(() => import('../pages/admin/RestaurantCampaignsPage').then(module => ({ default: module.RestaurantCampaignsPage })))
+const RestaurantReviewsManagementPage = lazyRoute(() => import('../pages/admin/RestaurantReviewsManagementPage').then(module => ({ default: module.RestaurantReviewsManagementPage })))
+const RestaurantReviewModerationPage = lazyRoute(() => import('../pages/admin/RestaurantReviewModerationPage').then(module => ({ default: module.RestaurantReviewModerationPage })))
 const RestaurantProfilePage = lazyRoute(() => import('../pages/customer/RestaurantProfilePage').then(module => ({ default: module.RestaurantProfilePage })))
 const ReservationTimePage = lazyRoute(() => import('../pages/customer/ReservationTimePage').then(module => ({ default: module.ReservationTimePage })))
 const TableSelectionPage = lazyRoute(() => import('../pages/customer/TableSelectionPage').then(module => ({ default: module.TableSelectionPage })))
@@ -204,6 +207,7 @@ export function AppRouter() {
         }
       >
         <Route index element={<AdminDashboardEntry />} />
+        <Route path="restaurant-reviews" element={<ReviewAccessGuard mode="admin"><RestaurantReviewModerationPage /></ReviewAccessGuard>} />
         <Route path="appearance/holiday" element={<RequireAuth allowedRoleIds={[RoleIds.PlatformAdmin]}><Suspense fallback={null}><HolidayAppearancePage /></Suspense></RequireAuth>} />
         <Route path="announcements" element={<RequireAuth allowedRoleIds={[RoleIds.PlatformAdmin]}><AnnouncementsPage /></RequireAuth>} />
         <Route path="localization" element={<RequireAuth allowedRoleIds={[RoleIds.PlatformAdmin]}><LocalizationPage /></RequireAuth>} />
@@ -214,6 +218,7 @@ export function AppRouter() {
           <Route path=":contractId" element={<AdminProtected moduleKey="contracts"><ContractDetailPage /></AdminProtected>} />
         </Route>
         <Route path="restaurants">
+          <Route path=":restaurantId/reviews" element={<ReviewAccessGuard mode="manager"><RestaurantReviewsManagementPage /></ReviewAccessGuard>} />
           <Route path=":restaurantId/campaigns" element={<RequireAuth allowedRoleIds={[RoleIds.Manager]} anyPermission={['EditRestaurantInfo']}><RestaurantCampaignsPage /></RequireAuth>} />
           <Route path=":restaurantId/reservation-settings" element={<RequireAuth allowedRoleIds={[RoleIds.Manager]} anyPermission={['EditRestaurantInfo']}><ReservationPreselectionSettingsPage /></RequireAuth>} />
           <Route index element={<AdminProtected moduleKey="restaurants"><RestaurantManagementPage /></AdminProtected>} />

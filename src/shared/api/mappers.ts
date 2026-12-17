@@ -110,6 +110,7 @@ function optionalWorkingHour(value: unknown) {
 
 export function mapRestaurant(record: AnyRecord): Restaurant {
   const restaurant = (record.restaurant && typeof record.restaurant === 'object' ? record.restaurant : record) as AnyRecord
+  const rating = restaurant.rating ?? restaurant.ratingAverage
 
   return {
     id: str(restaurant.id || restaurant.restaurantId),
@@ -121,7 +122,8 @@ export function mapRestaurant(record: AnyRecord): Restaurant {
     placeId: str(restaurant.placeId || restaurant.place_id) || null,
     phone: str(restaurant.phone),
     restaurantGroupEmail: str(restaurant.restaurantGroupEmail || restaurant.email) || undefined,
-    rating: num(restaurant.rating || restaurant.ratingAverage, 4.8),
+    rating: typeof rating === 'number' && Number.isFinite(rating) && rating >= 1 && rating <= 5 ? rating : null,
+    ratingCount: typeof restaurant.ratingCount === 'number' && Number.isSafeInteger(restaurant.ratingCount) && restaurant.ratingCount >= 0 ? restaurant.ratingCount : null,
     cuisine: str(restaurant.cuisine || restaurant.cuisineName || restaurant.restaurantGroupName, 'Restoran'),
     branchName: str(restaurant.branchName),
     restaurantGroupId: restaurant.restaurantGroupId == null ? undefined : str(restaurant.restaurantGroupId),

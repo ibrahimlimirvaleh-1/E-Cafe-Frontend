@@ -1,0 +1,80 @@
+import { useEffect, useId, useRef, useState } from 'react'
+import { ChevronDown } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { Button } from '../../shared/ui/Button'
+import { formatReservationDateTime } from '../../shared/lib/dateFormatting'
+import { reviewApi } from './reviewApi'
+import { useReviewPages } from './useReviewPages'
+import { useReviewOperation } from './useReviewOperation'
+import { useReviewReactions } from './useReviewReactions'
+import { usePublicReviewRefresh } from './usePublicReviewRefresh'
+import { ReviewOperationStatus } from './ReviewOperationStatus'
+import { ReviewSummary } from './ReviewSummary'
+import { ReviewsList } from './ReviewsList'
+import { ReviewsReadState } from './ReviewsReadState'
+import { OwnReviewComposer } from './OwnReviewComposer'
+import type { PublicReview } from './types/PublicReview'
+import type { PublicReviewPage } from './types/PublicReviewPage'
+import type { ReviewVisit } from './types/ReviewVisit'
+import type { CustomerReviewPage } from './types/CustomerReviewPage'
+import type { ReviewSummaryData } from './types/ReviewSummaryData'
+import type { ReviewScope } from './types/ReviewScope'
+
+export function CustomerRestaurantReviews({ restaurantId, scope, onSummary }: { restaurantId: number; scope: ReviewScope; onSummary?: (summary: ReviewSummaryData | null) => void }) {
+  const { t } = useTranslation(), id = useId(), [selectedId, setSelectedId] = useState(0), selectedRef = useRef(0)
+  selectedRef.current = selectedId
+  const [selectedOverride, setSelectedOverride] = useState<ReviewVisit | null>(null), selectedCache = useRef<ReviewVisit | null>(null)
+  const [refreshing, setRefreshing] = useState(false)
+  const feed = useReviewPages<PublicReview, number, PublicReviewPage>((signal, cursor) => reviewApi.publicPage(restaurantId, signal, cursor), row => row.id)
+  const visits = useReviewPages<ReviewVisit, number, CustomerReviewPage>(async (signal, cursor) => { const page = await reviewApi.customer(restaurantId, signal, cursor); return { ...page.visits, canInteract: page.canInteract, maxCommentLength: page.maxCommentLength } }, row => row.visitId)
+  const cachedContext = useRef<CustomerReviewPage | null>(null)
+  if (visits.data) cachedContext.current = visits.data
+  const context = visits.data ?? cachedContext.current
+  const reactions = useReviewReactions(restaurantId, feed.data)
+  const refreshController = useRef<AbortController | null>(null)
+  useEffect(() => () => refreshController.current?.abort(), [])
+  async function refresh(signal?: AbortSignal) {
+    refreshController.current?.abort()
+    const controller = new AbortController(); refreshController.current = controller
+    setRefreshing(true)
+    const cancel = () => controller.abort(signal?.reason)
+    if (signal?.aborted) cancel(); else signal?.addEventListener('abort', cancel, { once: true })
+    try {
+    const [publicPage, own] = await Promise.all([feed.reload(controller.signal), visits.reload(controller.signal)])
+    const target = selectedRef.current
+    let selected = own.items.find(row => row.visitId === target)
+    if (!selected && target) {
+      const page = await reviewApi.customer(restaurantId, controller.signal, target === 2147483647 ? undefined : target + 1)
+      selected = page.visits.items.find(row => row.visitId === target)
+    }
+    if (controller.signal.aborted || !scope.current()) throw new DOMException('Review scope changed', 'AbortError')
+    setSelectedOverride(selected ?? null)
+    await reactions.load(publicPage, controller.signal)
+    } finally { signal?.removeEventListener('abort', cancel); if (refreshController.current === controller && !controller.signal.aborted) setRefreshing(false) }
+  }
+  const operation = useReviewOperation(scope, signal => refresh(signal))
+  usePublicReviewRefresh(restaurantId, () => refresh(), operation.busy)
+  useEffect(() => { if (!selectedId && visits.data?.items.length) setSelectedId(visits.data.items[0].visitId) }, [visits.data, selectedId])
+  useEffect(() => { onSummary?.(!feed.loading && !feed.error ? feed.data?.summary ?? null : null) }, [feed.data, feed.loading, feed.error])
+  const selected = selectedOverride?.visitId === selectedId ? selectedOverride : context?.items.find(row => row.visitId === selectedId) ?? ((visits.loading || visits.error || refreshing) && selectedCache.current?.visitId === selectedId ? selectedCache.current : null)
+  if (selected) selectedCache.current = selected
+  const visitLabel = (row: ReviewVisit) => formatReservationDateTime(row.closedAt || row.openedAt)
+  return <div className="reviews-columns"><aside><ReviewSummary average={feed.loading || feed.error ? null : feed.data?.summary.average ?? null} count={feed.loading || feed.error ? null : feed.data?.summary.count ?? null} />
+    <div className="reviews-visit-panel" aria-busy={visits.loading}>
+      {!context ? <ReviewsReadState state={visits.error ? 'error' : 'loading'} retry={() => void visits.reload().catch(() => {})} /> : <>
+        <label htmlFor={`${id}-visit`}>{t('ui.restaurantReviews.yourVisit')}</label>
+        {context.items.length ? <select id={`${id}-visit`} value={selectedId} disabled={visits.loading || operation.locked || operation.busy} onChange={event => { setSelectedId(Number(event.target.value)); setSelectedOverride(null) }}>
+          {selected && !context.items.some(row => row.visitId === selected.visitId) ? <option value={selected.visitId}>{visitLabel(selected)}</option> : null}
+          {context.items.map(row => <option key={row.visitId} value={row.visitId}>{visitLabel(row)}</option>)}
+        </select> : <p className="reviews-muted">{t('ui.restaurantReviews.noVisits')}</p>}
+        {visits.error ? <ReviewsReadState state="error" retry={() => void refresh().catch(() => {})} /> : null}
+        {selected ? <OwnReviewComposer key={selected.visitId} restaurantId={restaurantId} visit={selected} canInteract={Boolean(context.canInteract && !visits.loading && !visits.error && !refreshing)} maxCommentLength={context.maxCommentLength} operation={operation} refresh={() => refresh()} /> : null}
+        {context.nextBeforeId ? <Button type="button" variant="ghost" disabled={visits.loading || operation.locked} onClick={() => void visits.more().catch(() => {})}><ChevronDown size={16} aria-hidden="true" />{t('ui.restaurantReviews.moreVisits')}</Button> : null}
+      </>}
+    </div><ReviewOperationStatus operation={operation} />
+  </aside><div>{reactions.error ? <div className="reviews-error" role="alert">{t('ui.restaurantReviews.reactionsFailed')} <Button type="button" variant="ghost" disabled={operation.busy} onClick={reactions.retry}>{t('ui.restaurantReviews.retry')}</Button></div> : null}
+    <ReviewsList {...feed} retry={() => void refresh().catch(() => {})} more={() => void feed.more().catch(() => {})} requireReactions reactions={reactions.data} locked={operation.locked || operation.busy}
+      like={row => { const reaction = reactions.data?.find(r => r.reviewId === row.id); if (reaction && !reaction.isOwn) operation.start({ kind: 'like', restaurantId, targetId: row.id, expectedVersion: reaction.version, liked: !reaction.liked }) }} />
+    {operation.phase === 'conflict' ? <Button type="button" variant="secondary" onClick={() => void refresh().then(() => operation.acceptLatest()).catch(() => {})}>{t('ui.restaurantReviews.viewLatest')}</Button> : null}
+  </div></div>
+}
