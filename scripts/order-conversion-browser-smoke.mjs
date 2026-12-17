@@ -155,7 +155,13 @@ try {
     for (const width of [320, 390, 1440]) for (const theme of ['light', 'dark']) { await f.page.setViewportSize({ width, height: 1000 }); await f.page.evaluate(t => document.documentElement.dataset.theme = t, theme); await capture(f, `customer-${cancelled ? 'cancelled' : 'created'}-${language}-${width}-${theme}`) }
     await f.close()
   }
-  for (const role of [2, 3, 5]) { const f = await fixture({ role, empty: true }); await f.page.waitForTimeout(350); check(f.state.requests.some(r => r.path.endsWith('/order-conversion')), true); check(await panel(f.page).count(), 0); check(posts(f).length + sends(f).length, 0); await f.close() }
+  for (const role of [2, 3, 5]) {
+    const f = await fixture({ role, empty: true })
+    for (let i = 0; i < 100 && !f.state.requests.some(r => r.path.endsWith('/order-conversion')); i++) await f.page.waitForTimeout(100)
+    check(f.state.requests.some(r => r.path.endsWith('/order-conversion')), true)
+    await f.page.locator('.order-conversion [role=status]').waitFor({ state: 'hidden' })
+    check(await panel(f.page).count(), 0); check(posts(f).length + sends(f).length, 0); await f.close()
+  }
   for (const status of [401, 403, 404, 503]) { const f = await fixture({ readError: status }); await f.page.waitForTimeout(350); if (status === 503) await f.page.getByText(f.t('loadFailed'), { exact: true }).waitFor(); else check(await panel(f.page).count(), 0); check(posts(f).length, 0); await f.close() }
   {
     const f = await fixture({ badIdentity: true }); await f.page.getByText(f.t('loadFailed'), { exact: true }).waitFor(); check(posts(f).length, 0); await f.close()

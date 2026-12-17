@@ -7,6 +7,7 @@ const deferred = () => { let resolve, reject; const promise = new Promise((yes, 
 const storage = () => { const map = new Map(); return { map, getItem: key => map.get(key) ?? null, setItem: (key, value) => map.set(key, String(value)), removeItem: key => map.delete(key) } }
 
 function setup(lifetime = 600) {
+  // Match the browser cancellation APIs used by the real transport.
   let clock = 1_800_000_000_000
   let current = true
   const requests = [], responses = [], events = []
@@ -14,6 +15,7 @@ function setup(lifetime = 600) {
   Object.assign(window, { location: { protocol: 'https:', origin: 'https://fixture.test', pathname: '/account' }, localStorage: storage(), sessionStorage: storage() })
   window.addEventListener('ecafe:auth-expired', event => events.push(event))
   const context = vm.createContext({ window, document: { cookie: '', documentElement: { lang: 'en' } }, navigator: { onLine: true }, console, Event, CustomEvent, Headers, Response, FormData, Blob, URL, URLSearchParams, atob, btoa, setTimeout, clearTimeout, Date: class extends Date { static now() { return clock } }, fetch: (url, init) => { requests.push({ url, init }); assert.ok(responses.length, 'Unexpected refresh'); return responses.shift().promise } })
+  Object.assign(context, { AbortController, AbortSignal, DOMException })
   vm.runInContext(bundle, context)
   const api = context.Fixture
   const token = (seconds = 600, id = '42', sid = 'A') => 'header.' + Buffer.from(JSON.stringify({ userId: id, roleId: '5', sessionId: sid, sessionVersion: 1, exp: Math.floor(clock / 1000) + seconds })).toString('base64url') + '.signature'

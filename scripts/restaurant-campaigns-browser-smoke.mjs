@@ -309,6 +309,25 @@ try {
     check(f.state.writes.length, 1); check(f.state.receipts.get(requestId).id, f.state.records.at(-1).id)
     await f.close()
   }
+  {
+    const f = await fixture(), hold = { started: deferred(), release: deferred(), completed: deferred() }
+    await f.page.clock.install()
+    await createDraft(f, 'QA timed-out save')
+    f.state.hold = hold
+    await save(f); await hold.started.promise
+    const requestId = f.state.writes[0].body.requestId
+    await f.page.clock.runFor(60_001)
+    await f.page.getByRole('button', { name: f.tr('check'), exact: true }).waitFor()
+    check(await f.page.getByText(f.tr('saved'), { exact: true }).count(), 0, 'Deadline is not proof the save failed or succeeded')
+    check(await f.page.locator('.campaign-editor-form').getAttribute('aria-busy'), 'false')
+    check(await f.page.locator('#campaign-title').isDisabled(), true, 'Unknown write keeps the existing intent locked')
+    check(f.state.writes.length, 1, 'Deadline does not replay a campaign write')
+    hold.release.resolve(); await hold.completed.promise
+    await f.page.getByRole('button', { name: f.tr('check'), exact: true }).click()
+    await f.page.getByText(f.tr('recovered'), { exact: true }).waitFor()
+    check(f.state.writes.length, 1); check(f.state.receipts.get(requestId).id, f.state.records.at(-1).id)
+    await f.close()
+  }
   await verifyImageFrames()
   for (const drop of ['before', 'after', 'conflict']) {
     const f = await fixture();

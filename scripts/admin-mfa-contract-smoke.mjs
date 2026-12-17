@@ -12,6 +12,7 @@ function fixture() {
   window.addEventListener('ecafe:auth-expired', e => events.push(e))
   const navigator = {}
   const context = vm.createContext({ window, document: { cookie: '', documentElement: { lang: 'en' } }, navigator, console, Event, CustomEvent, Headers, Response, FormData, Blob, URL, URLSearchParams, atob, btoa, setTimeout, clearTimeout, fetch: (url, init) => { calls.push({ url, init }); assert.ok(queue.length, 'Unexpected API call'); return queue.shift()() } })
+  Object.assign(context, { AbortController, AbortSignal, DOMException })
   vm.runInContext(source, context)
   return { api: context.Api, calls, events, queue, window, navigator, respond(data, status = 200, code) { queue.push(() => Promise.resolve(new Response(JSON.stringify(status < 300 ? { data } : { code }), { status }))) } }
 }

@@ -48,9 +48,10 @@ export function saveAuthTokens(tokens: AuthTokens, { newLogin = false } = {}) {
   return true
 }
 
-export function withBrowserAuthCookieLock<T>(operation: () => Promise<T>): Promise<T> {
+export function withBrowserAuthCookieLock<T>(operation: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  signal?.throwIfAborted()
   return typeof navigator !== 'undefined' && navigator.locks?.request
-    ? navigator.locks.request('ecafe.auth-cookie', operation) : operation()
+    ? signal ? navigator.locks.request('ecafe.auth-cookie', { signal }, operation) : navigator.locks.request('ecafe.auth-cookie', operation) : operation()
 }
 
 export function clearAuthTokens() {

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, ArrowUpRight, BookOpen, CalendarCheck, ChevronDown, Clock, Maximize2, MapPin, Phone, Star, Table2, UsersRound } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import type { Restaurant } from '../../entities/types'
+import type { Restaurant, Table } from '../../entities/types'
 import { ecafeApi } from '../../shared/api/ecafeApi'
 import { useAuth } from '../../shared/auth/AuthContext'
 import { RoleIds, isInRole } from '../../shared/auth/authz'
@@ -25,20 +25,28 @@ export function RestaurantProfilePage() {
   const { restaurantId = 'saffron-premium' } = useParams()
   const [searchParams] = useSearchParams()
   const reservationDate = searchParams.get('reservationDate')
+  const { user, scopeRevision } = useAuth()
+  const [panelScope, setPanelScope] = useState<{ restaurantId: string; panel: ProfilePanel }>({ restaurantId, panel: 'tables' })
+  const activePanel = panelScope.restaurantId === restaurantId ? panelScope.panel : 'tables'
+  return <RestaurantProfileContent key={`${restaurantId}:${language}:${scopeRevision}:${user?.userId}:${user?.roleId}:${user?.restaurantId}`} restaurantId={restaurantId} reservationDate={reservationDate} activePanel={activePanel} onPanelChange={panel => setPanelScope({ restaurantId, panel })} />
+}
+
+function RestaurantProfileContent({ restaurantId, reservationDate, activePanel, onPanelChange }: { restaurantId: string; reservationDate: string | null; activePanel: ProfilePanel; onPanelChange: (panel: ProfilePanel) => void }) {
   const { user } = useAuth()
   const isCustomer = isInRole(user, [RoleIds.Customer])
-  const [activePanel, setActivePanel] = useState<ProfilePanel>('tables')
+  const [visited, setVisited] = useState({ tables: activePanel === 'tables', menu: activePanel === 'menu' })
+  const setActivePanel = (panel: ProfilePanel) => { setVisited(old => ({ ...old, [panel]: true })); onPanelChange(panel) }
   const [activeCategoryId, setActiveCategoryId] = useState('')
   const [photoOpen, setPhotoOpen] = useState(false)
-  const { data: profileData } = useAsyncData<{ restaurant: Restaurant | null; language: string }>(async () => ({ restaurant: await ecafeApi.restaurants.detail(restaurantId), language }), { restaurant: null, language: '' }, [restaurantId, language])
-  const restaurant = profileData.restaurant
-  const latestCampaign = profileData.language === language && restaurant?.id === restaurantId ? restaurant.campaigns?.latest : null
-  const { data: tables, isLoading: tablesLoading } = useAsyncData(() => ecafeApi.tables.listPublic(restaurantId), [], [restaurantId, language])
-  const { data: menuData, isLoading: menuLoading } = useAsyncData(
-    () => ecafeApi.menu.publicMenu(restaurantId),
-    { categories: [], items: [] },
-    [restaurantId, language],
-  )
+  const [reload, setReload] = useState({ profile: 0, tables: 0, menu: 0 })
+  const retryRead = (key: 'profile' | 'tables' | 'menu') => setReload(old => ({ ...old, [key]: old[key] + 1 }))
+  const profileRead = useAsyncData<Restaurant | null>(signal => ecafeApi.restaurants.detailStrict(restaurantId, signal), null, [reload.profile])
+  const restaurant = profileRead.data
+  const latestCampaign = restaurant?.id === restaurantId ? restaurant.campaigns?.latest : null
+  const tableRead = useAsyncData<Table[] | null>(signal => ecafeApi.tables.listPublicStrict(restaurantId, signal), null, [reload.tables], visited.tables)
+  const menuRead = useAsyncData<Awaited<ReturnType<typeof ecafeApi.menu.publicMenuStrict>> | null>(signal => ecafeApi.menu.publicMenuStrict(restaurantId, { signal, strictResponse: true }), null, [reload.menu], visited.menu)
+  const tables = tableRead.data ?? [], tablesLoading = tableRead.isLoading || tableRead.data === null && !tableRead.error
+  const menuData = menuRead.data ?? { categories: [], items: [] }, menuLoading = menuRead.isLoading || menuRead.data === null && !menuRead.error
 
   const menuItemsByCategory = useMemo(
     () => menuData.categories.map((category) => ({
@@ -53,7 +61,7 @@ export function RestaurantProfilePage() {
   if (!restaurant) {
     return (
       <main className="page">
-        <p className="online-only">{i18n.t('ui.pages.customer.restaurant_profile_page.restoran_profili_yuklenir_c50c4e')}</p>
+        {profileRead.error ? <div role="alert"><p>{i18n.t('ui.profileRead.failed')}</p><button className="ui-button ui-button-secondary" type="button" onClick={() => retryRead('profile')}>{i18n.t('ui.route.retry')}</button></div> : <p className="online-only">{i18n.t('ui.pages.customer.restaurant_profile_page.restoran_profili_yuklenir_c50c4e')}</p>}
       </main>
     )
   }
@@ -100,11 +108,12 @@ export function RestaurantProfilePage() {
       </section>
       {restaurant.id === restaurantId && /^[1-9]\d*$/.test(restaurantId) && Number(restaurantId) <= 2147483647 ? <RestaurantCampaignsSection restaurantId={Number(restaurantId)} /> : null}
       <div className="restaurant-profile-navigation" role="group" aria-label={i18n.t('ui.pages.customer.restaurant_profile_page.restoran_profili_76281b')}>
-        <button aria-pressed={activePanel === 'tables'} aria-controls="restaurant-profile-content" type="button" onClick={() => setActivePanel('tables')}><Table2 size={18} aria-hidden="true" />{i18n.t('ui.pages.customer.restaurant_profile_page.stollar_7880ee')}<span>{tablesLoading ? '\u2014' : tables.length}</span></button>
-        <button aria-pressed={activePanel === 'menu'} aria-controls="restaurant-profile-content" type="button" onClick={() => setActivePanel('menu')}><BookOpen size={18} aria-hidden="true" />{i18n.t('ui.pages.customer.restaurant_profile_page.menyu_da3241')}<span>{menuLoading ? '\u2014' : menuData.items.length}</span></button>
+        <button aria-pressed={activePanel === 'tables'} aria-controls="restaurant-profile-content" type="button" onClick={() => setActivePanel('tables')}><Table2 size={18} aria-hidden="true" />{i18n.t('ui.pages.customer.restaurant_profile_page.stollar_7880ee')}<span>{tablesLoading || !tableRead.data ? '\u2014' : tables.length}</span></button>
+        <button aria-pressed={activePanel === 'menu'} aria-controls="restaurant-profile-content" type="button" onClick={() => setActivePanel('menu')}><BookOpen size={18} aria-hidden="true" />{i18n.t('ui.pages.customer.restaurant_profile_page.menyu_da3241')}<span>{menuLoading || !menuRead.data ? '\u2014' : menuData.items.length}</span></button>
       </div>
 
       <section className="public-profile-section" id="restaurant-profile-content">
+        {(activePanel === 'tables' ? tableRead.error : menuRead.error) ? <div role="alert"><p>{i18n.t('ui.profileRead.failed')}</p><button className="ui-button ui-button-secondary" type="button" onClick={() => retryRead(activePanel)}>{i18n.t('ui.route.retry')}</button></div> : null}
         {activePanel === 'tables' ? (
           <>
             <div className="section-heading">
@@ -112,7 +121,7 @@ export function RestaurantProfilePage() {
               <h2>{i18n.t('ui.pages.customer.restaurant_profile_page.stollar_7880ee')}</h2>
             </div>
             {tablesLoading ? <p className="online-only">{i18n.t('ui.pages.customer.restaurant_profile_page.stollar_yuklenir_c52fd0')}</p> : null}
-            {!tablesLoading && tables.length === 0 ? <p className="online-only">{i18n.t('ui.pages.customer.restaurant_profile_page.bu_restoran_ucun_stol_tapilmadi_e9a52d')}</p> : null}
+            {!tablesLoading && !tableRead.error && tables.length === 0 ? <p className="online-only">{i18n.t('ui.pages.customer.restaurant_profile_page.bu_restoran_ucun_stol_tapilmadi_e9a52d')}</p> : null}
             <div className="choice-grid public-profile-grid">
               {tables.map((table) => (
                 <article className="choice-card" key={table.id}>
@@ -132,7 +141,7 @@ export function RestaurantProfilePage() {
               <h2>{i18n.t('ui.pages.customer.restaurant_profile_page.menyu_da3241')}</h2>
             </div>
             {menuLoading ? <p className="online-only">{i18n.t('ui.pages.customer.restaurant_profile_page.menyu_yuklenir_b8bb64')}</p> : null}
-            {!menuLoading && menuData.items.length === 0 ? <p className="online-only">{i18n.t('ui.pages.customer.restaurant_profile_page.bu_restoran_ucun_menyu_tapilmadi_468b62')}</p> : null}
+            {!menuLoading && !menuRead.error && menuData.items.length === 0 ? <p className="online-only">{i18n.t('ui.pages.customer.restaurant_profile_page.bu_restoran_ucun_menyu_tapilmadi_468b62')}</p> : null}
             {menuItemsByCategory.length > 0 ? (
               <div className="public-menu-board">
                 <div className="menu-category-tabs" aria-label={i18n.t('ui.pages.customer.restaurant_profile_page.menyu_kateqoriyalari_e23076')}>

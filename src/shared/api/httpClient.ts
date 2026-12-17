@@ -5,6 +5,9 @@ import { endpoints } from './endpoints'
 import { getCurrentLanguage } from '../i18n/i18n'
 import { i18n } from '../i18n/i18n'
 import { getUserFromToken } from '../auth/jwt'
+import { withRequestDeadline, waitForRequest } from './requestDeadline'
+import { requestTimeoutMs, refreshRequestTimeoutMs } from './requestTimeoutPolicy'
+import { RequestTimeoutError } from './RequestTimeoutError'
 
 export type ApiResult<T> = {
   success: boolean
@@ -47,6 +50,7 @@ let pendingRefresh: { revision: number; promise: Promise<RefreshResult | null> }
 let lastAuthExpiredNotificationAt = 0
 
 type RequestOptions = RequestInit & {
+  timeoutMs?: number
   sessionEffects?: 'none'
   isAuthenticationAttempt?: boolean
   authErrorMessage?: string
@@ -55,13 +59,19 @@ type RequestOptions = RequestInit & {
 }
 
 export async function httpClient<T>(path: string, init?: RequestOptions): Promise<ApiResult<T>> {
+  try { return await withRequestDeadline(init?.signal, requestTimeoutMs(init), signal => executeRequest<T>(path, { ...init, signal })) }
+  catch (error) { if (error instanceof RequestTimeoutError) throw new ApiError(i18n.t('ui.http.timeout'), 0, [], 'RequestDeadlineExceeded'); throw error }
+}
+
+async function executeRequest<T>(path: string, init: RequestOptions): Promise<ApiResult<T>> {
   const revision = getAuthRevision()
   const response = await sendRequest(path, init)
 
-  if (response.status === 401 && !init?.skipAuthRefresh && !(await isStaffProfileDenial(response)) && revision === getAuthRevision()) {
-    const refreshed = await refreshAccessToken()
+  if (response.status === 401 && !init?.skipAuthRefresh && !(await isStaffProfileDenial(response, init.signal)) && revision === getAuthRevision()) {
+    const refreshed = await refreshAccessToken({ signal: init.signal })
+    init.signal?.throwIfAborted()
     if (refreshed) {
-      return httpClient<T>(path, { ...init, skipAuthRefresh: true })
+      return executeRequest<T>(path, { ...init, skipAuthRefresh: true })
     }
   }
 
@@ -69,18 +79,25 @@ export async function httpClient<T>(path: string, init?: RequestOptions): Promis
 }
 
 export async function fetchProtectedBlob(pathOrUrl: string, init?: RequestOptions): Promise<Blob> {
+  try { return await withRequestDeadline(init?.signal, requestTimeoutMs(init), signal => executeBlobRequest(pathOrUrl, { ...init, signal })) }
+  catch (error) { if (error instanceof RequestTimeoutError) throw new ApiError(i18n.t('ui.http.timeout'), 0, [], 'RequestDeadlineExceeded'); throw error }
+}
+
+async function executeBlobRequest(pathOrUrl: string, init: RequestOptions): Promise<Blob> {
   const revision = getAuthRevision()
   const response = await sendBlobRequest(pathOrUrl, init)
 
-  if (response.status === 401 && !init?.skipAuthRefresh && !(await isStaffProfileDenial(response)) && revision === getAuthRevision()) {
-    const refreshed = await refreshAccessToken()
+  if (response.status === 401 && !init?.skipAuthRefresh && !(await isStaffProfileDenial(response, init.signal)) && revision === getAuthRevision()) {
+    const refreshed = await refreshAccessToken({ signal: init.signal })
+    init.signal?.throwIfAborted()
     if (refreshed) {
-      return fetchProtectedBlob(pathOrUrl, { ...init, skipAuthRefresh: true })
+      return executeBlobRequest(pathOrUrl, { ...init, skipAuthRefresh: true })
     }
   }
 
   if (!response.ok) {
     const payload = await response.json().catch(() => null)
+    init.signal?.throwIfAborted()
     const result = normalizeApiResult<unknown>(payload, response.status, response.ok)
     const shouldExpire = init?.sessionEffects !== 'none' && (!init?.suppressAuthExpiredEvent || (isStaffProfileInactiveCode(result.code) && !init?.isAuthenticationAttempt))
     throw buildApiError(result, response.status, shouldExpire && revision === getAuthRevision(), init?.authErrorMessage)
@@ -104,6 +121,7 @@ async function sendApiRequest(url: string, init?: RequestOptions) {
     authErrorMessage: _authErrorMessage,
     skipAuthRefresh: _skipAuthRefresh,
     suppressAuthExpiredEvent: _suppressAuthExpiredEvent,
+    timeoutMs: _timeoutMs,
     ...requestInit
   } = init ?? {}
   const token = getAccessToken()
@@ -125,11 +143,13 @@ async function sendApiRequest(url: string, init?: RequestOptions) {
     }
   }
 
-  return fetch(url, {
+  const response = await fetch(url, {
     ...requestInit,
     credentials: requestInit.credentials ?? 'include',
     headers,
   })
+  requestInit.signal?.throwIfAborted()
+  return response
 }
 
 function resolveApiUrl(pathOrUrl: string) {
@@ -181,6 +201,7 @@ async function parseResponse<T>(response: Response, init?: RequestOptions, revis
   }
 
   const payload = await response.json().catch(() => null)
+  init?.signal?.throwIfAborted()
   const result = normalizeApiResult<T>(payload, response.status, response.ok)
 
   if (!response.ok) {
@@ -191,7 +212,8 @@ async function parseResponse<T>(response: Response, init?: RequestOptions, revis
   return result
 }
 
-export async function refreshAccessToken(options?: { notifyOnFailure?: boolean }): Promise<AuthTokens | null> {
+export async function refreshAccessToken(options?: { notifyOnFailure?: boolean; signal?: AbortSignal | null }): Promise<AuthTokens | null> {
+  options?.signal?.throwIfAborted()
   if (hasManualLogoutMarker()) {
     return null
   }
@@ -199,7 +221,8 @@ export async function refreshAccessToken(options?: { notifyOnFailure?: boolean }
   const shouldNotify = options?.notifyOnFailure ?? true
   const revision = getAuthRevision()
   if (!pendingRefresh || pendingRefresh.revision !== revision) {
-    const request = { revision, promise: withBrowserAuthCookieLock(() => requestRefreshAccessToken(revision)) }
+    // Keep the cookie lock until the actual fetch settles, even if its UI waiter times out.
+    const request = { revision, promise: withRequestDeadline(undefined, refreshRequestTimeoutMs, signal => withBrowserAuthCookieLock(() => requestRefreshAccessToken(revision, signal), signal)) }
     pendingRefresh = request
     request.promise = request.promise.finally(() => {
       if (pendingRefresh === request) pendingRefresh = null
@@ -208,9 +231,11 @@ export async function refreshAccessToken(options?: { notifyOnFailure?: boolean }
 
   let result: RefreshResult | null
   try {
-    result = await pendingRefresh.promise
+    result = await waitForRequest(pendingRefresh.promise, options?.signal)
   } catch (error) {
+    if (options?.signal?.aborted) throw options.signal.reason
     if (revision !== getAuthRevision()) return null
+    if (error instanceof RequestTimeoutError) throw new ApiError(i18n.t('ui.http.refreshTimeout'), 0, [], 'RefreshDeadlineExceeded')
     throw error
   }
 
@@ -230,7 +255,8 @@ export async function refreshAccessToken(options?: { notifyOnFailure?: boolean }
   return result.tokens
 }
 
-async function requestRefreshAccessToken(revision: number): Promise<RefreshResult | null> {
+async function requestRefreshAccessToken(revision: number, signal: AbortSignal): Promise<RefreshResult | null> {
+  signal.throwIfAborted()
   if (revision !== getAuthRevision() || hasManualLogoutMarker() || (getAccessToken() && !isCurrentBrowserSession())) return null
   const ownerId = getUserFromToken(getAccessToken())?.userId
   let response: Response
@@ -242,17 +268,19 @@ async function requestRefreshAccessToken(revision: number): Promise<RefreshResul
         'Accept-Language': getCurrentLanguage(),
       },
       credentials: 'include',
+      signal,
     })
-  } catch {
+  } catch (error) {
+    if (signal.aborted) throw signal.reason
     if (revision !== getAuthRevision()) return null
     throw new ApiError(i18n.t('ui.http.network'), 0)
   }
 
-  if (revision !== getAuthRevision() || hasManualLogoutMarker()) return null
+  if (signal.aborted || revision !== getAuthRevision() || hasManualLogoutMarker()) return null
 
   if (response.status === 401 || response.status === 403) {
     const payload = await response.json().catch(() => null)
-    if (revision !== getAuthRevision() || hasManualLogoutMarker()) return null
+    if (signal.aborted || revision !== getAuthRevision() || hasManualLogoutMarker()) return null
     const result = normalizeApiResult<unknown>(payload, response.status, false)
     clearAuthTokens()
     return { tokens: null, revision: getAuthRevision(), code: result.code }
@@ -263,7 +291,7 @@ async function requestRefreshAccessToken(revision: number): Promise<RefreshResul
   }
 
   const payload = await response.json().catch(() => null)
-  if (revision !== getAuthRevision() || hasManualLogoutMarker()) return null
+  if (signal.aborted || revision !== getAuthRevision() || hasManualLogoutMarker()) return null
   const result = normalizeApiResult<{ accessToken: string }>(payload, response.status, response.ok)
 
   if (!result.data?.accessToken) {
@@ -317,8 +345,9 @@ export function isStaffProfileInactiveError(error: unknown): error is ApiError {
   return error instanceof ApiError && isStaffProfileInactiveCode(error.code)
 }
 
-async function isStaffProfileDenial(response: Response) {
+async function isStaffProfileDenial(response: Response, signal?: AbortSignal | null) {
   const payload = await response.clone().json().catch(() => null)
+  signal?.throwIfAborted()
   return isStaffProfileInactiveCode(normalizeApiResult<unknown>(payload, response.status, false).code)
 }
 

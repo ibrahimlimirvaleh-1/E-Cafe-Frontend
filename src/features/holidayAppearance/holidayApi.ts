@@ -1,6 +1,7 @@
 import { httpClient } from '../../shared/api/httpClient'
 import { holidayKeys } from './holidayPresets'
 import { withHolidayAdminDeadline } from './withHolidayAdminDeadline'
+import { holidayAdminRequestTimeoutMs } from './holidayRequestPolicy'
 import type { HolidayKey } from './HolidayKey'
 import type { AdminHolidayConfig } from './AdminHolidayConfig'
 import type { PublicHolidayConfig } from './PublicHolidayConfig'
@@ -20,7 +21,7 @@ export function parsePublicHoliday(value: unknown): PublicHolidayConfig {
   if (!['current', 'stale'].includes(String(r.freshness)) || typeof r.enabled !== 'boolean' || !revision(r.revision) || (r.enabled ? !key(r.presetKey) : r.presetKey !== null)) throw Error('Invalid public holiday setting')
   return { enabled: r.enabled, presetKey: r.presetKey as HolidayKey | null, revision: r.revision, freshness: r.freshness as 'current' | 'stale' }
 }
-const options = (signal: AbortSignal) => ({ signal, cache: 'no-store' as const, skipAuthRefresh: true, sessionEffects: 'none' as const })
+const options = (signal: AbortSignal) => ({ signal, timeoutMs: holidayAdminRequestTimeoutMs, cache: 'no-store' as const, skipAuthRefresh: true, sessionEffects: 'none' as const })
 export const holidayApi = {
   async admin(signal: AbortSignal) {
     return withHolidayAdminDeadline(signal, async requestSignal => parseAdminHoliday((await httpClient<unknown>('/platform/appearance/holiday', options(requestSignal))).data))

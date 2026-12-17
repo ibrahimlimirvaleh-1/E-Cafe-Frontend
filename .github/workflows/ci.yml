@@ -44,6 +44,9 @@ jobs:
       - name: Build frontend
         run: npm run build
 
+      - name: Verify request deadlines and shared refresh cancellation
+        run: node scripts/request-deadline-contract-smoke.mjs
+
       - name: Verify notification pagination API contract
         run: node scripts/notification-pagination-api-smoke.mjs
 

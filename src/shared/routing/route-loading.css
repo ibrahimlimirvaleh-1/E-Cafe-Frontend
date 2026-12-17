@@ -1,0 +1,3 @@
+.route-load-state { margin: 24px auto; padding: 24px; max-width: 720px; min-height: 100px; color: var(--on-surface); line-height: 1.6; overflow-wrap: anywhere; }
+.route-load-state h1 { font-size: 22px; letter-spacing: 0; }
+.route-load-state > div { display: flex; flex-wrap: wrap; gap: 10px; margin-block-start: 16px; }

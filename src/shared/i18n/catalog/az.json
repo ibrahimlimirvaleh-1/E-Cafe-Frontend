@@ -3317,5 +3317,13 @@
   "ui.holiday.heading.flag_day": "Üç rəngin birləşdirdiyi görüşlər.",
   "ui.holiday.heading.constitution": "Birlikdə qeyd olunan xoş günlər.",
   "ui.holiday.heading.national_revival": "Birliyimizə ayrılan görüşlər.",
-  "ui.holiday.heading.solidarity": "Harada olsaq da, bir süfrədə."
+  "ui.holiday.heading.solidarity": "Harada olsaq da, bir süfrədə.",
+  "ui.http.timeout": "Sorğu vaxtında cavab vermədi. Yenidən göndərməzdən əvvəl əməliyyatın nəticəsini yoxlayın.",
+  "ui.http.refreshTimeout": "Sessiyanın yoxlanması vaxtında tamamlanmadı. Yenidən cəhd edin.",
+  "ui.route.loading": "Səhifə yüklənir…",
+  "ui.route.failed": "Səhifə yüklənmədi",
+  "ui.route.failureHint": "Bağlantını yoxlayıb yenidən cəhd edin. Heç bir əməliyyat avtomatik təkrar göndərilmir.",
+  "ui.route.retry": "Yenidən yoxla",
+  "ui.route.reload": "Səhifəni yenilə",
+  "ui.profileRead.failed": "Restoran məlumatı yüklənmədi. Yenidən yoxlayın."
 }
