@@ -1,4 +1,4 @@
-import { Clock, ImageOff, MapPin, Phone, Search, SlidersHorizontal, X } from 'lucide-react'
+import { Clock, ImageOff, MapPin, Phone, Search, SlidersHorizontal, Star, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
@@ -144,6 +144,7 @@ export function RestaurantCatalogPage() {
                 <div className="catalog-card-schedule"><div className={`catalog-card-open ${restaurant.isOpen ? 'is-open' : 'is-closed'}`}><Clock size={14} aria-hidden="true" /><span>{text(restaurant.isOpen ? 'open' : 'closed')}</span></div>
                   <div className="catalog-card-hours">{hours && !hours.isClosed ? `${hours.opensAt} – ${hours.closesAt}${hours.closeDayOffset ? ' (+1)' : ''}` : !hours ? text('hoursUnknown') : ''}</div>
                 </div>
+                <div className="catalog-review-rating">{restaurant.rating !== null && restaurant.ratingCount != null && restaurant.ratingCount > 0 ? <Link to={`/restaurants/${restaurant.id}#restaurant-reviews`} aria-label={t('ui.restaurantReviews.ratingLink', { average: restaurant.rating, count: restaurant.ratingCount })}><Star size={14} aria-hidden="true" fill="currentColor" />{restaurant.rating.toFixed(1)} <span>({restaurant.ratingCount})</span></Link> : <span>{t(restaurant.ratingCount === 0 ? 'ui.restaurantReviews.noRatings' : 'ui.restaurantReviews.ratingUnavailable')}</span>}</div>
                 <div className="catalog-card-deposit"><span>{text('depositDate', { date: restaurant.depositDate })}</span><strong>{restaurant.depositAmount === 0 ? text('free') : `${restaurant.depositAmount.toFixed(2)} AZN`}</strong></div>
                 <Link className="catalog-card-view" to={url}>{text('view')}</Link>
               </div>

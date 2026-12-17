@@ -1,0 +1,81 @@
+.restaurant-reviews { --reviews-gold: #8b651f; --reviews-heart: #a02e3a; color: var(--on-surface); min-width: 0; scroll-margin-top: 96px; }
+[data-theme=dark] .restaurant-reviews { --reviews-gold: #e7c47e; --reviews-heart: #ffb0b6; }
+.restaurant-reviews :is(button, input, textarea, select, a, summary):focus-visible { outline: 2px solid var(--secondary); outline-offset: 3px; }
+.reviews-heading { display: flex; justify-content: space-between; align-items: start; gap: 16px; margin-block: 24px; }
+.reviews-heading h2 { margin: 0; font-size: 24px; line-height: 1.3; letter-spacing: 0; }
+.reviews-heading p, .reviews-muted { color: var(--on-surface-variant); font-size: 12px; line-height: 1.7; margin: 6px 0 0; overflow-wrap: anywhere; }
+.reviews-columns { display: grid; grid-template-columns: minmax(240px, .85fr) minmax(0, 1.75fr); gap: 32px; align-items: start; }
+.reviews-columns > * { min-width: 0; }
+.reviews-summary { padding-bottom: 20px; margin-bottom: 16px; border-bottom: 1px solid var(--outline-variant); }
+.reviews-summary h3 { margin: 0; font-size: 13px; font-weight: 500; line-height: 1.7; color: var(--on-surface-variant); }
+.reviews-summary-score { display: flex; align-items: baseline; gap: 10px; margin: 10px 0 0; font-size: 44px; line-height: 1.1; font-weight: 600; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.reviews-summary-score span { font-size: 13px; color: var(--on-surface-variant); font-weight: 400; }
+.reviews-read-state { display: grid; min-height: 160px; padding-block: 28px; gap: 12px; align-content: center; justify-items: center; text-align: center; color: var(--on-surface-variant); }
+.reviews-read-state h3 { margin: 0; font-size: 17px; line-height: 1.4; color: var(--on-surface); }
+.review-stars { display: inline-flex; gap: 3px; color: var(--reviews-gold); flex: none; }
+.review-rating-field { min-width: 0; margin: 0; padding: 0; border: 0; }
+.review-rating-field legend { padding: 0; margin-bottom: 8px; font-size: 12px; font-weight: 600; }
+.review-rating-options { display: flex; gap: 2px; }
+.review-rating-options label { position: relative; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 6px; color: var(--on-surface-variant); }
+.review-rating-options input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.review-rating-options label:focus-within { outline: 2px solid var(--secondary); outline-offset: 1px; }
+.review-rating-options label[data-filled=true] { color: var(--reviews-gold); }
+.review-rating-options label[data-filled=true] svg { fill: currentColor; }
+.review-composer { display: grid; gap: 12px; padding-block: 16px; }
+.review-composer h3 { margin: 0; font-size: 17px; line-height: 1.4; letter-spacing: 0; }
+.review-composer > label { font-size: 12px; font-weight: 600; }
+.review-composer > label span { color: var(--on-surface-variant); font-weight: 400; }
+.review-composer textarea, .restaurant-reviews select { display: block; width: 100%; min-width: 0; min-height: 44px; border: 1px solid var(--outline-variant); border-radius: 6px; background: var(--surface-lowest); color: var(--on-surface); padding: 10px 11px; font: inherit; font-size: 14px; line-height: 1.7; }
+.review-composer textarea { resize: vertical; min-height: 118px; }
+.reviews-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.reviews-actions .ui-button { min-height: 44px; white-space: normal; }
+.reviews-error { color: var(--error); font-size: 12px; line-height: 1.7; margin: 0; overflow-wrap: anywhere; }
+.review-entry { padding-block: 20px; border-bottom: 1px solid var(--outline-variant); overflow-wrap: anywhere; }
+.review-entry:first-child { padding-top: 0; }
+.review-entry-heading { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.review-entry-heading > div { min-width: 0; }
+.review-entry-heading strong { font-size: 13px; font-weight: 600; }
+.review-entry-heading p { margin: 2px 0 0; color: var(--on-surface-variant); font-size: 11px; }
+.review-entry-heading .review-stars { margin-inline-start: auto; }
+.review-author-initial { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--surface-low); color: var(--on-surface-variant); font-size: 12px; font-weight: 600; }
+.review-entry-text { white-space: pre-wrap; margin: 0; font-size: 13px; line-height: 1.8; }
+.review-entry-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.review-like, .review-like-count { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 8px 11px; color: var(--on-surface-variant); font: inherit; font-size: 12px; }
+.review-like { border: 1px solid var(--outline-variant); border-radius: 6px; background: transparent; cursor: pointer; }
+.review-like[aria-pressed=true] { color: var(--reviews-heart); border-color: currentColor; }
+.review-like:disabled { opacity: .6; cursor: default; }
+.review-restaurant-reply { border-inline-start: 2px solid var(--outline-variant); padding: 12px 15px; margin-top: 15px; background: var(--surface-low); font-size: 12px; line-height: 1.75; }
+.review-restaurant-reply strong { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 11px; }
+.review-restaurant-reply p { margin: 5px 0 0; white-space: pre-wrap; }
+.reviews-visit-panel { display: grid; gap: 12px; margin-block: 16px; }
+.reviews-visit-panel > label { font-size: 13px; font-weight: 600; }
+.reviews-own-saved { display: grid; gap: 12px; }
+.reviews-own-saved p, .reviews-draft-comparison p { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.75; }
+.reviews-operation-status, .reviews-notice, .reviews-draft-comparison, .reviews-confirm { padding: 12px 0; margin-block: 12px; border-block: 1px solid var(--outline-variant); font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
+.reviews-operation-status p, .reviews-notice p { margin: 0 0 8px; }
+.reviews-management-layout { display: grid; grid-template-columns: minmax(200px, .8fr) minmax(0, 1.7fr); gap: 32px; align-items: start; }
+.reviews-management-layout > * { min-width: 0; }
+.reviews-management-list { max-height: min(65vh, 700px); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.reviews-selection-list { padding: 0; margin: 0 0 16px; list-style: none; }
+.reviews-selection-list li { border-bottom: 1px solid var(--outline-variant); }
+.reviews-selection-list button { display: grid; gap: 8px; width: 100%; min-height: 88px; padding: 14px; text-align: start; color: var(--on-surface); background: transparent; border: 0; border-inline-start: 3px solid transparent; font: inherit; font-size: 13px; cursor: pointer; }
+.reviews-selection-list button[aria-pressed=true] { background: var(--surface-low); border-inline-start-color: var(--secondary); }
+.reviews-selection-list button:disabled { cursor: default; opacity: .65; }
+.reviews-selection-list span { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.reviews-selection-list small { color: var(--on-surface-variant); line-height: 1.7; }
+.reviews-editor h2 { margin-top: 0; font-size: 21px; }
+.reviews-editor h3 { font-size: 16px; }
+.reviews-staff-form { display: grid; gap: 12px; margin-block: 18px; }
+.reviews-staff-form label { font-size: 13px; font-weight: 600; }
+.reviews-staff-form textarea { display: block; width: 100%; min-height: 120px; resize: vertical; background: var(--surface-lowest); color: var(--on-surface); font: inherit; font-size: 14px; line-height: 1.7; padding: 11px; border: 1px solid var(--outline-variant); border-radius: 6px; }
+.reviews-audit { margin-top: 20px; border-top: 1px solid var(--outline-variant); padding-top: 12px; }
+.reviews-audit summary { cursor: pointer; min-height: 44px; align-content: center; font-size: 14px; font-weight: 600; }
+.reviews-audit :is(ul, ol) { padding-inline-start: 20px; }
+.reviews-audit li { padding-block: 12px; font-size: 13px; line-height: 1.7; border-bottom: 1px solid var(--outline-variant); overflow-wrap: anywhere; }
+.reviews-audit time { display: block; margin-top: 4px; color: var(--on-surface-variant); font-size: 12px; }
+.reviews-audit p { white-space: pre-wrap; }
+@media (max-width: 860px) { .reviews-management-layout { grid-template-columns: minmax(0, 1fr); gap: 24px; } .reviews-management-list { max-height: 260px; } }
+@media (max-width: 420px) { .review-entry-heading { flex-wrap: wrap; } .review-entry-heading .review-stars { margin-inline-start: 44px; } }
+@media (max-width: 720px) { .restaurant-reviews { scroll-margin-top: 180px; } .reviews-columns { grid-template-columns: minmax(0, 1fr); gap: 24px; } }
+@media (max-width: 600px) { .review-composer textarea, .restaurant-reviews select, .reviews-staff-form textarea { font-size: 16px; } }
+@media (prefers-reduced-motion: reduce) { .restaurant-reviews * { animation: none !important; transition: none !important; } }

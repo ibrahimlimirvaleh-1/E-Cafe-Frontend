@@ -1,5 +1,5 @@
 import { matchPath, NavLink, Outlet, useLocation } from 'react-router-dom'
-import { Boxes, ChevronDown, ChevronLeft, ChevronRight, Languages, LayoutDashboard, MailWarning, Megaphone, Menu, Paintbrush, X } from 'lucide-react'
+import { Boxes, ChevronDown, ChevronLeft, ChevronRight, Languages, LayoutDashboard, MailWarning, Megaphone, Menu, MessageSquare, Paintbrush, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { adminModules, localizeAdminModule } from '../../entities/mockData'
 import { useAuth } from '../auth/AuthContext'
@@ -12,6 +12,9 @@ import { UserMenu } from './UserMenu'
 import { WorkspaceSwitcher } from './WorkspaceSwitcher'
 import { LanguageSwitcher } from './LanguageSwitcher'
 import { useTranslation } from 'react-i18next'
+import { managerReviewAccess, moderationReviewAccess } from '../../features/restaurantReviews/reviewAccess'
+import { getUserFromToken } from '../auth/jwt'
+import { getAccessToken } from '../auth/tokenStorage'
 
 const outboxAdminModule = {
   permissionKey: 'audit-logs',
@@ -33,7 +36,7 @@ function readSidebarPreference() {
 
 export function AdminShell() {
   const { t } = useTranslation()
-  const { user } = useAuth()
+  const { user, isProfileVerified } = useAuth()
   const location = useLocation()
   const sidebarRef = useRef<HTMLElement>(null)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
@@ -128,9 +131,10 @@ export function AdminShell() {
   function renderModule({ icon: Icon, permissionKey, route, title }: (typeof modules)[number]) {
     const label = permissionKey === 'restaurants' && !isPlatformAdmin ? t('ui.nav.restaurant') : route === '/admin/outbox' ? t('ui.nav.outbox') : title
     const isMovementRoute = permissionKey === 'inventory' && Boolean(matchPath('/admin/inventory/movements/*', location.pathname))
+    const isReviewRoute = permissionKey === 'restaurants' && Boolean(matchPath('/admin/restaurants/:restaurantId/reviews', location.pathname))
     return <NavLink key={route} to={route}
-      aria-current={isMovementRoute ? false : 'page'}
-      className={({ isActive }) => isActive && !isMovementRoute ? 'active' : undefined}
+      aria-current={isMovementRoute || isReviewRoute ? false : 'page'}
+      className={({ isActive }) => isActive && !isMovementRoute && !isReviewRoute ? 'active' : undefined}
       {...navLabel(label)}>
       <Icon size={18} aria-hidden="true" /><span className="admin-nav-label">{label}</span>
     </NavLink>
@@ -184,6 +188,8 @@ export function AdminShell() {
             </div>
           })}
           {isPlatformAdmin ? <NavLink to="/admin/localization" {...navLabel(t('ui.localization.title'))}><Languages size={18} aria-hidden="true" /><span className="admin-nav-label">{t('ui.localization.title')}</span></NavLink> : null}
+          {isProfileVerified && moderationReviewAccess(user, getUserFromToken(getAccessToken())?.roleId) ? <NavLink to="/admin/restaurant-reviews" {...navLabel(t('ui.restaurantReviews.moderation'))}><MessageSquare size={18} aria-hidden="true" /><span className="admin-nav-label">{t('ui.restaurantReviews.moderation')}</span></NavLink> : null}
+          {isProfileVerified && user?.restaurantId && managerReviewAccess(user, Number(user.restaurantId)) ? <NavLink to={`/admin/restaurants/${user.restaurantId}/reviews`} {...navLabel(t('ui.restaurantReviews.manage'))}><MessageSquare size={18} aria-hidden="true" /><span className="admin-nav-label">{t('ui.restaurantReviews.manage')}</span></NavLink> : null}
           {isPlatformAdmin ? <NavLink to="/admin/appearance/holiday" {...navLabel(t('ui.holiday.appearance'))}><Paintbrush size={18} aria-hidden="true" /><span className="admin-nav-label">{t('ui.holiday.appearance')}</span></NavLink> : null}
           {isPlatformAdmin ? <NavLink to="/admin/announcements" {...navLabel(t('ui.announcements.management'))}><Megaphone size={18} aria-hidden="true" /><span className="admin-nav-label">{t('ui.announcements.management')}</span></NavLink> : null}
         </nav>
