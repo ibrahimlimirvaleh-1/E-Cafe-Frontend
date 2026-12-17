@@ -85,7 +85,7 @@ try {
     check((await f.page.locator('.catalog-filter-count').innerText()).includes('25'), true)
     check(await f.page.locator('.restaurant-rating,.restaurant-availability').count(), 0)
     check(await f.page.locator('#catalog-group option[value="99"]').count(), 1, 'Groups include a branch outside page one')
-    check((await f.page.locator('.catalog-card-deposit').first().innerText()).includes('2026-12-13'), true, 'Local-today date is server supplied')
+    check(await f.page.locator('.catalog-deposit-date').first().getAttribute('datetime'), '2026-12-13', 'Local-today date is server supplied')
     const initial = f.state.requests.length
     await f.page.getByRole('searchbox').fill('QA Coffee')
     await f.page.locator('.catalog-open-option input').check()
@@ -111,7 +111,7 @@ try {
     await f.page.locator('#catalog-maximum').fill('12,001'); await apply(f); check(new URLSearchParams(f.state.requests.at(-1)).get('MaxDepositAmount'), '12.001')
     await f.page.locator('#catalog-maximum').fill('0'); await apply(f); check(await f.page.locator('.restaurant-card').count(), 9)
     await f.page.locator('#catalog-maximum').fill(''); await apply(f); check(new URLSearchParams(f.state.requests.at(-1)).has('MaxDepositAmount'), false)
-    await f.page.locator('#catalog-date').fill('2026-12-20'); await f.page.getByRole('button', { name: f.tr('searchAction'), exact: true }).click(); await f.page.waitForFunction(() => [...document.querySelectorAll('.catalog-card-deposit')].every(e => e.textContent.includes('2026-12-20')))
+    await f.page.locator('#catalog-date').fill('2026-12-20'); await f.page.getByRole('button', { name: f.tr('searchAction'), exact: true }).click(); await f.page.waitForFunction(() => document.querySelectorAll('.catalog-deposit-date').length > 0 && [...document.querySelectorAll('.catalog-deposit-date')].every(e => e.getAttribute('datetime') === '2026-12-20'))
     check(new URLSearchParams(f.state.requests.at(-1)).get('ReservationDate'), '2026-12-20')
     await f.page.locator('.catalog-filter-fields .catalog-clear').click(); await f.page.locator('.restaurant-card').first().waitFor()
     for (const width of [320, 390, 1440]) for (const theme of ['light', 'dark']) {

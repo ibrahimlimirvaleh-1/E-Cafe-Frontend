@@ -48,15 +48,16 @@
 .catalog-result-state button, .catalog-metadata-error button { min-height: 44px; padding: 8px 14px; border: 1px solid var(--outline-variant); border-radius: 5px; color: var(--on-surface); background: var(--surface-lowest); cursor: pointer; }
 .restaurant-catalog-page.catalog-filter-page .restaurant-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
 .restaurant-catalog-page.catalog-filter-page .restaurant-card, .catalog-card-skeleton { display: flex; flex-direction: column; border: 1px solid var(--outline-variant); border-radius: 8px; box-shadow: none; min-width: 0; height: auto; transform: none; background: var(--surface-lowest); overflow: hidden; }
-.restaurant-catalog-page.catalog-filter-page .restaurant-card { transition: border-color 180ms ease; }
+.restaurant-catalog-page.catalog-filter-page .restaurant-card { transition: border-color 180ms ease; container-type: inline-size; }
 .restaurant-catalog-page.catalog-filter-page .restaurant-card:hover { border-color: var(--outline); box-shadow: none; transform: none; }
-.restaurant-catalog-page.catalog-filter-page .restaurant-card-media, .catalog-skeleton-media { aspect-ratio: 8 / 5; flex-shrink: 0; height: auto; }
+.catalog-card-visual, .catalog-skeleton-media { position: relative; aspect-ratio: 16 / 9; min-height: 148px; flex-shrink: 0; }
+.restaurant-catalog-page.catalog-filter-page .restaurant-card-media { position: absolute; inset: 0; width: 100%; height: 100%; }
 .restaurant-catalog-page.catalog-filter-page .restaurant-card-media img { width: 100%; height: 100%; object-fit: cover; }
 .catalog-photo-fallback { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; background: var(--surface-low); color: var(--on-surface-variant); }
-.restaurant-catalog-page.catalog-filter-page .restaurant-card-body { display: flex; flex-direction: column; flex: 1; gap: 8px; padding: 14px; min-width: 0; }
-.restaurant-catalog-page.catalog-filter-page .restaurant-card-body h2 { display: block; min-height: 3em; margin: 0; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
+.restaurant-catalog-page.catalog-filter-page .restaurant-card-body { display: flex; flex-direction: column; flex: 1; gap: 2px; padding: 10px; min-width: 0; min-height: 188px; }
+.restaurant-catalog-page.catalog-filter-page .restaurant-card-body h2 { display: block; min-height: 0; margin: 0; font-size: 16px; line-height: 1.2; overflow-wrap: anywhere; }
 .restaurant-catalog-page.catalog-filter-page .restaurant-card-body h2 a { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.restaurant-catalog-page.catalog-filter-page .catalog-card-group { font-size: 11px; font-weight: 600; line-height: 1.5; min-height: 1.5em; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--on-surface-variant); }
+.restaurant-catalog-page.catalog-filter-page .catalog-card-group { font-size: 11px; font-weight: 600; line-height: 1.2; min-height: 1.2em; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--on-surface-variant); }
 .catalog-filter-page .restaurant-location-button { min-height: 44px; align-items: center; gap: 6px; padding: 0; width: 100%; text-align: start; }
 .restaurant-catalog-page.catalog-filter-page .restaurant-location-button span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; line-height: 1.5; }
 .catalog-filter-page .restaurant-location-button svg { flex: 0 0 15px; }
@@ -68,16 +69,34 @@
 .catalog-card-contact { display: flex; gap: 8px; align-items: center; }
 .catalog-filter-page .catalog-card-contact .restaurant-location-button { flex: 1; min-width: 0; }
 .catalog-card-phone { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; flex: 0 0 44px; border: 1px solid var(--outline-variant); border-radius: 5px; }
-.catalog-card-schedule { display: flex; flex-wrap: wrap; column-gap: 10px; row-gap: 4px; min-height: 36px; align-items: center; }
-.catalog-card-deposit { display: flex; flex-direction: column; align-items: start; gap: 6px; border-top: 1px solid var(--outline-variant); padding-top: 12px; margin-top: auto; font-size: 11px; color: var(--on-surface-variant); overflow-wrap: anywhere; }
-.catalog-card-deposit strong { font-size: 15px; color: var(--on-surface); }
-.catalog-card-view { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px; border: 1px solid var(--outline-variant); border-radius: 5px; font-size: 13px; font-weight: 600; }
+.catalog-card-schedule { display: flex; flex-wrap: wrap; column-gap: 10px; row-gap: 2px; min-height: 20px; align-items: center; }
+.catalog-card-metadata { position: absolute; inset-inline: 8px; bottom: 8px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 6px; font-size: 13px; font-variant-numeric: tabular-nums; pointer-events: none; }
+.catalog-rating-link, .catalog-deposit-details summary { display: flex; align-items: center; gap: 5px; min-height: 44px; color: var(--on-surface); text-decoration: none; }
+.catalog-rating-link, .catalog-deposit-details { background: var(--surface-lowest); border: 1px solid var(--outline-variant); border-radius: 6px; box-shadow: 0 1px 5px #0002; pointer-events: auto; }
+.catalog-rating-link { flex-shrink: 0; min-width: 44px; padding: 0 8px; }
+.catalog-rating-link svg { color: #936d27; }
+[data-theme='dark'] .catalog-rating-link svg { color: #e7c47e; }
+.catalog-rating-link[data-state='unavailable'] svg { color: var(--on-surface-variant); }
+.catalog-rating-link span { color: var(--on-surface-variant); font-size: 12px; }
+.catalog-deposit-meta { min-width: 0; max-width: 100%; margin-inline-start: auto; }
+.catalog-deposit-details { min-width: 0; }
+.catalog-deposit-details summary { list-style: none; cursor: pointer; border-radius: 5px; padding: 3px 8px; }
+.catalog-deposit-details summary::-webkit-details-marker { display: none; }
+.catalog-deposit-details summary svg { flex-shrink: 0; color: var(--on-surface-variant); }
+.catalog-deposit-details summary strong { display: block; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
+.catalog-deposit-details summary:hover, .catalog-deposit-details[open] summary { background: var(--surface-low); }
+.catalog-deposit-details summary:focus-visible { outline: 2px solid var(--secondary); outline-offset: 2px; }
+.restaurant-catalog-page.catalog-filter-page .catalog-deposit-explanation { position: absolute; inset-inline: 0; top: calc(100% + 6px); z-index: 2; margin: 0; padding: 10px; border: 1px solid var(--outline-variant); border-radius: 6px; background: var(--surface-lowest); box-shadow: 0 3px 10px #0002; font-size: 12px; line-height: 1.6; color: var(--on-surface); overflow-wrap: anywhere; }
+.catalog-card-metadata:has(details[open]) { z-index: 2; }
+.catalog-deposit-date { font: inherit; }
+.catalog-card-view { display: flex; align-items: center; justify-content: center; min-height: 44px; margin-top: auto; padding: 8px; border: 1px solid var(--outline-variant); border-radius: 5px; font-size: 13px; font-weight: 600; }
 .catalog-filter-page .pagination-arrow, .catalog-filter-page .pagination-page, .catalog-filter-page .pagination-size-select { min-height: 44px; min-width: 44px; }
-.catalog-card-skeleton { pointer-events: none; }
+.catalog-card-skeleton { pointer-events: none; container-type: inline-size; }
 .catalog-skeleton-media { background: var(--surface-container); }
-.catalog-skeleton-body { display: grid; gap: 8px; grid-template-rows: 16.5px 48px 44px 36px 108px; padding: 14px; }
+.catalog-skeleton-body { display: grid; gap: 2px; grid-template-rows: 13.2px 38.4px 44px 20px 44px; min-height: 188px; padding: 10px; }
 .catalog-skeleton-body span { border-radius: 4px; background: var(--surface-low); }
 .catalog-skeleton-body span:first-child { width: 55%; }
+@container (max-width: 230px) { .catalog-card-visual, .catalog-skeleton-media { min-height: 192px; } }
 /* The wrapper owns search focus; neutralize only its nested input. */
 .restaurant-catalog-page.catalog-filter-page .catalog-search-field input,
 .restaurant-catalog-page.catalog-filter-page .catalog-search-field input:focus,
@@ -110,5 +129,3 @@
   .catalog-filter-fields input::after { display: none; }
   .catalog-search-field:focus-within { outline: 2px solid Highlight; box-shadow: none; }
 }
-.catalog-review-rating { min-height: 24px; font-size: 12px; line-height: 1.7; color: var(--on-surface-variant); }
-.catalog-review-rating a { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; color: var(--on-surface); text-decoration: none; }
