@@ -3,21 +3,22 @@ import { useTranslation } from 'react-i18next'
 import { Send } from 'lucide-react'
 import { Button } from '../../shared/ui/Button'
 import { ReviewRatingInput } from './ReviewRatingInput'
+import { parseReviewRatingInput } from './reviewRating'
 
 export function ReviewForm({ rating, text, setRating, setText, onSave, onCancel, busy, disabled = false, editing, error, textMaxLength }: {
-  rating: number; text: string; setRating: (value: number) => void; setText: (value: string) => void
+  rating: string; text: string; setRating: (value: string) => void; setText: (value: string) => void
   onSave: () => void; onCancel: () => void; busy: boolean; disabled?: boolean; editing: boolean; error?: string; textMaxLength?: number
 }) {
   const { t } = useTranslation(), id = useId(), form = useRef<HTMLFormElement>(null)
   const [submitted, setSubmitted] = useState(false)
-  const validRating = [1, 2, 3, 4, 5].includes(rating)
+  const validRating = parseReviewRatingInput(rating) !== null
   const invalidRating = (submitted || Boolean(error)) && !validRating
   const visibleError = invalidRating ? t('ui.restaurantReviews.ratingRequired') : error
   return <form ref={form} className="review-composer" aria-busy={busy} onSubmit={event => {
     event.preventDefault()
     if (disabled || busy) return
     setSubmitted(true)
-    if (!validRating) { form.current?.querySelector<HTMLInputElement>('input[type=radio]')?.focus(); return }
+    if (!validRating) { form.current?.querySelector<HTMLInputElement>('[role=spinbutton]')?.focus(); return }
     onSave()
   }}>
     <h3>{t('ui.restaurantReviews.experience')}</h3>

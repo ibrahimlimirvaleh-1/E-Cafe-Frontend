@@ -16,14 +16,15 @@ const built = buildSync({ stdin: { resolveDir: process.cwd(), loader: 'tsx', con
   import {ReviewCard} from './src/features/restaurantReviews/ReviewCard';
   import {ReviewSummary} from './src/features/restaurantReviews/ReviewSummary';
   import {ReviewsReadState} from './src/features/restaurantReviews/ReviewsReadState';
+  import {parseReviewRatingInput} from './src/features/restaurantReviews/reviewRating';
   import './src/styles/tokens.css'; import './src/styles/globals.css'; import './src/styles/dark-theme.css';
   import './src/features/restaurantReviews/restaurant-reviews.css';
   window.__reviewQA={saves:[],cancels:0};
-  function Fixture(){const[rating,setRating]=useState(0),[text,setText]=useState(''),[busy,setBusy]=useState(false),[disabled,setDisabled]=useState(false),[liked,setLiked]=useState(false),[summary,setSummary]=useState({average:3.7,count:23}),[readState,setReadState]=useState(null);
+  function Fixture(){const[rating,setRating]=useState(''),[text,setText]=useState(''),[busy,setBusy]=useState(false),[disabled,setDisabled]=useState(false),[liked,setLiked]=useState(false),[summary,setSummary]=useState({average:3.7,count:23}),[readState,setReadState]=useState(null);
     Object.assign(window.__reviewQA,{setBusy,setDisabled,setSummary,setReadState});
     return <main className="page restaurant-reviews"><div className="reviews-columns">
-      <aside><ReviewSummary {...summary}/><ReviewForm rating={rating} text={text} setRating={setRating} setText={setText} busy={busy} disabled={disabled} editing={false} onSave={()=>window.__reviewQA.saves.push({rating,text})} onCancel={()=>window.__reviewQA.cancels++}/></aside>
-      {readState?<ReviewsReadState state={readState} retry={()=>window.__reviewQA.retries=(window.__reviewQA.retries||0)+1}/>:<ReviewCard authorName="QA" rating={4} text={'<img src=x onerror=alert(1)> Plain customer text.'} createdAt="2026-12-17T10:00:00Z" edited likeCount={liked?3:2} liked={liked} onLike={()=>setLiked(!liked)} reactionBusy={busy} reply={{text:'Plain restaurant response.',edited:false}}/>}
+      <aside><ReviewSummary {...summary}/><ReviewForm rating={rating} text={text} setRating={setRating} setText={setText} busy={busy} disabled={disabled} editing={false} onSave={()=>window.__reviewQA.saves.push({rating:parseReviewRatingInput(rating),text})} onCancel={()=>window.__reviewQA.cancels++}/></aside>
+      {readState?<ReviewsReadState state={readState} retry={()=>window.__reviewQA.retries=(window.__reviewQA.retries||0)+1}/>:<ReviewCard authorName="QA" rating={3.4} text={'<img src=x onerror=alert(1)> Plain customer text.'} createdAt="2026-12-17T10:00:00Z" edited likeCount={liked?3:2} liked={liked} onLike={()=>setLiked(!liked)} reactionBusy={busy} reply={{text:'Plain restaurant response.',edited:false}}/>}
     </div></main>}
   createRoot(document.getElementById('root')).render(<I18nextProvider i18n={i18n}><Fixture/></I18nextProvider>);
 ` }, bundle: true, write: false, outfile: 'fixture.js', format: 'iife', platform: 'browser', jsx: 'automatic', define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' } })
@@ -59,20 +60,34 @@ try {
     await submit.click()
     check(await page.evaluate(() => window.__reviewQA.saves.length), 0, 'No submit without a valid star selection')
     check(await page.locator('[role=alert]').innerText(), catalog['ui.restaurantReviews.ratingRequired'])
-    check(await page.getByRole('radio').first().evaluate(el => el === document.activeElement), true)
-    await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight')
-    check(await page.locator('input:checked').inputValue(), '4', 'Native radio arrow-key interaction is preserved')
+    const ratingInput = page.getByRole('spinbutton')
+    check(await ratingInput.evaluate(el => el === document.activeElement), true)
+    for (const value of ['0', '5.1', '3.45', '3,45', '-1', 'NaN']) {
+      await ratingInput.fill(value); await submit.click(); check(await page.evaluate(() => window.__reviewQA.saves.length), 0, 'No submit or rounding for invalid precision/range')
+      check(await ratingInput.inputValue(), value); check(await ratingInput.getAttribute('aria-invalid'), 'true')
+    }
+    await ratingInput.fill('3,4'); await page.keyboard.press('ArrowUp')
+    check(await ratingInput.getAttribute('aria-valuenow'), '3.5', 'Keyboard increments exactly 0.1')
+    await page.keyboard.press('ArrowDown'); check(await ratingInput.getAttribute('aria-valuenow'), '3.4')
+    check(await page.locator('.review-entry .review-star-fill').nth(3).evaluate(el => el.style.width), '40%', '3.4 is three full stars plus40%, not four full stars')
+    check((await page.locator('.review-entry .review-stars-value').innerText()).replace(',', '.').includes('3.4'), true)
+    await ratingInput.fill('4.0')
     await submit.click()
     check(await page.evaluate(() => window.__reviewQA.saves), [{ rating: 4, text: '' }], 'Text is optional')
+    await ratingInput.fill('3,4'); await submit.click(); check(await page.evaluate(() => window.__reviewQA.saves.at(-1).rating), 3.4, 'Comma input saves a numeric decimal, not a rounded integer or string')
     await page.locator('textarea').fill('Customer draft')
     await page.evaluate(() => window.__reviewQA.setBusy(true))
     await page.waitForFunction(() => document.querySelector('.review-composer button[type=submit]').disabled)
-    check(await page.getByRole('radio').first().isDisabled(), true)
+    check(await ratingInput.isDisabled(), true)
     check(await page.locator('.review-like').isDisabled(), true)
     check(await page.locator('.review-composer').getAttribute('aria-busy'), 'true')
     await page.evaluate(() => window.__reviewQA.setBusy(false))
     await page.waitForFunction(() => !document.querySelector('.review-composer button[type=submit]').disabled)
     check(await page.locator('textarea').inputValue(), 'Customer draft', 'Pending does not discard text')
+    await ratingInput.fill('3.7'); check(await page.locator('.review-rating-preview .review-star-fill').nth(3).evaluate(el => el.style.width), '70%'); await page.getByRole('button', { name: catalog['ui.restaurantReviews.increaseRating'], exact: true }).click(); check(await ratingInput.getAttribute('aria-valuenow'), '3.8')
+    await ratingInput.fill('5.0'); check(await page.getByRole('button', { name: catalog['ui.restaurantReviews.increaseRating'], exact: true }).isDisabled(), true)
+    await ratingInput.fill('1.0'); check(await page.getByRole('button', { name: catalog['ui.restaurantReviews.decreaseRating'], exact: true }).isDisabled(), true)
+    await ratingInput.fill('3.4')
     await page.locator('.review-like').click(); check(await page.locator('.review-like').getAttribute('aria-pressed'), 'true')
     await page.locator('.review-like').click(); check(await page.locator('.review-like').getAttribute('aria-pressed'), 'false')
     check(await page.locator('.review-entry img').count(), 0, 'Customer text remains escaped plain text')
