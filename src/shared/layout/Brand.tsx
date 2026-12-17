@@ -4,12 +4,13 @@ import './brand.css'
 
 type BrandProps = {
   admin?: boolean
+  linked?: boolean
 }
 
-export function Brand({ admin = false }: BrandProps) {
+export function Brand({ admin = false, linked = true }: BrandProps) {
   const filterId = `ecafe-logo-${useId().replace(/:/g, '')}`
-  return (
-    <Link className="brand" to={admin ? '/admin' : '/'} aria-label={admin ? 'ECafe Admin' : 'ECafe'}>
+  const content = (
+    <>
       <span className="brand-icon" aria-hidden="true">
         <img className="brand-icon-light" src="/ecafe-icon.png" alt="" />
         <svg className="brand-icon-dark" viewBox="0 0 512 512" focusable="false" aria-hidden="true">
@@ -28,6 +29,9 @@ export function Brand({ admin = false }: BrandProps) {
         </svg>
       </span>
       <strong>{admin ? 'ECafe Admin' : 'ECafe'}</strong>
-    </Link>
+    </>
   )
+  return linked
+    ? <Link className="brand" to={admin ? '/admin' : '/'} aria-label={admin ? 'ECafe Admin' : 'ECafe'}>{content}</Link>
+    : <div className="brand" aria-label={admin ? 'ECafe Admin' : 'ECafe'}>{content}</div>
 }

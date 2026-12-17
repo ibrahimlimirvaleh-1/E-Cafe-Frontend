@@ -3325,5 +3325,10 @@
   "ui.route.failureHint": "Bağlantını yoxlayıb yenidən cəhd edin. Heç bir əməliyyat avtomatik təkrar göndərilmir.",
   "ui.route.retry": "Yenidən yoxla",
   "ui.route.reload": "Səhifəni yenilə",
-  "ui.profileRead.failed": "Restoran məlumatı yüklənmədi. Yenidən yoxlayın."
+  "ui.profileRead.failed": "Restoran məlumatı yüklənmədi. Yenidən yoxlayın.",
+  "ui.sessionRestore.description": "Sessiyanızı yoxlaya bilmədik. Bağlantınızı yoxlayıb yenidən cəhd edin.",
+  "ui.sessionRestore.retryFailed": "Yoxlama alınmadı. Bir az sonra yenidən cəhd edin.",
+  "ui.sessionRestore.help": "Problem davam edirsə",
+  "ui.sessionRestore.helpConnection": "İnternet bağlantınızı yoxlayın.",
+  "ui.sessionRestore.helpLater": "Bağlantı işləyirsə, bir az sonra yenidən cəhd edin."
 }

@@ -1,6 +1,6 @@
 .holiday-hero { position: relative; isolation: isolate; min-height: 360px; margin-block-end: 24px; background: #182621; color: #fffdf6; overflow: hidden; }
-.holiday-visual { position: absolute; inset: 0; z-index: -1; background: #26342c; pointer-events: none; }
-.holiday-visual > img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 68% center; }
+.holiday-visual { position: absolute; inset: 0; z-index: -1; background: #182621; pointer-events: none; }
+.holiday-visual > img { display: block; width: auto; max-width: 100%; height: 100%; margin-inline-start: auto; object-fit: contain; object-position: right center; mask-image: linear-gradient(90deg, transparent, #000 18%); }
 .holiday-visual::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #091913ed 0%, #122119d9 34%, #18261955 61%, #17271b0a 100%); }
 .holiday-copy { width: 57%; max-width: 590px; min-height: 360px; padding: 32px 40px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 16px; position: relative; z-index: 2; }
 .holiday-eyebrow { display: flex; align-items: center; gap: 7px; font-size: 12px; line-height: 1.5; color: #ead4a9; }
@@ -37,7 +37,8 @@
 @media (max-width: 760px) { .holiday-copy { padding: 28px; width: 65%; } .holiday-copy h1 { font-size: 30px; } .holiday-effects { inset-inline-start: 68%; } }
 @media (max-width: 600px) {
   .holiday-hero { min-height: 0; display: flex; flex-direction: column; }
-  .holiday-visual { position: relative; z-index: 0; height: 210px; }
+  .holiday-visual { position: relative; z-index: 0; height: auto; aspect-ratio: 1000 / 563; }
+  .holiday-visual > img { mask-image: none; }
   .holiday-visual::after { background: linear-gradient(180deg, transparent, #172b231a 72%, #172b23b0); }
   .holiday-copy, .holiday-preview .holiday-copy { width: 100%; max-width: none; min-height: 0; padding: 22px 24px; background: #172b23; gap: 14px; }
   .holiday-copy h1 { font-size: 28px; }
@@ -48,7 +49,8 @@
 .holiday-stage { container-type: inline-size; container-name: holiday-stage; }
 @container holiday-stage (max-width: 600px) {
   .holiday-hero { min-height: 0; display: flex; flex-direction: column; }
-  .holiday-visual { position: relative; z-index: 0; height: 210px; }
+  .holiday-visual { position: relative; z-index: 0; height: auto; aspect-ratio: 1000 / 563; }
+  .holiday-visual > img { mask-image: none; }
   .holiday-visual::after { background: linear-gradient(180deg, transparent, #172b231a 72%, #172b23b0); }
   .holiday-copy, .holiday-preview .holiday-copy { width: 100%; max-width: none; min-height: 0; padding: 22px 24px; background: #172b23; gap: 14px; }
   .holiday-copy h1 { font-size: 28px; }

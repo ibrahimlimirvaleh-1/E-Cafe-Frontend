@@ -45,6 +45,15 @@ async function fixture({ route = '/admin/appearance/holiday', role = 1, language
   return { state, page, context, requests, holds, text: key => catalogs[language]['ui.holiday.' + key], hold(match) { const h = { match, started: deferred(), release: deferred(), used: false }; holds.push(h); return h }, async close() { holds.forEach(h => h.release.resolve()); await context.close(); check(errors, [], 'No uncaught browser errors') } }
 }
 async function capture(f, name) {
+  const image = f.page.locator('.holiday-visual > img')
+  if (await image.count()) {
+    await image.evaluate(img => img.decode())
+    check(await image.evaluate(img => getComputedStyle(img).objectFit), 'contain', 'Preview and public hero preserve the complete photo')
+    check(await image.evaluate(img => {
+      const box = img.getBoundingClientRect(), scale = Math.min(box.width / img.naturalWidth, box.height / img.naturalHeight)
+      return scale > 0 && img.naturalWidth * scale <= box.width + .1 && img.naturalHeight * scale <= box.height + .1
+    }), true, 'Natural-ratio image fits within the visual frame without clipping')
+  }
   await f.page.evaluate(async () => { await Promise.all(document.getAnimations().filter(animation => Number.isFinite(animation.effect?.getComputedTiming().endTime)).map(animation => animation.finished.catch(() => {}))) })
   check(await f.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, 'No horizontal overflow')
   check((await f.page.locator('main').innerText()).includes('ui.holiday.'), false)
@@ -120,6 +129,16 @@ async function verifyAdminDeadlines() {
   }
 }
 try {
+  for (const preview of [true, false]) {
+    const f = await fixture({ route: preview ? '/admin/appearance/holiday' : '/', role: preview ? 1 : 5, preset: 'victory_november', reducedMotion: 'reduce' })
+    await f.page.setViewportSize({ width: preview ? 1920 : 1675, height: 1050 })
+    await f.page.locator('.holiday-visual > img').waitFor()
+    await capture(f, `national-${preview ? 'admin-preview' : 'public-wide'}`)
+    await f.page.setViewportSize({ width: 390, height: 1000 })
+    await f.page.evaluate(() => document.documentElement.dataset.theme = 'dark')
+    await capture(f, `national-${preview ? 'admin-preview' : 'public'}-390-dark`)
+    await f.close()
+  }
   await verifyAdminDeadlines()
   if (!process.argv.includes('--admin-deadline-only')) {
     {
@@ -239,7 +258,11 @@ try {
       await f.close()
     }
     {
-      const f = await fixture({ route: '/', role: 5, preset: 'qurban' }); f.state.brokenImage = true; await f.page.reload(); await f.page.locator('.restaurant-card').first().waitFor(); await f.page.locator('.holiday-hero').waitFor({ state: 'detached' }); check(await f.page.locator('.page-header').count() > 0, true, 'Image failure preserves ordinary heading/catalog'); await f.close()
+      const f = await fixture({ route: '/', role: 5, preset: 'qurban' })
+      const failedImage = f.page.waitForResponse(response => response.url().endsWith('/holiday-themes/qurban.jpg') && response.status() === 404)
+      f.state.brokenImage = true; await f.page.reload(); await failedImage
+      const fallback = await f.page.waitForFunction(() => Boolean(document.querySelector('.restaurant-card') && document.querySelector('.page-header') && !document.querySelector('.holiday-hero')))
+      check(await fallback.jsonValue(), true, 'Confirmed image failure preserves ordinary heading/catalog'); await f.close()
     }
   }
   fs.writeFileSync(path.join(output, 'result.json'), JSON.stringify({ checks, screenshots, performance, boundary: 'Built React UI with mock APIs; simulated visibility/clock, local headless desktop Chrome, not a physical phone or combined backend E2E' }, null, 2))
