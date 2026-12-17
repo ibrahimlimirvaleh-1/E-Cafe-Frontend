@@ -1,0 +1,23 @@
+{
+  "az": {
+    "ui.sessionRestore.description": "Sessiyanızı yoxlaya bilmədik. Bağlantınızı yoxlayıb yenidən cəhd edin.",
+    "ui.sessionRestore.retryFailed": "Yoxlama alınmadı. Bir az sonra yenidən cəhd edin.",
+    "ui.sessionRestore.help": "Problem davam edirsə",
+    "ui.sessionRestore.helpConnection": "İnternet bağlantınızı yoxlayın.",
+    "ui.sessionRestore.helpLater": "Bağlantı işləyirsə, bir az sonra yenidən cəhd edin."
+  },
+  "en": {
+    "ui.sessionRestore.description": "We couldn't verify your session. Check your connection and try again.",
+    "ui.sessionRestore.retryFailed": "Couldn't complete the check. Please try again shortly.",
+    "ui.sessionRestore.help": "If the problem continues",
+    "ui.sessionRestore.helpConnection": "Check your internet connection.",
+    "ui.sessionRestore.helpLater": "If your connection is working, try again shortly."
+  },
+  "ru": {
+    "ui.sessionRestore.description": "Не удалось проверить вашу сессию. Проверьте подключение и повторите попытку.",
+    "ui.sessionRestore.retryFailed": "Проверка не удалась. Повторите попытку чуть позже.",
+    "ui.sessionRestore.help": "Если проблема сохраняется",
+    "ui.sessionRestore.helpConnection": "Проверьте подключение к интернету.",
+    "ui.sessionRestore.helpLater": "Если подключение работает, повторите попытку чуть позже."
+  }
+}

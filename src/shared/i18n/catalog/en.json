@@ -3325,5 +3325,10 @@
   "ui.route.failureHint": "Check your connection and try again. No operation is automatically resubmitted.",
   "ui.route.retry": "Check again",
   "ui.route.reload": "Reload page",
-  "ui.profileRead.failed": "Restaurant information could not be loaded. Check again."
+  "ui.profileRead.failed": "Restaurant information could not be loaded. Check again.",
+  "ui.sessionRestore.description": "We couldn't verify your session. Check your connection and try again.",
+  "ui.sessionRestore.retryFailed": "Couldn't complete the check. Please try again shortly.",
+  "ui.sessionRestore.help": "If the problem continues",
+  "ui.sessionRestore.helpConnection": "Check your internet connection.",
+  "ui.sessionRestore.helpLater": "If your connection is working, try again shortly."
 }

@@ -17,7 +17,7 @@ import { createRealtimeTokenProvider } from '../realtime/realtimeToken'
 import { getHomePathForUser } from './authz'
 import { clearVerifiedProfiles, profileKey, readStoredProfileKey, syncVerifiedProfiles } from './activeProfileStorage'
 import { assignmentSignature, hasNoActiveStaffProfile, mergeProfileDetails, profileScope, profileSignature, sameAccessState, withSelectedProfile } from './accessProfiles'
-import { Button } from '../ui/Button'
+import { SessionRestoreError } from './SessionRestoreError'
 import './profile-access.css'
 import { AdminMfaProvider } from '../../features/mfa/AdminMfaProvider'
 import type { MfaUpdateLease } from '../../features/mfa/mfaTypes'
@@ -91,6 +91,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [restoreRetry, setRestoreRetry] = useState(0)
   const [restoreError, setRestoreError] = useState('')
   const [isRestoring, setIsRestoring] = useState(false)
+  const [hasRestoreRetryFailed, setHasRestoreRetryFailed] = useState(false)
   const userRef = useRef(user)
   const sessionEpochRef = useRef(0)
   const mfaMutationRef = useRef<{ ownerId: string; epoch: number; allowedEpoch?: number } | null>(null)
@@ -299,6 +300,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (isCurrent && epoch === sessionEpochRef.current) {
           if (isStaffProfileInactiveError(error)) { terminateSession(error.message); return }
           setRestoreError('Sessiyanı yoxlamaq mümkün olmadı. Bağlantını yoxlayıb yenidən cəhd edin.')
+          setHasRestoreRetryFailed(restoreRetry > 0)
           setIsAuthReady(false)
         }
       } finally {
@@ -605,15 +607,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     <AuthContext.Provider value={value}>
       <AdminMfaProvider>
       {restoreError && !user ? (
-        <main className="auth-page">
-          <section className="auth-card" role="alert">
-            <h1>{i18n.t('ui.shared.auth.auth_context.baglanti_problemi_3b4e1f')}</h1>
-            <p>{restoreError}</p>
-            <Button disabled={isRestoring} onClick={() => setRestoreRetry((value) => value + 1)} type="button">
-              {isRestoring ?i18n.t('ui.shared.auth.auth_context.yoxlanilir_b497d3') :i18n.t('ui.shared.auth.auth_context.yeniden_yoxla_9c69a3')}
-            </Button>
-          </section>
-        </main>
+        <SessionRestoreError isRestoring={isRestoring} retryFailed={hasRestoreRetryFailed} onRetry={() => setRestoreRetry((value) => value + 1)} />
       ) : children}
       {user && isProfilePromptOpen ? (
         <ProfileSelectionPrompt
