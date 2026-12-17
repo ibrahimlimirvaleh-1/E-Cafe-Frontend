@@ -39,7 +39,7 @@ try {
       return { height: r.height, width: r.width, ratio: media.width / media.height, bottomInset: r.bottom - cta.bottom }
     }))
     check(Math.max(...metrics.map(m => m.height)) - Math.min(...metrics.map(m => m.height)) < 2, true, 'Title/brand/phone/photo variations and last row have consistent card footprints')
-    check(metrics.every(m => Math.abs(m.ratio - 1.6) < .01), true, 'All photo boxes use 8:5')
+    check(metrics.every(m => Math.abs(m.ratio - 16 / 9) < .01), true, 'All compact photo boxes use 16:9')
     check(Math.max(...metrics.map(m => m.bottomInset)) - Math.min(...metrics.map(m => m.bottomInset)) < 1, true, 'CTA/footer placement is consistent')
     const fullName = await page.locator('.restaurant-card h2 a').nth(2).textContent()
     check(await page.getByRole('link', { name: fullName, exact: true }).count(), 1, 'Full long name remains accessible')

@@ -1,4 +1,4 @@
-import { Clock, ImageOff, MapPin, Phone, Search, SlidersHorizontal, Star, X } from 'lucide-react'
+import { CircleHelp, Clock, ImageOff, MapPin, Phone, Search, SlidersHorizontal, Star, Wallet, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
@@ -15,6 +15,7 @@ import { createRestaurantMapEmbedUrl } from '../../shared/config/mapConfig'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { PaginationControls } from '../../shared/ui/PaginationControls'
 import { SafeImage } from '../../shared/ui/SafeImage'
+import { formatDateOnlyAz } from '../../shared/lib/dateFormatting'
 import '../../features/restaurantCatalog/catalog.css'
 
 export function RestaurantCatalogPage() {
@@ -133,8 +134,23 @@ export function RestaurantCatalogPage() {
           {page?.items.map(restaurant => {
             const url = `/restaurants/${restaurant.id}`
             const hours = restaurant.todayWorkingHours
+            const hasRating = restaurant.rating !== null && restaurant.ratingCount != null && restaurant.ratingCount > 0
+            const rating = hasRating ? new Intl.NumberFormat(i18n.resolvedLanguage, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(restaurant.rating!) : '\u2014'
+            const ratingState = hasRating ? 'rated' : restaurant.ratingCount === 0 ? 'empty' : 'unavailable'
+            const ratingLabel = hasRating ? t('ui.restaurantReviews.ratingLink', { average: rating, count: restaurant.ratingCount }) : t(ratingState === 'empty' ? 'ui.restaurantReviews.noRatings' : 'ui.restaurantReviews.ratingUnavailable')
+            const depositDate = formatDateOnlyAz(restaurant.depositDate)
+            const depositAmount = new Intl.NumberFormat(i18n.resolvedLanguage, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(restaurant.depositAmount) + ' AZN'
+            const depositLabel = `${text('deposit')} · ${depositDate}: ${depositAmount}${restaurant.depositAmount === 0 ? ` (${text('free')})` : ''}`
             return <article className="restaurant-card" key={restaurant.id}>
-              <Link className="restaurant-card-media" to={url} aria-label={`${t('ui.restaurant.view', { name: restaurant.name })}${restaurant.campaigns?.activeCount ? ` · ${t('ui.campaignDiscovery.badge')}` : ''}`}><CatalogPhoto src={restaurant.image} alt={restaurant.name} />{restaurant.campaigns?.activeCount ? <CampaignDiscoveryBadge /> : null}</Link>
+              <div className="catalog-card-visual">
+                <Link className="restaurant-card-media" to={url} aria-label={`${t('ui.restaurant.view', { name: restaurant.name })}${restaurant.campaigns?.activeCount ? ` · ${t('ui.campaignDiscovery.badge')}` : ''}`}><CatalogPhoto src={restaurant.image} alt={restaurant.name} />{restaurant.campaigns?.activeCount ? <CampaignDiscoveryBadge /> : null}</Link>
+                <div className="catalog-card-metadata">
+                  <Link className="catalog-rating-link" data-state={ratingState} to={`/restaurants/${restaurant.id}#restaurant-reviews`} aria-label={ratingLabel} title={ratingLabel}>
+                    {ratingState === 'unavailable' ? <CircleHelp size={16} aria-hidden="true" /> : <Star size={16} aria-hidden="true" fill={hasRating ? 'currentColor' : 'none'} />}<strong>{rating}</strong>{hasRating ? <span>({restaurant.ratingCount})</span> : null}
+                  </Link>
+                  <div className="catalog-deposit-meta"><details className="catalog-deposit-details" onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}><summary aria-label={depositLabel} title={depositLabel}><Wallet size={16} aria-hidden="true" /><strong>{depositAmount}</strong></summary><p className="catalog-deposit-explanation">{text('deposit')} · <time className="catalog-deposit-date" dateTime={restaurant.depositDate}>{depositDate}</time>: {depositAmount}{restaurant.depositAmount === 0 ? ` (${text('free')})` : ''}</p></details></div>
+                </div>
+              </div>
               <div className="restaurant-card-body">
                 <p className="catalog-card-group" title={restaurant.restaurantGroupName || undefined}>{restaurant.restaurantGroupName || '\u00a0'}</p>
                 <h2><Link to={url} title={restaurant.name}>{restaurant.name}</Link></h2>
@@ -144,8 +160,6 @@ export function RestaurantCatalogPage() {
                 <div className="catalog-card-schedule"><div className={`catalog-card-open ${restaurant.isOpen ? 'is-open' : 'is-closed'}`}><Clock size={14} aria-hidden="true" /><span>{text(restaurant.isOpen ? 'open' : 'closed')}</span></div>
                   <div className="catalog-card-hours">{hours && !hours.isClosed ? `${hours.opensAt} – ${hours.closesAt}${hours.closeDayOffset ? ' (+1)' : ''}` : !hours ? text('hoursUnknown') : ''}</div>
                 </div>
-                <div className="catalog-review-rating">{restaurant.rating !== null && restaurant.ratingCount != null && restaurant.ratingCount > 0 ? <Link to={`/restaurants/${restaurant.id}#restaurant-reviews`} aria-label={t('ui.restaurantReviews.ratingLink', { average: restaurant.rating, count: restaurant.ratingCount })}><Star size={14} aria-hidden="true" fill="currentColor" />{restaurant.rating.toFixed(1)} <span>({restaurant.ratingCount})</span></Link> : <span>{t(restaurant.ratingCount === 0 ? 'ui.restaurantReviews.noRatings' : 'ui.restaurantReviews.ratingUnavailable')}</span>}</div>
-                <div className="catalog-card-deposit"><span>{text('depositDate', { date: restaurant.depositDate })}</span><strong>{restaurant.depositAmount === 0 ? text('free') : `${restaurant.depositAmount.toFixed(2)} AZN`}</strong></div>
                 <Link className="catalog-card-view" to={url}>{text('view')}</Link>
               </div>
             </article>
