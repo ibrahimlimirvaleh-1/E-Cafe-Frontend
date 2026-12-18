@@ -33,14 +33,25 @@ export function reviewFixtureResponse(state, url, method, body, headers = {}) {
   }
   state.reviewCalls.push({ path: p, method, body: structuredClone(body), query: url.search })
   const rid = route ? Number(route[2]) : 0, suffix = route?.[3] || '', isPublic = Boolean(route?.[1]), rows = state.reviews.filter(r => r.rid === rid)
+  const affiliated = (state.affiliatedRestaurantIds ?? ([2, 3, 4, 6].includes(state.role) ? [1] : [])).includes(rid)
   if (!isPublic && (!state.role || admin && state.role !== 1)) return fail(state.role ? 403 : 401, 'AccessDenied')
   if (admin && !state.adminPermission) return fail(403, 'AccessDenied')
   const lookup = (suffix.match(/operations\/([\w-]+)/) || admin?.[1]?.match(/\d+\/operations\/([\w-]+)/))?.[1]
-  if (lookup && method === 'GET') return state.receipts.has(lookup) ? ok(state.receipts.get(lookup).receipt) : fail(404, 'ReviewRequestNotFound')
+  if (lookup && method === 'GET') {
+    if (state.receiptReadStatus) return fail(state.receiptReadStatus, 'AccessDenied')
+    const receipt = state.receipts.get(lookup)?.receipt
+    return receipt && (receipt.kind === 'like') === suffix.startsWith('reactions/operations/') ? ok(receipt) : fail(404, 'ReviewRequestNotFound')
+  }
   if (method === 'GET') {
     if (isPublic && !suffix) return ok({ ...page(rows.filter(visible).map(publicReview), url.searchParams.get('beforeId'), r => r.id), summary: fixtureSummary(state, rid) })
-    if (suffix === 'me') return state.role === 5 ? ok({ canInteract: true, maxCommentLength: 1000, visits: page(rid === 1 ? state.visits : [], url.searchParams.get('beforeVisitId'), r => r.visitId) }) : fail(403, 'AccessDenied')
-    if (suffix === 'reactions') return state.role === 5 ? ok(url.searchParams.getAll('reviewIds').map(Number).map(id => rows.find(r => r.id === id && visible(r))).filter(Boolean).map(r => ({ reviewId: r.id, liked: state.reactions.get(r.id)?.liked ?? false, version: state.reactions.get(r.id)?.version ?? 0, likeCount: r.likeCount, isOwn: r.owner === state.userId }))) : fail(403, 'AccessDenied')
+    if (suffix === 'me') return state.customerReadStatus ? fail(state.customerReadStatus, 'AccessDenied') : state.role === 5 ? ok({ canInteract: true, maxCommentLength: 1000, visits: page(rid === 1 ? state.visits : [], url.searchParams.get('beforeVisitId'), r => r.visitId) }) : fail(403, 'AccessDenied')
+    if (suffix === 'reactions') {
+      if (state.reactionReadStatus) return fail(state.reactionReadStatus, 'AccessDenied')
+      return ok(url.searchParams.getAll('reviewIds').map(Number).map(id => rows.find(r => r.id === id && visible(r))).filter(Boolean).map(r => ({
+        reviewId: r.id, liked: state.reactions.get(r.id)?.liked ?? false, version: state.reactions.get(r.id)?.version ?? 0, likeCount: r.likeCount, isOwn: r.owner === state.userId,
+        ...(state.legacyReactionResponse ? {} : { canLike: !affiliated && r.owner !== state.userId }),
+      })))
+    }
     if (suffix === 'management') return state.managerReadStatus ? fail(state.managerReadStatus, 'AccessDenied') : state.role === 3 && rid === 1 ? ok(page(rows.filter(visible).map(r => ({ review: publicReview(r), replyVersion: r.replyVersion, canReply: r.canReply })), url.searchParams.get('beforeId'), r => r.review.id)) : fail(403, 'AccessDenied')
     if (admin) {
       const parts = (admin[1] || '').split('/'), visitId = Number(parts[0])
@@ -59,7 +70,7 @@ export function reviewFixtureResponse(state, url, method, body, headers = {}) {
   if (admin) { const parts = admin[1].split('/'); target = Number(parts[1]); row = state.reviews.find(r => r.rid === Number(parts[0]) && r.visitId === target); kind = 'moderate' }
   else if (!suffix && method === 'POST') { kind = 'create'; visit = state.visits.find(v => v.visitId === body.visitId); target = body.visitId }
   else { const parts = suffix.split('/'), management = parts[0] === 'management'; target = Number(parts[management ? 1 : 0]); row = rows.find(r => r.id === target); kind = management ? parts[2] === 'report' ? 'report' : parts[3] === 'delete' ? 'deleteReply' : 'reply' : parts[1] === 'like' ? 'like' : parts[1] === 'delete' ? 'delete' : 'edit'; visit = state.visits.find(v => v.visitId === row?.visitId) }
-  if (['create', 'edit', 'delete', 'like'].includes(kind) && state.role !== 5 || ['reply', 'deleteReply', 'report'].includes(kind) && (state.role !== 3 || rid !== 1)) return fail(403, 'AccessDenied')
+  if (['create', 'edit', 'delete'].includes(kind) && state.role !== 5 || ['reply', 'deleteReply', 'report'].includes(kind) && (state.role !== 3 || rid !== 1)) return fail(403, 'AccessDenied')
   if (kind === 'create') {
     if (rid !== 1 || !visit || !visit.canCreate) return fail(409, 'ReviewVisitIneligible')
     if (visit.version !== body.expectedVersion) return fail(409, 'ReviewChanged')
@@ -73,7 +84,7 @@ export function reviewFixtureResponse(state, url, method, body, headers = {}) {
     if (['edit', 'delete'].includes(kind) && row.owner !== state.userId) return fail(403, 'AccessDenied')
     if (kind === 'edit') { Object.assign(row, { rating: body.rating, comment: body.comment?.trim() || null, editedAt: reviewTime }); row.version++; Object.assign(visit, { version: row.version, review: ownReview(row) }) }
     if (kind === 'delete') { row.deleted = true; row.version++; Object.assign(visit, { version: row.version, canCreate: true, review: null, eligibilityCode: 'Eligible' }) }
-    if (kind === 'like') { if (row.owner === state.userId) return fail(409, 'ReviewSelfReaction'); row.likeCount += Number(body.liked) - Number(reaction.liked); state.reactions.set(row.id, { liked: body.liked, version: reaction.version + 1 }) }
+    if (kind === 'like') { if (!visible(row)) return fail(404, 'ReviewNotFound'); if (row.owner === state.userId) return fail(409, 'ReviewSelfReaction'); if (affiliated) return fail(403, 'AccessDenied'); row.likeCount += Number(body.liked) - Number(reaction.liked); state.reactions.set(row.id, { liked: body.liked, version: reaction.version + 1 }) }
     if (['reply', 'deleteReply'].includes(kind)) { if (!row.canReply) return fail(403, 'AccessDenied'); row.replyVersion++; row.reply = kind === 'reply' ? { body: body.body.trim(), updatedAt: reviewTime, isEdited: row.reply !== null } : null }
     if (kind === 'report') state.reports.push({ id: state.reports.length + 1, visitId: row.visitId, reviewId: row.id, reportedByUserId: 42, reason: body.reason, createdAt: reviewTime })
     if (kind === 'moderate') { row.restricted = body.restricted; row.version++; const own = state.visits.find(v => v.visitId === row.visitId); if (own) { own.version = row.version; own.awaitingAdminReview = row.restricted; if (own.review) own.review.visibility = row.restricted ? 'Hidden' : 'Public' } state.history.push({ id: String(9007199254740993n + BigInt(state.history.length)), visitId: row.visitId, isRestricted: row.restricted, reason: body.reason, at: reviewTime, actorUserId: 42 }) }

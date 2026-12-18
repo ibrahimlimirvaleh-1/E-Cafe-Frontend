@@ -124,7 +124,7 @@ try {
     check(await f.page.locator('.review-entry script').count(), 0, 'Customer content is plain text')
     await f.page.locator('.reviews-more button').click(); await f.page.waitForFunction(() => document.querySelectorAll('.reviews-public-list .review-entry').length === 40)
     check(f.state.reviewCalls.some(r => r.query === '?beforeId=21'), true)
-    await f.page.locator('.review-like').first().click(); await f.page.waitForURL('**/login'); check(writeCalls(f).length, 0)
+    check(await f.page.locator('.review-like').count(), 0, 'Guests only see the count, not a like action'); check(await f.page.locator('.review-like-count').count(), 40); check(writeCalls(f).length, 0)
     await f.close()
   }
   {
@@ -236,8 +236,10 @@ try {
     check(writeCalls(f)[0].body.liked, true); hold.release.resolve(); await recorded(f); check(await p.locator('.review-like').first().getAttribute('aria-pressed'), 'true')
     await p.locator('.review-like').first().click(); await p.waitForFunction(() => document.querySelector('.review-like')?.getAttribute('aria-pressed') === 'false')
     check(writeCalls(f)[1].body, { requestId: writeCalls(f)[1].body.requestId, expectedVersion: 1, liked: false })
-    await p.locator('.reviews-more button').click(); await p.getByRole('button', { name: new RegExp(f.tr('ownLike').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).waitFor()
-    check(await p.locator('.review-like[title]').isDisabled(), true, 'The author cannot react to their own review')
+    await p.locator('.reviews-more button').click(); await p.waitForFunction(() => document.querySelectorAll('.review-like').length === 39)
+    const ownCard = p.locator('.review-entry').filter({ hasText: 'Synthetic review 20' })
+    check(await ownCard.locator('.review-like').count(), 0, 'The author cannot react to their own review')
+    check(await ownCard.locator('.review-like-count').count(), 1)
     await f.close()
   }
   for (const language of ['az', 'en', 'ru']) {
@@ -301,7 +303,9 @@ try {
     await f.close()
   }
   for (const role of [2, 3]) {
-    const f = await fixture({ role }); await f.page.locator('.review-entry').first().waitFor(); check(await f.page.locator('.review-like').count(), 0, 'Staff/owner have no customer reaction action'); check(f.state.reviewCalls.some(r => /\/(me|reactions)$/.test(r.path)), false); await f.close()
+    const f = await fixture({ role }); await f.page.waitForFunction(() => performance.getEntriesByType('resource').some(entry => entry.name.includes('/reviews/reactions?')))
+    check(await f.page.locator('.review-like').count(), 0, 'An active affiliation prevents liking reviews of that restaurant')
+    check(f.state.reviewCalls.some(r => r.path.endsWith('/me')), false); await f.close()
   }
   {
     const f = await fixture({ role: 3, route: '/admin/restaurants/2/reviews' }); await f.page.getByText(f.tr('denied'), { exact: true }).waitFor(); check(f.state.reviewCalls.length, 0, 'Manager cannot use another restaurant route'); await f.close()
@@ -371,7 +375,7 @@ try {
     check(writeCalls(f).length, 1); check(await p.getByRole('dialog').count(), 0, 'Synchronous submit lock prevents switching to another report')
     check(writeCalls(f)[0].body.expectedVersion, 0); hold.release.resolve(); await recorded(f)
     check(f.state.reviews[1].reply.body, 'Own restaurant response'); check(f.state.reviews[1].rating, 3.7); check(f.state.reviews[1].likeCount, 2)
-    await card.locator('.manager-reply-entry').click(); await form.locator('textarea').fill('Edited response'); check(await card.locator('.reviews-operation-status').count(), 0, 'Opening another draft does not show a previous operation as its success'); await form.locator('button[type=submit]').click(); await p.getByText('Edited response', { exact: true }).waitFor()
+    await card.locator('.manager-reply-entry').click(); await form.locator('textarea').fill('Edited response'); check(await card.locator('.reviews-operation-status').count(), 0, 'Opening another draft does not show a previous operation as its success'); await form.locator('button[type=submit]').click(); await card.locator('.review-restaurant-reply').getByText('Edited response', { exact: true }).waitFor(); await form.waitFor({ state: 'hidden' })
     check(f.state.reviews[1].replyVersion, 2)
     await card.locator('.reviews-own-menu summary').click(); await card.getByRole('button', { name: f.tr('deleteReply'), exact: true }).click()
     await form.getByRole('button', { name: f.tr('deleteYes'), exact: true }).click(); await card.locator('.manager-reply-entry').filter({ hasText: f.tr('reply') }).waitFor()
@@ -441,6 +445,144 @@ try {
     check(await card.count(), 0); check(await p.getByRole('dialog').count(), 0); check((await p.locator('main').innerText()).includes('PRIVATE HIDDEN TARGET REASON'), false)
     await p.getByRole('button', { name: f.tr('checkResult'), exact: true }).click(); await recorded(f)
     check(writeCalls(f).length, 1, 'Hidden-target recovery only reads the known operation')
+    await f.close()
+  }
+  const foreignReview = s => { s.reviews.push({ ...s.reviews[0], rid: 2, id: 50, visitId: 1050, comment: 'Review at another restaurant' }) }
+  for (const role of [1, 2, 3, 4, 6]) {
+    const f = await fixture({ role, route: '/restaurants/2#restaurant-reviews', prepare: foreignReview }), p = f.page
+    const like = p.locator('.review-like'); await like.click(); await recorded(f)
+    check(await like.getAttribute('aria-pressed'), 'true', 'Authenticated role can like another restaurant')
+    check(writeCalls(f).map(r => [r.method, r.path, r.body.expectedVersion, r.body.liked]), [['PUT', '/api/v1/restaurants/2/reviews/50/like', 0, true]])
+    check(f.state.reviewCalls.some(r => /\/(me|management)$/.test(r.path)), false, 'No customer or management reads needed for reactions')
+    await like.click(); await p.locator('.review-like[aria-pressed=false]').waitFor()
+    check(writeCalls(f)[1].body.expectedVersion, 1); check(writeCalls(f)[1].body.liked, false)
+    check(f.state.reviews.at(-1).likeCount, 2)
+    await f.close()
+  }
+  for (const prepare of [
+    s => { s.affiliatedRestaurantIds = [1, 2] },
+    s => { s.legacyReactionResponse = true },
+    s => { s.reviews[0].owner = s.userId; s.reviews.at(-1).owner = s.userId },
+  ]) {
+    const f = await fixture({ role: 4, route: '/restaurants/2#restaurant-reviews', prepare: s => { foreignReview(s); prepare(s) } }), p = f.page
+    await p.locator('.review-like-count').waitFor()
+    await p.waitForFunction(() => performance.getEntriesByType('resource').some(entry => entry.name.includes('/reviews/reactions?')))
+    check(await p.locator('.review-like').count(), 0, 'Own affiliation, own review and missing canLike all fail closed')
+    check(writeCalls(f).length, 0); await f.close()
+  }
+  for (const [role, outcome] of [[5, 'applied'], [4, 'not-recorded'], [6, 'affiliation-added']]) {
+    const f = await fixture({ role, route: '/restaurants/2#restaurant-reviews', prepare: foreignReview }), p = f.page
+    f.state[outcome === 'applied' ? 'dropNext' : 'dropBeforeSave'] = true
+    await p.locator('.review-like').click(); await p.getByText(f.tr('unknown'), { exact: true }).waitFor()
+    const original = writeCalls(f)[0].body
+    await p.reload(); await p.getByRole('button', { name: f.tr('checkResult'), exact: true }).click()
+    if (outcome !== 'applied') {
+      await p.getByText(f.tr('notRecorded'), { exact: true }).waitFor()
+      if (outcome === 'affiliation-added') f.state.affiliatedRestaurantIds = [1, 2]
+      await p.getByRole('button', { name: f.tr('retrySame'), exact: true }).click()
+    }
+    if (outcome === 'affiliation-added') {
+      await p.getByText(f.tr('denied'), { exact: true }).waitFor()
+      await p.getByRole('button', { name: f.tr('checkResult'), exact: true }).click()
+      await p.waitForFunction(() => !Object.keys(sessionStorage).some(key => key.startsWith('ecafe.reviewIntent')))
+      check(await p.evaluate(() => Object.keys(sessionStorage).filter(key => key.startsWith('ecafe.reviewIntent')).length), 0, 'Fresh missing receipt and explicit revoked capability release only the rejected like')
+      check(writeCalls(f).length, 1, 'Same-intent retry obtains fresh canLike before sending any mutation')
+      check(f.state.reviews.at(-1).likeCount, 2)
+    } else {
+      await recorded(f); check(writeCalls(f).length, outcome === 'applied' ? 1 : 2)
+      if (outcome === 'not-recorded') check(writeCalls(f)[1].body, original)
+      check(await p.locator('.review-like').getAttribute('aria-pressed'), 'true')
+    }
+    check(f.state.reviewCalls.some(r => r.path.endsWith('/reactions/operations/' + original.requestId)), true, 'Tracked likes use the reaction-only lookup, including customers')
+    await f.close()
+  }
+  {
+    const f = await fixture({ role: 4, route: '/restaurants/2#restaurant-reviews', prepare: s => { foreignReview(s); s.reactionReadStatus = 403 } }), p = f.page
+    await p.getByRole('alert').filter({ hasText: f.tr('reactionsFailed') }).waitFor()
+    check(await p.locator('.review-like').count(), 0); check(await p.locator('.review-like-count').innerText(), '2')
+    f.state.reactionReadStatus = 0
+    await p.getByRole('alert').getByRole('button', { name: f.tr('retry'), exact: true }).click(); await p.locator('.review-like').waitFor()
+    const hold = f.hold(path => path.endsWith('/2/reviews/reactions'))
+    await p.evaluate(() => dispatchEvent(new Event('focus'))); await hold.started.promise
+    check(await p.locator('.review-like').count(), 0, 'Old capability cannot stay active during revalidation')
+    f.state.affiliatedRestaurantIds = [1, 2]
+    await navigate(p, '/restaurants/1#restaurant-reviews'); await p.locator('.review-like-count').first().waitFor()
+    await navigate(p, '/restaurants/2#restaurant-reviews'); await p.locator('.review-like-count').waitFor()
+    await p.waitForFunction(() => performance.getEntriesByType('resource').filter(entry => entry.name.includes('/2/reviews/reactions?')).length >= 3)
+    hold.release.resolve()
+    await p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    check(await p.locator('.review-like').count(), 0, 'A late pre-affiliation result cannot re-enable the heart after ABA navigation')
+    check(writeCalls(f).length, 0); await f.close()
+  }
+  const storedLikes = p => p.evaluate(() => Object.entries(sessionStorage).filter(([key]) => key.startsWith('ecafe.reviewIntent')).map(([key, raw]) => ({ key, intent: JSON.parse(raw) })))
+  for (const reload of [false, true]) {
+    const f = await fixture(), p = f.page
+    await p.locator('.review-like').first().waitFor()
+    f.state.affiliatedRestaurantIds = [1]
+    await p.locator('.review-like').first().click(); await p.getByText(f.tr('denied'), { exact: true }).waitFor()
+    const [original] = await storedLikes(p)
+    check(original.intent.requestId, writeCalls(f)[0].body.requestId)
+    check(await p.getByRole('button', { name: f.tr('write'), exact: true }).isDisabled(), true, 'Denial alone does not discard an uncertain operation')
+    if (reload) await p.reload()
+    await p.getByRole('button', { name: f.tr('checkResult'), exact: true }).click()
+    await p.waitForFunction(() => !Object.keys(sessionStorage).some(key => key.startsWith('ecafe.reviewIntent')))
+    await p.getByRole('button', { name: f.tr('write'), exact: true }).click()
+    await chooseRating(p, 4.2); await p.locator('.review-composer textarea').fill('Permitted review after a rejected like')
+    check(await p.getByRole('dialog').getByText(f.tr('denied'), { exact: true }).count(), 0, 'A resolved reaction denial is not carried into the permitted review form')
+    check(await p.locator('.review-composer button[type=submit]').isDisabled(), false)
+    check(writeCalls(f).length, 1, 'Result reconciliation never writes or generates a replacement operation')
+    check(f.state.receipts.size, 0); check(f.state.reactions.size, 0)
+    if (!reload) { await capture(f, 'p2-rejected-like-review-enabled'); await p.locator('.review-composer button[type=submit]').click(); await recorded(f); check(writeCalls(f).at(-1).body.rating, 4.2) }
+    await f.close()
+  }
+  for (const failure of ['legacy', 'lookup403', 'capability403', 'refresh403', 'refresh401', 'applied-refresh403', 'applied-unknown-refresh403']) {
+    const f = await fixture(), p = f.page
+    await p.locator('.review-like').first().waitFor()
+    if (failure === 'applied-unknown-refresh403') f.state.dropNext = true
+    else if (failure === 'applied-refresh403') f.state.reactionReadStatus = 403
+    else f.state.affiliatedRestaurantIds = [1]
+    await p.locator('.review-like').first().click(); await p.getByText(f.tr(failure === 'applied-unknown-refresh403' ? 'unknown' : 'denied'), { exact: true }).waitFor()
+    const original = await storedLikes(p)
+    if (failure === 'legacy') f.state.legacyReactionResponse = true
+    if (failure === 'lookup403') f.state.receiptReadStatus = 403
+    if (failure === 'capability403') f.state.reactionReadStatus = 403
+    if (failure === 'applied-unknown-refresh403') f.state.reactionReadStatus = 403
+    if (failure.startsWith('refresh')) f.state.customerReadStatus = failure === 'refresh401' ? 401 : 403
+    await p.getByRole('button', { name: f.tr('checkResult'), exact: true }).click()
+    await p.getByRole('button', { name: f.tr('checkResult'), exact: true }).waitFor({ state: 'visible' })
+    check(await storedLikes(p), original, failure + ' cannot erase the exact pending UUID/body')
+    check(await p.getByRole('button', { name: f.tr('write'), exact: true }).evaluateAll(buttons => buttons.some(button => !button.disabled)), false, 'Failed proof cannot enable the customer composer')
+    check(writeCalls(f).length, 1, 'No automatic retry write after failed proof')
+    check(f.state.receipts.size, failure.startsWith('applied') ? 1 : 0)
+    Object.assign(f.state, { legacyReactionResponse: false, receiptReadStatus: 0, reactionReadStatus: 0, customerReadStatus: 0 })
+    await p.getByRole('button', { name: f.tr('checkResult'), exact: true }).click()
+    await p.waitForFunction(() => !Object.keys(sessionStorage).some(key => key.startsWith('ecafe.reviewIntent')))
+    if (failure.startsWith('applied')) await recorded(f)
+    check(writeCalls(f).length, 1, 'The original operation is reconciled, not recreated')
+    await f.close()
+  }
+  for (const change of ['new-intent', 'restaurant-ABA', 'account-ABA', 'profile-ABA']) {
+    const f = await fixture({ prepare: foreignReview }), p = f.page
+    await p.locator('.review-like').first().waitFor(); f.state.affiliatedRestaurantIds = [1]
+    await p.locator('.review-like').first().click(); await p.getByText(f.tr('denied'), { exact: true }).waitFor()
+    const [original] = await storedLikes(p), hold = f.hold(path => path.includes('/reactions/operations/'))
+    await p.getByRole('button', { name: f.tr('checkResult'), exact: true }).click(); await hold.started.promise
+    let expected = original.intent
+    if (change === 'new-intent') {
+      expected = { ...expected, requestId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee' }
+      await p.evaluate(({ key, intent }) => sessionStorage.setItem(key, JSON.stringify(intent)), { key: original.key, intent: expected })
+    } else {
+      await navigate(p, '/restaurants/2#restaurant-reviews'); await p.locator('.review-like').first().waitFor()
+      if (change === 'account-ABA') { f.state.userId = '99'; await p.evaluate(() => localStorage.removeItem('ecafe.browserSession')); await p.reload(); await p.locator('.review-like').first().waitFor(); f.state.userId = '42'; await p.evaluate(() => localStorage.removeItem('ecafe.browserSession')) }
+      if (change === 'profile-ABA') { f.state.role = 4; await p.reload(); await p.locator('.review-like').first().waitFor(); f.state.role = 5 }
+      await navigate(p, '/restaurants/1#restaurant-reviews')
+      if (change !== 'restaurant-ABA') await p.reload()
+      await p.getByRole('button', { name: f.tr('checkResult'), exact: true }).waitFor()
+    }
+    hold.release.resolve()
+    await p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    check((await storedLikes(p)).find(row => row.key === original.key)?.intent, expected, 'Late proof cannot clear another intent or remounted scope: ' + change)
+    check(writeCalls(f).length, 1)
     await f.close()
   }
   console.log(`PASS ${checks} built-app mock HTTP review checks; ${screenshots} screenshots; no real API/DB E2E claim`)

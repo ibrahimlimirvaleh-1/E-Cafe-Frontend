@@ -33,7 +33,7 @@ export function CustomerRestaurantReviews({ restaurantId, restaurantName, scope,
   const cachedContext = useRef<CustomerReviewPage | null>(null)
   if (visits.data) cachedContext.current = visits.data
   const context = visits.data ?? cachedContext.current
-  const reactions = useReviewReactions(restaurantId, feed.data)
+  const reactions = useReviewReactions(scope, feed.data)
   const refreshController = useRef<AbortController | null>(null)
   useEffect(() => () => refreshController.current?.abort(), [])
   async function refresh(signal?: AbortSignal) {
@@ -77,8 +77,8 @@ export function CustomerRestaurantReviews({ restaurantId, restaurantName, scope,
       </>}
     </div>{!mode ? <ReviewOperationStatus operation={operation} /> : null}
   </aside><div>{reactions.error ? <div className="reviews-error" role="alert">{t('ui.restaurantReviews.reactionsFailed')} <Button type="button" variant="ghost" disabled={operation.busy} onClick={reactions.retry}>{t('ui.restaurantReviews.retry')}</Button></div> : null}
-    <ReviewsList {...feed} retry={() => void refresh().catch(() => {})} more={() => void feed.more().catch(() => {})} requireReactions reactions={reactions.data} locked={operation.locked || operation.busy}
-      like={row => { const reaction = reactions.data?.find(r => r.reviewId === row.id); if (reaction && !reaction.isOwn) operation.start({ kind: 'like', restaurantId, targetId: row.id, expectedVersion: reaction.version, liked: !reaction.liked }) }} />
+    <ReviewsList {...feed} retry={() => void refresh().catch(() => {})} more={() => void feed.more().catch(() => {})} reactions={reactions.data} locked={operation.locked || operation.busy}
+      like={row => { const reaction = reactions.get(row.id); if (!feed.loading && reaction?.canLike) operation.start({ kind: 'like', restaurantId, targetId: row.id, expectedVersion: reaction.version, liked: !reaction.liked }) }} />
     {operation.phase === 'conflict' ? <Button type="button" variant="secondary" onClick={() => void refresh().then(() => operation.acceptLatest()).catch(() => {})}>{t('ui.restaurantReviews.viewLatest')}</Button> : null}
   </div></div>
 }

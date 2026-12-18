@@ -9,6 +9,14 @@ let checks = 0
 const pass = (a, b) => { assert.deepEqual(a, b); checks++ }, rejects = fn => { assert.throws(fn); checks++ }
 const time = '2026-12-17T10:00:00.1234567+00:00', uuid = '12345678-1234-1234-1234-123456789abc'
 const review = { id: 9, authorName: 'QA', rating: 4, comment: '<script>text</script>', createdAt: time, editedAt: null, likeCount: 3, reply: null }
+const reaction = { reviewId: 9, liked: false, version: 0, likeCount: 3, isOwn: false }
+pass(c.reviewReactions([reaction], [9]), [{ ...reaction, canLike: false, capabilityKnown: false }])
+pass(c.reviewReactions([{ ...reaction, canLike: true }], [9]), [{ ...reaction, canLike: true, capabilityKnown: true }])
+pass(c.reviewReactions([{ ...reaction, canLike: false }], [9])[0].capabilityKnown, true)
+pass(c.reviewReactions([{ ...reaction, canLike: true, isOwn: true }], [9])[0].canLike, false)
+for (const canLike of [null, 'true', 1]) rejects(() => c.reviewReactions([{ ...reaction, canLike }], [9]))
+rejects(() => c.reviewReactions([reaction, reaction], [9]))
+rejects(() => c.reviewReactions([reaction], [10]))
 pass(c.publicReview({ ...review, customerId: 5, phone: 'private', visitId: 100, visibility: 'hidden' }), review)
 pass(c.reviewSummary({ average: null, count: 0 }), { average: null, count: 0 })
 for (const summary of [{ average: 0, count: 0 }, { average: null, count: 3 }, { average: 4, count: 0 }, { average: '4', count: 2 }, { average: 6, count: 1 }]) rejects(() => c.reviewSummary(summary))

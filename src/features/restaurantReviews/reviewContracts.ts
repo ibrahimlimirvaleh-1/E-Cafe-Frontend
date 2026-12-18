@@ -72,7 +72,7 @@ export function customerReviews(value: unknown, beforeVisitId?: number): ReviewC
 export function reviewReactions(value: unknown, requested: number[]): ReviewReaction[] {
   if (!Array.isArray(value) || value.length > 20) invalid()
   const seen = new Set<number>()
-  return (value as unknown[]).map(item => { const r = reviewRecord(item), reviewId = reviewInteger(r.reviewId); if (!requested.includes(reviewId) || seen.has(reviewId)) invalid(); seen.add(reviewId); return { reviewId, liked: boolean(r.liked), version: reviewInteger(r.version, 0), likeCount: reviewInteger(r.likeCount, 0), isOwn: boolean(r.isOwn) } })
+  return (value as unknown[]).map(item => { const r = reviewRecord(item), reviewId = reviewInteger(r.reviewId), isOwn = boolean(r.isOwn); if (!requested.includes(reviewId) || seen.has(reviewId)) invalid(); seen.add(reviewId); return { reviewId, liked: boolean(r.liked), version: reviewInteger(r.version, 0), likeCount: reviewInteger(r.likeCount, 0), isOwn, canLike: r.canLike === undefined ? false : boolean(r.canLike) && !isOwn, capabilityKnown: r.canLike !== undefined } })
 }
 export function managerReviews(value: unknown, beforeId?: number): ReviewPage<ManagerReview> {
   return reviewPage(value, value => { const r = reviewRecord(value); return { review: publicReview(r.review), replyVersion: reviewInteger(r.replyVersion, 0), canReply: boolean(r.canReply) } }, row => row.review.id, beforeId)
