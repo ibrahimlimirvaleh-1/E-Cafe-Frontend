@@ -19,6 +19,7 @@ function operationRoute(intent: ReviewIntent) {
   }
 }
 function lookupRoute(intent: ReviewIntent) {
+  if (intent.kind === 'like') return `${base(intent.restaurantId)}/reactions/operations/${encodeURIComponent(intent.requestId)}`
   const path = intent.kind === 'moderate' ? `/platform/restaurant-reviews/${reviewInteger(intent.restaurantId)}` : base(intent.restaurantId) + (['reply', 'deleteReply', 'report'].includes(intent.kind) ? '/management' : '')
   return `${path}/operations/${encodeURIComponent(intent.requestId)}`
 }

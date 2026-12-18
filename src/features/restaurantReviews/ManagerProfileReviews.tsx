@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '../../shared/ui/Button'
 import { reviewApi } from './reviewApi'
 import { useReviewPages } from './useReviewPages'
+import { useReviewReactions } from './useReviewReactions'
 import { usePublicReviewRefresh } from './usePublicReviewRefresh'
 import { useManagerReviewEditor } from './useManagerReviewEditor'
 import { ManagerReviewEditor } from './ManagerReviewEditor'
@@ -25,6 +26,7 @@ export function ManagerProfileReviews({ scope, onSummary }: { scope: ReviewScope
   const initialId = /^[1-9]\d*$/.test(rawId) && Number(rawId) <= 2147483647 ? Number(rawId) : 0
   const feed = useReviewPages<PublicReview, number, PublicReviewPage>((signal, cursor) => reviewApi.publicPage(scope.restaurantId, signal, cursor), row => row.id)
   const management = useReviewPages<ManagerReview, number, ReviewPage<ManagerReview>>((signal, cursor) => reviewApi.manager(scope.restaurantId, signal, cursor), row => row.review.id)
+  const reactions = useReviewReactions(scope, feed.data)
   const editor = useManagerReviewEditor(scope, async signal => {
     const [page, privatePage] = await Promise.all([feed.reload(signal), management.reload(signal)])
     return { ...page, items: page.items.map(review => ({ review, manager: privatePage.items.find(row => row.review.id === review.id) ?? null })), managementError: false }
@@ -42,7 +44,7 @@ export function ManagerProfileReviews({ scope, onSummary }: { scope: ReviewScope
     {!feed.data ? <ReviewsReadState state={feed.error ? 'error' : 'loading'} retry={() => void editor.refresh().catch(() => {})} /> : <section className="reviews-public-list" aria-label={t('ui.restaurantReviews.publicList')} aria-busy={feed.loading}>
       {feed.error ? <ReviewsReadState state="error" retry={() => void editor.refresh().catch(() => {})} /> : null}
       {!items.length && !feed.loading ? <ReviewsReadState state="empty" /> : null}
-      {items.map(item => <div key={item.review.id} data-manager-review={item.review.id}><ReviewCard authorName={item.review.authorName} rating={item.review.rating} text={item.review.comment} createdAt={item.review.createdAt} edited={Boolean(item.review.editedAt)} likeCount={item.review.likeCount} liked={false} reply={item.review.reply ? { text: item.review.reply.body, edited: item.review.reply.isEdited } : null}>
+      {items.map(item => <div key={item.review.id} data-manager-review={item.review.id}><ReviewCard authorName={item.review.authorName} rating={item.review.rating} text={item.review.comment} createdAt={item.review.createdAt} edited={Boolean(item.review.editedAt)} likeCount={reactions.data?.find(row => row.reviewId === item.review.id)?.likeCount ?? item.review.likeCount} liked={false} reply={item.review.reply ? { text: item.review.reply.body, edited: item.review.reply.isEdited } : null}>
         {item.manager ? <ManagerReviewEditor item={item} editor={editor} /> : null}
       </ReviewCard></div>)}
       {feed.data.nextBeforeId ? <div className="reviews-more"><Button type="button" variant="secondary" disabled={feed.loading || management.loading || operation.locked || operation.busy} onClick={() => void Promise.all([feed.more(), management.more()]).catch(() => {})}>{t('ui.restaurantReviews.more')}</Button></div> : null}
