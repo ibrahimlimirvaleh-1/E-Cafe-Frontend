@@ -20,11 +20,14 @@ import type { CustomerReviewPage } from './types/CustomerReviewPage'
 import type { ReviewSummaryData } from './types/ReviewSummaryData'
 import type { ReviewScope } from './types/ReviewScope'
 
-export function CustomerRestaurantReviews({ restaurantId, scope, onSummary }: { restaurantId: number; scope: ReviewScope; onSummary?: (summary: ReviewSummaryData | null) => void }) {
+export function CustomerRestaurantReviews({ restaurantId, restaurantName, scope, onSummary }: { restaurantId: number; restaurantName?: string; scope: ReviewScope; onSummary?: (summary: ReviewSummaryData | null) => void }) {
   const { t } = useTranslation(), id = useId(), [selectedId, setSelectedId] = useState(0), selectedRef = useRef(0)
   selectedRef.current = selectedId
   const [selectedOverride, setSelectedOverride] = useState<ReviewVisit | null>(null), selectedCache = useRef<ReviewVisit | null>(null)
   const [refreshing, setRefreshing] = useState(false)
+  const [mode, setMode] = useState<'text' | 'rating' | null>(null)
+  const visitControl = useRef<HTMLSelectElement>(null), restoreVisitFocus = useRef(false)
+  useEffect(() => { if (restoreVisitFocus.current) { restoreVisitFocus.current = false; visitControl.current?.focus() } }, [selectedId])
   const feed = useReviewPages<PublicReview, number, PublicReviewPage>((signal, cursor) => reviewApi.publicPage(restaurantId, signal, cursor), row => row.id)
   const visits = useReviewPages<ReviewVisit, number, CustomerReviewPage>(async (signal, cursor) => { const page = await reviewApi.customer(restaurantId, signal, cursor); return { ...page.visits, canInteract: page.canInteract, maxCommentLength: page.maxCommentLength } }, row => row.visitId)
   const cachedContext = useRef<CustomerReviewPage | null>(null)
@@ -58,20 +61,21 @@ export function CustomerRestaurantReviews({ restaurantId, scope, onSummary }: { 
   useEffect(() => { onSummary?.(!feed.loading && !feed.error ? feed.data?.summary ?? null : null) }, [feed.data, feed.loading, feed.error])
   const selected = selectedOverride?.visitId === selectedId ? selectedOverride : context?.items.find(row => row.visitId === selectedId) ?? ((visits.loading || visits.error || refreshing) && selectedCache.current?.visitId === selectedId ? selectedCache.current : null)
   if (selected) selectedCache.current = selected
+  useEffect(() => { if (!selected && !visits.loading && !refreshing) setMode(null) }, [selected, visits.loading, refreshing])
   const visitLabel = (row: ReviewVisit) => formatReservationDateTime(row.closedAt || row.openedAt)
-  return <div className="reviews-columns"><aside><ReviewSummary average={feed.loading || feed.error ? null : feed.data?.summary.average ?? null} count={feed.loading || feed.error ? null : feed.data?.summary.count ?? null} />
+  const visitPicker = context?.items.length ? <div className="review-visit-context"><label htmlFor={`${id}-visit`}>{t('ui.restaurantReviews.yourVisit')}</label><select ref={visitControl} id={`${id}-visit`} value={selectedId} disabled={visits.loading || operation.locked || operation.busy} onChange={event => { restoreVisitFocus.current = true; setMode(null); setSelectedId(Number(event.target.value)); setSelectedOverride(null) }}>
+    {selected && !context.items.some(row => row.visitId === selected.visitId) ? <option value={selected.visitId}>{visitLabel(selected)}</option> : null}
+    {context.items.map(row => <option key={row.visitId} value={row.visitId}>{visitLabel(row)}</option>)}
+  </select></div> : null
+  return <div className="reviews-columns reviews-public-layout"><aside><ReviewSummary average={feed.loading || feed.error ? null : feed.data?.summary.average ?? null} count={feed.loading || feed.error ? null : feed.data?.summary.count ?? null} />
     <div className="reviews-visit-panel" aria-busy={visits.loading}>
       {!context ? <ReviewsReadState state={visits.error ? 'error' : 'loading'} retry={() => void visits.reload().catch(() => {})} /> : <>
-        <label htmlFor={`${id}-visit`}>{t('ui.restaurantReviews.yourVisit')}</label>
-        {context.items.length ? <select id={`${id}-visit`} value={selectedId} disabled={visits.loading || operation.locked || operation.busy} onChange={event => { setSelectedId(Number(event.target.value)); setSelectedOverride(null) }}>
-          {selected && !context.items.some(row => row.visitId === selected.visitId) ? <option value={selected.visitId}>{visitLabel(selected)}</option> : null}
-          {context.items.map(row => <option key={row.visitId} value={row.visitId}>{visitLabel(row)}</option>)}
-        </select> : <p className="reviews-muted">{t('ui.restaurantReviews.noVisits')}</p>}
+        {!mode ? visitPicker || <p className="reviews-muted">{t('ui.restaurantReviews.noVisits')}</p> : null}
         {visits.error ? <ReviewsReadState state="error" retry={() => void refresh().catch(() => {})} /> : null}
-        {selected ? <OwnReviewComposer key={selected.visitId} restaurantId={restaurantId} visit={selected} canInteract={Boolean(context.canInteract && !visits.loading && !visits.error && !refreshing)} maxCommentLength={context.maxCommentLength} operation={operation} refresh={() => refresh()} /> : null}
+        {selected ? <OwnReviewComposer key={selected.visitId} restaurantId={restaurantId} restaurantName={restaurantName} visit={selected} canInteract={Boolean(context.canInteract && !visits.loading && !visits.error && !refreshing)} maxCommentLength={context.maxCommentLength} operation={operation} refresh={() => refresh()} mode={mode} setMode={setMode} visitPicker={visitPicker} /> : null}
         {context.nextBeforeId ? <Button type="button" variant="ghost" disabled={visits.loading || operation.locked} onClick={() => void visits.more().catch(() => {})}><ChevronDown size={16} aria-hidden="true" />{t('ui.restaurantReviews.moreVisits')}</Button> : null}
       </>}
-    </div><ReviewOperationStatus operation={operation} />
+    </div>{!mode ? <ReviewOperationStatus operation={operation} /> : null}
   </aside><div>{reactions.error ? <div className="reviews-error" role="alert">{t('ui.restaurantReviews.reactionsFailed')} <Button type="button" variant="ghost" disabled={operation.busy} onClick={reactions.retry}>{t('ui.restaurantReviews.retry')}</Button></div> : null}
     <ReviewsList {...feed} retry={() => void refresh().catch(() => {})} more={() => void feed.more().catch(() => {})} requireReactions reactions={reactions.data} locked={operation.locked || operation.busy}
       like={row => { const reaction = reactions.data?.find(r => r.reviewId === row.id); if (reaction && !reaction.isOwn) operation.start({ kind: 'like', restaurantId, targetId: row.id, expectedVersion: reaction.version, liked: !reaction.liked }) }} />

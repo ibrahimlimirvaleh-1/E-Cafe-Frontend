@@ -123,7 +123,7 @@ function RestaurantProfileContent({ restaurantId, reservationDate, activePanel, 
 
       <section className="public-profile-section" id="restaurant-profile-content">
         {activePanel !== 'reviews' && (activePanel === 'tables' ? tableRead.error : menuRead.error) ? <div role="alert"><p>{i18n.t('ui.profileRead.failed')}</p><button className="ui-button ui-button-secondary" type="button" onClick={() => retryRead(activePanel)}>{i18n.t('ui.route.retry')}</button></div> : null}
-        {activePanel === 'reviews' && /^[1-9]\d*$/.test(restaurantId) && Number(restaurantId) <= 2147483647 ? <RestaurantReviewsSection restaurantId={Number(restaurantId)} onSummary={setReviewSummary} /> : null}
+        {activePanel === 'reviews' && /^[1-9]\d*$/.test(restaurantId) && Number(restaurantId) <= 2147483647 ? <RestaurantReviewsSection restaurantId={Number(restaurantId)} restaurantName={restaurant.name} onSummary={setReviewSummary} /> : null}
         {activePanel === 'tables' ? (
           <>
             <div className="section-heading">

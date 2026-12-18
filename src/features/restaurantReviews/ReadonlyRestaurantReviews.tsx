@@ -18,7 +18,7 @@ export function ReadonlyRestaurantReviews({ restaurantId, guest, manager, onSumm
   usePublicReviewRefresh(restaurantId, () => feed.reload())
   useEffect(() => { onSummary?.(!feed.loading && !feed.error ? feed.data?.summary ?? null : null) }, [feed.data, feed.loading, feed.error])
   const login = () => navigate('/login', { state: { from: `/restaurants/${restaurantId}#restaurant-reviews` } })
-  return <div className="reviews-columns"><aside><ReviewSummary average={feed.loading || feed.error ? null : feed.data?.summary.average ?? null} count={feed.loading || feed.error ? null : feed.data?.summary.count ?? null} />
+  return <div className="reviews-columns reviews-public-layout"><aside><ReviewSummary average={feed.loading || feed.error ? null : feed.data?.summary.average ?? null} count={feed.loading || feed.error ? null : feed.data?.summary.count ?? null} />
     {guest ? <div className="reviews-visit-panel"><p>{t('ui.restaurantReviews.loginHint')}</p><Button type="button" onClick={login}><LogIn size={16} aria-hidden="true" />{t('ui.restaurantReviews.login')}</Button></div> : null}
     {manager ? <ButtonLink variant="secondary" to={`/admin/restaurants/${restaurantId}/reviews`}><MessageSquare size={16} aria-hidden="true" />{t('ui.restaurantReviews.manage')}</ButtonLink> : null}
   </aside><ReviewsList {...feed} retry={() => void feed.reload().catch(() => {})} more={() => void feed.more().catch(() => {})} like={guest ? login : undefined} /></div>
