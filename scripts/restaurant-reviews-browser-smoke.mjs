@@ -54,6 +54,48 @@ async function ownAction(f, key) {
   await menu.getByRole('button', { name: f.tr(key), exact: true }).click()
 }
 try {
+  {
+    const f = await fixture({ role: 3 }), p = f.page, card = p.locator('[data-manager-review="39"]')
+    await card.locator('.manager-report-entry').click()
+    await p.locator('.manager-report-form textarea').fill('Keep this private report draft while rechecking access')
+    const hold = f.hold((path, request) => path.endsWith('/reviews/management') && request.method() === 'GET')
+    await p.evaluate(() => dispatchEvent(new Event('focus'))); await hold.started.promise
+    check(await p.locator('.manager-report-form textarea').isDisabled(), true, 'A report draft stays read-only during fresh metadata reconciliation')
+    check(await p.locator('.manager-report-form button[type=submit]').isDisabled(), true)
+    await p.locator('.manager-report-form').evaluate(form => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+    check(writeCalls(f).length, 0, 'Even a synthetic submit cannot bypass a pending private read')
+    hold.release.resolve()
+    await p.waitForFunction(() => !document.querySelector('.manager-report-form textarea').disabled)
+    check(await p.locator('.manager-report-form textarea').inputValue(), 'Keep this private report draft while rechecking access')
+    await f.close()
+  }
+  for (const action of ['reply', 'report']) {
+    const f = await fixture({ role: 3 }), p = f.page, card = p.locator('[data-manager-review="39"]')
+    await card.locator('.manager-reply-entry').waitFor()
+    const hold = f.hold((path, request) => path.endsWith('/reviews/management') && request.method() === 'GET')
+    await card.locator(action === 'reply' ? '.manager-reply-entry' : '.manager-report-entry').click()
+    await hold.started.promise
+    const settled = new Promise(resolve => {
+      // Kohne ciblənmis sorğunun response və ya abort tamamlanmasini gozleyirik.
+      const done = request => { if (new URL(request.url()).search === '?beforeId=40' && request.url().includes('/reviews/management')) { p.off('requestfinished', done); p.off('requestfailed', done); resolve() } }
+      p.on('requestfinished', done); p.on('requestfailed', done)
+    })
+    f.state.reviews.find(row => row.id === 39).canReply = false
+    await p.evaluate(() => dispatchEvent(new Event('focus')))
+    await card.getByText(f.tr('otherManagerReply'), { exact: true }).waitFor()
+    if (action === 'report') await p.locator('.manager-report-form textarea').fill('Report remains independent of reply ownership')
+    hold.release.resolve(); await settled
+    await p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    check(await card.locator('.manager-reply-entry').count(), 0, 'A late old inspection cannot undo a newer canReply=false result')
+    check(await card.locator('.manager-inline-reply').count(), 0)
+    check(await card.getByText(f.tr('otherManagerReply'), { exact: true }).count(), 1)
+    if (action === 'report') {
+      check(await p.locator('.manager-report-form textarea').inputValue(), 'Report remains independent of reply ownership')
+      check(await p.locator('.manager-report-form button[type=submit]').isDisabled(), false)
+    } else check(await card.locator('.manager-report-entry').isDisabled(), false)
+    check(writeCalls(f).length, 0, 'Read reconciliation never submits a mutation')
+    await f.close()
+  }
   for (const target of ['299', '298', '297']) {
     const f = await fixture(), p = f.page
     await p.getByRole('button', { name: f.tr('write'), exact: true }).click()
@@ -226,9 +268,9 @@ try {
     const f = await fixture({ role: 3, route: '/admin/restaurants/1/reviews?reviewId=40' }); const p = f.page
     await p.getByRole('button', { name: f.tr('editReply'), exact: true }).click(); await p.locator('.reviews-staff-form textarea').fill('Updated manager reply')
     await p.locator('.reviews-staff-form button[type=submit]').click(); await recorded(f); check(f.state.reviews[0].reply.body, 'Updated manager reply')
-    f.state.reviews[0].canReply = false; await p.reload(); await p.getByRole('button', { name: f.tr('editReply'), exact: true }).waitFor(); check(await p.getByRole('button', { name: f.tr('editReply'), exact: true }).isDisabled(), true)
-    await p.getByRole('button', { name: f.tr('report'), exact: true }).click(); await p.locator('.reviews-staff-form textarea').fill('Reason for platform review')
-    await p.locator('.reviews-staff-form button[type=submit]').click(); await recorded(f); check(f.state.reviews[0].restricted, false, 'Report does not hide the review')
+    f.state.reviews[0].canReply = false; await p.reload(); await p.getByText(f.tr('otherManagerReply'), { exact: true }).waitFor(); check(await p.getByRole('button', { name: f.tr('editReply'), exact: true }).count(), 0)
+    await p.locator('[data-manager-review="40"] .manager-report-entry').click(); await p.locator('.manager-report-form textarea').fill('Reason for platform review')
+    await p.locator('.manager-report-form button[type=submit]').click(); await p.getByText(f.tr('reportSaved'), { exact: true }).waitFor(); check(f.state.reviews[0].restricted, false, 'Report does not hide the review')
     await p.setViewportSize({ width: 320, height: 1000 }); await capture(f, 'manager-mobile'); await f.close()
   }
   {
@@ -266,11 +308,21 @@ try {
   }
   for (const language of ['az', 'en', 'ru']) for (const role of [3, 1]) {
     const f = await fixture({ language, role, route: role === 3 ? '/admin/restaurants/1/reviews?reviewId=40' : '/admin/restaurant-reviews?restaurantId=1&visitId=1040' })
-    await f.page.locator('.reviews-editor .review-entry').waitFor()
+    await f.page.locator(role === 3 ? '[data-manager-review="40"] .review-entry' : '.reviews-editor .review-entry').waitFor()
     await f.page.getByRole('button', { name: f.tr(role === 3 ? 'editReply' : 'hide'), exact: true }).click()
     await f.page.locator('.reviews-staff-form textarea').fill('A long plain-text draft '.repeat(20))
-    for (const width of [320, 1440]) for (const theme of ['light', 'dark']) {
-      await f.page.setViewportSize({ width, height: 1000 }); await f.page.evaluate(theme => document.documentElement.dataset.theme = theme, theme); await f.page.locator('.reviews-editor h2').scrollIntoViewIfNeeded(); await capture(f, `${role === 3 ? 'manager' : 'admin'}-${language}-${width}-${theme}`)
+    for (const width of role === 3 ? [320, 390, 1440] : [320, 1440]) for (const theme of ['light', 'dark']) {
+      await f.page.setViewportSize({ width, height: 1000 }); await f.page.evaluate(theme => document.documentElement.dataset.theme = theme, theme); await f.page.locator(role === 3 ? '.manager-inline-reply' : '.reviews-editor h2').scrollIntoViewIfNeeded(); await capture(f, `${role === 3 ? 'manager' : 'admin'}-${language}-${width}-${theme}`)
+    }
+    if (role === 3) {
+      await f.page.locator('.manager-inline-reply').getByRole('button', { name: f.tr('cancel'), exact: true }).click()
+      await f.page.locator('[data-manager-review="40"] .manager-report-entry').click(); const reason = f.page.locator('.manager-report-form textarea')
+      await reason.waitFor(); await f.page.waitForFunction(() => document.querySelector('.manager-report-form textarea') === document.activeElement)
+      await reason.fill('Private report draft '.repeat(30))
+      for (const width of [320, 390, 1440]) for (const theme of ['light', 'dark']) {
+        await f.page.setViewportSize({ width, height: 1000 }); await f.page.evaluate(theme => document.documentElement.dataset.theme = theme, theme); await capture(f, `report-${language}-${width}-${theme}`)
+        check(await f.page.getByRole('dialog').evaluate(el => el.scrollWidth <= el.clientWidth + 1), true, 'Long translated report modal does not overflow')
+      }
     }
     await f.close()
   }
@@ -281,8 +333,114 @@ try {
     check(await p.locator('.reviews-staff-form textarea').inputValue(), 'Retained manager draft')
     f.state.reviews[0].restricted = true
     await p.getByRole('button', { name: f.tr('viewLatest'), exact: true }).click(); await p.getByText(f.tr('noLongerVisible'), { exact: true }).waitFor()
-    check(await p.locator('.reviews-editor .review-entry').count(), 0, 'A newly hidden review is not retained as current management content')
-    await p.getByRole('button', { name: f.tr('confirm'), exact: true }).click(); await p.waitForFunction(() => !document.querySelector('.reviews-selection-list button')?.disabled); check(await p.locator('.reviews-selection-list button').first().isDisabled(), false, 'Explicit acknowledgement can exit a no-longer-visible conflict')
+    check(await p.locator('[data-manager-review="40"]').count(), 0, 'A newly hidden review is not retained as current management content')
+    await p.getByRole('button', { name: f.tr('confirm'), exact: true }).click(); await p.waitForFunction(() => !document.querySelector('.manager-report-entry')?.disabled); check(await p.locator('.manager-report-entry').first().isDisabled(), false, 'Explicit acknowledgement can exit a no-longer-visible conflict')
+    await f.close()
+  }
+  for (const role of [0, 5, 2, 1, 4, 6]) {
+    const f = await fixture({ role }); await f.page.locator('.review-entry').first().waitFor()
+    check(await f.page.locator('.manager-review-actions,.manager-report-form').count(), 0, 'Non-manager roles do not mount staff controls')
+    check(f.state.reviewCalls.some(r => r.path.includes('/management')), false, 'No private management read for non-manager profiles')
+    await f.close()
+  }
+  {
+    const f = await fixture({ role: 3, route: '/restaurants/2#restaurant-reviews' }); await f.page.getByText(f.tr('empty'), { exact: true }).waitFor()
+    check(f.state.reviewCalls.some(r => r.path.includes('/management')), false); check(await f.page.locator('.manager-review-actions').count(), 0)
+    await f.close()
+  }
+  {
+    const f = await fixture({ role: 3, prepare: s => { s.managerReadStatus = 403 } }), p = f.page
+    await p.getByRole('alert').filter({ hasText: f.tr('managementReadFailed') }).waitFor()
+    check(await p.locator('.reviews-public-list .review-entry').count(), 20, 'Private denial does not hide the public review list')
+    check(await p.locator('.manager-review-actions').count(), 0); check(writeCalls(f).length, 0)
+    f.state.managerReadStatus = 0; await p.getByRole('alert').getByRole('button', { name: f.tr('retry'), exact: true }).click(); await p.locator('.manager-report-entry').first().waitFor()
+    check(await p.locator('.reviews-public-list .review-entry').count(), 20); check(await p.locator('.manager-report-entry').count(), 20)
+    await f.close()
+  }
+  {
+    const f = await fixture({ role: 3 }), p = f.page, card = p.locator('[data-manager-review="39"]')
+    await card.locator('.manager-reply-entry').click(); const form = card.locator('.manager-inline-reply')
+    await form.locator('textarea').waitFor(); check(await form.locator('textarea').evaluate(el => el === document.activeElement), true, 'Opening an inline response focuses the text field')
+    await form.locator('textarea').fill('   '); check(await form.locator('button[type=submit]').isDisabled(), true)
+    await form.locator('textarea').fill('Own restaurant response')
+    check(await card.locator('.review-entry').count(), 1, 'The editor never duplicates the public review card')
+    check(await p.locator('.reviews-management-layout').count(), 0)
+    await form.scrollIntoViewIfNeeded(); await capture(f, 'inline-manager-response')
+    const hold = f.hold((path, r) => path.endsWith('/management/39/reply') && r.method() === 'PUT')
+    await form.locator('button[type=submit]').evaluate(button => { button.click(); button.click(); document.querySelector('[data-manager-review="38"] .manager-report-entry').click() }); await hold.started.promise
+    check(writeCalls(f).length, 1); check(await p.getByRole('dialog').count(), 0, 'Synchronous submit lock prevents switching to another report')
+    check(writeCalls(f)[0].body.expectedVersion, 0); hold.release.resolve(); await recorded(f)
+    check(f.state.reviews[1].reply.body, 'Own restaurant response'); check(f.state.reviews[1].rating, 3.7); check(f.state.reviews[1].likeCount, 2)
+    await card.locator('.manager-reply-entry').click(); await form.locator('textarea').fill('Edited response'); check(await card.locator('.reviews-operation-status').count(), 0, 'Opening another draft does not show a previous operation as its success'); await form.locator('button[type=submit]').click(); await p.getByText('Edited response', { exact: true }).waitFor()
+    check(f.state.reviews[1].replyVersion, 2)
+    await card.locator('.reviews-own-menu summary').click(); await card.getByRole('button', { name: f.tr('deleteReply'), exact: true }).click()
+    await form.getByRole('button', { name: f.tr('deleteYes'), exact: true }).click(); await card.locator('.manager-reply-entry').filter({ hasText: f.tr('reply') }).waitFor()
+    check(f.state.reviews[1].reply, null); check(f.state.reviews[1].likeCount, 2); check(f.state.reviews[1].deleted, false)
+    check((await p.locator('.reviews-summary').innerText()).includes('40'), true)
+    await f.close()
+  }
+  for (const applied of [true, false]) {
+    const f = await fixture({ role: 3 }), p = f.page, card = p.locator('[data-manager-review="39"]')
+    await card.locator('.manager-report-entry').click(); const dialog = p.getByRole('dialog'), form = dialog.locator('form')
+    await form.locator('textarea').waitFor(); check(await form.locator('button[type=submit]').isDisabled(), true)
+    const reason = 'PRIVATE PLATFORM REASON ' + String(applied)
+    await form.locator('textarea').fill(reason); check(await dialog.locator('.review-entry').count(), 0, 'Report context does not duplicate a full review')
+    await p.keyboard.press('Escape'); check(await p.locator('textarea').count(), 0); await card.getByRole('button', { name: f.tr('resumeReport'), exact: true }).click()
+    check(await form.locator('textarea').inputValue(), reason)
+    f.state[applied ? 'dropNext' : 'dropBeforeSave'] = true
+    await form.locator('button[type=submit]').click(); await p.getByText(f.tr('unknown'), { exact: true }).waitFor(); const original = structuredClone(writeCalls(f)[0].body)
+    await p.keyboard.press('Escape'); check(await card.getByText(f.tr('unknown'), { exact: true }).isVisible(), true); check((await card.innerText()).includes(reason), false)
+    if (applied) await p.reload()
+    await card.getByRole('button', { name: f.tr('resumeReport'), exact: true }).click(); check(await form.locator('textarea').inputValue(), reason); check(await form.locator('textarea').isDisabled(), true); check(await form.locator('button[type=submit]').isDisabled(), true, 'Unknown report offers reconciliation, not another submission')
+    await p.setViewportSize({ width: 390, height: 844 }); await capture(f, 'report-unknown-' + applied)
+    await form.getByRole('button', { name: f.tr('checkResult'), exact: true }).click()
+    if (!applied) { await p.getByText(f.tr('notRecorded'), { exact: true }).waitFor(); check(writeCalls(f).length, 1); await form.getByRole('button', { name: f.tr('retrySame'), exact: true }).click() }
+    await p.getByText(f.tr('reportSaved'), { exact: true }).waitFor()
+    check(writeCalls(f).length, applied ? 1 : 2); if (!applied) check(writeCalls(f)[1].body, original)
+    check(f.state.reports.length, 1); check(f.state.reviews[1].restricted, false); check(await p.getByRole('dialog').count(), 0)
+    check((await p.locator('main').innerText()).includes(reason), false, 'Private reason is not shown in the public card/readback')
+    await f.close()
+  }
+  {
+    const f = await fixture({ role: 3 }), p = f.page, card = p.locator('[data-manager-review="40"]')
+    await card.locator('.manager-reply-entry').click(); const form = card.locator('.manager-inline-reply'); await form.locator('textarea').fill('Conflict draft remains')
+    f.state.failNext = 409; await form.locator('button[type=submit]').click(); await card.getByText(f.tr('changed'), { exact: true }).waitFor()
+    f.state.reviews[0].replyVersion = 2; f.state.reviews[0].reply.body = 'Latest saved response'
+    await card.getByRole('button', { name: f.tr('viewLatest'), exact: true }).click(); await card.getByText('Latest saved response', { exact: true }).waitFor()
+    check(await form.locator('textarea').inputValue(), 'Conflict draft remains'); check(writeCalls(f).length, 1)
+    await card.getByRole('button', { name: f.tr('useLatestVersion'), exact: true }).click(); check(writeCalls(f).length, 1, 'Accepting a version is not a write')
+    await form.locator('button[type=submit]').click(); await recorded(f); check(writeCalls(f)[1].body.expectedVersion, 2); check(f.state.reviews[0].reply.body, 'Conflict draft remains')
+    await f.close()
+  }
+  {
+    const f = await fixture({ role: 3 }), p = f.page, card = p.locator('[data-manager-review="39"]')
+    await card.locator('.manager-report-entry').click(); await p.getByRole('dialog').locator('textarea').fill('Private abandoned reason')
+    await p.keyboard.press('Escape'); const hold = f.hold((path, r) => path.endsWith('/reviews/management') && r.method() === 'GET')
+    await p.evaluate(() => dispatchEvent(new Event('focus'))); await hold.started.promise
+    await navigate(p, '/restaurants/2#restaurant-reviews'); await p.getByText(f.tr('empty'), { exact: true }).waitFor(); hold.release.resolve(); await p.waitForTimeout(80)
+    check(await p.locator('.manager-review-actions,.manager-report-form').count(), 0); check((await p.locator('main').innerText()).includes('Private abandoned reason'), false); check(writeCalls(f).length, 0)
+    await f.close()
+  }
+  {
+    const f = await fixture({ role: 3 }), p = f.page, card = p.locator('[data-manager-review="39"]')
+    await card.locator('.manager-reply-entry').waitFor(); f.state.reviews[1].canReply = false
+    await card.locator('.manager-reply-entry').click(); await card.getByText(f.tr('otherManagerReply'), { exact: true }).waitFor()
+    check(await card.locator('.manager-inline-reply').count(), 0, 'Fresh canReply=false cannot keep a stale reply editor open')
+    check(writeCalls(f).length, 0)
+    await card.locator('.manager-report-entry').click(); const form = p.locator('.manager-report-form'); await form.locator('textarea').fill('Independent report permission')
+    await form.locator('button[type=submit]').click(); await p.getByText(f.tr('reportSaved'), { exact: true }).waitFor()
+    check(writeCalls(f).length, 1); check(writeCalls(f)[0].path.endsWith('/report'), true); check(f.state.reviews[1].restricted, false)
+    await f.close()
+  }
+  {
+    const f = await fixture({ role: 3 }), p = f.page, card = p.locator('[data-manager-review="39"]')
+    await card.locator('.manager-report-entry').click(); await p.locator('.manager-report-form textarea').fill('PRIVATE HIDDEN TARGET REASON')
+    f.state.dropNext = true; await p.locator('.manager-report-form button[type=submit]').click(); await p.getByText(f.tr('unknown'), { exact: true }).waitFor()
+    await p.keyboard.press('Escape'); f.state.reviews[1].restricted = true; await p.evaluate(() => dispatchEvent(new Event('focus')))
+    await p.getByText(f.tr('noLongerVisible'), { exact: true }).waitFor()
+    check(await card.count(), 0); check(await p.getByRole('dialog').count(), 0); check((await p.locator('main').innerText()).includes('PRIVATE HIDDEN TARGET REASON'), false)
+    await p.getByRole('button', { name: f.tr('checkResult'), exact: true }).click(); await recorded(f)
+    check(writeCalls(f).length, 1, 'Hidden-target recovery only reads the known operation')
     await f.close()
   }
   console.log(`PASS ${checks} built-app mock HTTP review checks; ${screenshots} screenshots; no real API/DB E2E claim`)

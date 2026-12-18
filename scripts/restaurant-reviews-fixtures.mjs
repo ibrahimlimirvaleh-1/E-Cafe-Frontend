@@ -41,7 +41,7 @@ export function reviewFixtureResponse(state, url, method, body, headers = {}) {
     if (isPublic && !suffix) return ok({ ...page(rows.filter(visible).map(publicReview), url.searchParams.get('beforeId'), r => r.id), summary: fixtureSummary(state, rid) })
     if (suffix === 'me') return state.role === 5 ? ok({ canInteract: true, maxCommentLength: 1000, visits: page(rid === 1 ? state.visits : [], url.searchParams.get('beforeVisitId'), r => r.visitId) }) : fail(403, 'AccessDenied')
     if (suffix === 'reactions') return state.role === 5 ? ok(url.searchParams.getAll('reviewIds').map(Number).map(id => rows.find(r => r.id === id && visible(r))).filter(Boolean).map(r => ({ reviewId: r.id, liked: state.reactions.get(r.id)?.liked ?? false, version: state.reactions.get(r.id)?.version ?? 0, likeCount: r.likeCount, isOwn: r.owner === state.userId }))) : fail(403, 'AccessDenied')
-    if (suffix === 'management') return state.role === 3 && rid === 1 ? ok(page(rows.filter(visible).map(r => ({ review: publicReview(r), replyVersion: r.replyVersion, canReply: r.canReply })), url.searchParams.get('beforeId'), r => r.review.id)) : fail(403, 'AccessDenied')
+    if (suffix === 'management') return state.managerReadStatus ? fail(state.managerReadStatus, 'AccessDenied') : state.role === 3 && rid === 1 ? ok(page(rows.filter(visible).map(r => ({ review: publicReview(r), replyVersion: r.replyVersion, canReply: r.canReply })), url.searchParams.get('beforeId'), r => r.review.id)) : fail(403, 'AccessDenied')
     if (admin) {
       const parts = (admin[1] || '').split('/'), visitId = Number(parts[0])
       if (parts[1] === 'reports') return ok(page(state.reports.filter(r => r.visitId === visitId).map(({ visitId, ...r }) => r), url.searchParams.get('beforeId'), r => r.id))
