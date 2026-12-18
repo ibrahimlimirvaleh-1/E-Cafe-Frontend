@@ -13,7 +13,7 @@ const deferred = () => { let resolve; const promise = new Promise(r => resolve =
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe' })
 async function fixture({ role = 5, language = 'az', route = '/restaurants/1#restaurant-reviews', prepare = () => {} } = {}) {
   const state = reviewFixtureState(role), errors = [], requests = [], holds = []; prepare(state)
-  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' })
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce', hasTouch: true })
   await context.addInitScript(lang => localStorage.setItem('ecafe.language', lang), language)
   await context.routeWebSocket('**/hubs/user-events*', socket => socket.onMessage(raw => { if (String(raw).includes('protocol')) socket.send('{}\x1e') }))
   await context.route('**/*', async route => {
@@ -44,7 +44,36 @@ async function capture(f, name) {
 }
 async function recorded(f) { await f.page.getByText(f.tr('recorded'), { exact: true }).waitFor() }
 const writeCalls = f => f.state.reviewCalls.filter(r => r.method !== 'GET')
+async function chooseRating(page, value) {
+  const slider = page.getByRole('slider'); await slider.focus(); await slider.press('Home')
+  for (let tenth = 10; tenth < Math.round(value * 10); tenth++) await slider.press('ArrowRight')
+}
+async function ownAction(f, key) {
+  const menu = f.page.locator('.reviews-own-menu')
+  if (!(await menu.getAttribute('open'))) { if (!(await menu.evaluate(el => el.open))) await menu.locator('summary').click() }
+  await menu.getByRole('button', { name: f.tr(key), exact: true }).click()
+}
 try {
+  for (const target of ['299', '298', '297']) {
+    const f = await fixture(), p = f.page
+    await p.getByRole('button', { name: f.tr('write'), exact: true }).click()
+    await chooseRating(p, 3.4); await p.locator('.review-composer textarea').fill('Draft belongs to the previous visit')
+    await p.locator('.review-dialog select').selectOption(target)
+    await p.getByRole('dialog').waitFor({ state: 'hidden' })
+    check(await p.locator('.review-composer').count(), 0, 'Visit switching closes the previous composer context')
+    check(await p.locator('.reviews-visit-panel select').inputValue(), target)
+    check(await p.locator('.reviews-visit-panel select').evaluate(el => el === document.activeElement), true, 'Focus returns to the newly selected visit')
+    check(writeCalls(f).length, 0, 'Switching visits cannot send the previous draft')
+    if (target === '297') {
+      await ownAction(f, 'edit')
+      check(await p.getByRole('slider').inputValue(), '4', 'An existing review requires an explicit edit action with its own rating')
+      check(await p.locator('.review-composer textarea').inputValue(), f.state.visits.find(v => v.visitId === 297).review.comment)
+    } else {
+      check(await p.getByText(f.tr(target === '299' ? 'eligibility.AccountOpen' : 'eligibility.ServiceNotReceived'), { exact: true }).count(), 1)
+      check(await p.getByRole('button', { name: f.tr('write'), exact: true }).count(), 0, 'Ineligible visits have no create action')
+    }
+    await f.close()
+  }
   {
     const f = await fixture({ role: 0 }); await f.page.locator('.reviews-public-list .review-entry').first().waitFor()
     check(await f.page.locator('.reviews-public-list .review-entry').count(), 20)
@@ -59,30 +88,32 @@ try {
   {
     const f = await fixture(); const p = f.page
     await p.locator('.reviews-visit-panel select').waitFor(); await p.getByRole('button', { name: f.tr('write'), exact: true }).click()
-    await p.locator('.review-composer button[type=submit]').click(); check(writeCalls(f).length, 0, 'Missing stars cannot reach HTTP')
-    for (const value of ['3.45', '3,45', '0', '5.1']) { await p.getByRole('spinbutton').fill(value); await p.locator('.review-composer button[type=submit]').click(); check(writeCalls(f).length, 0, 'Invalid precision/range cannot send HTTP'); check(await p.getByRole('spinbutton').inputValue(), value, 'Invalid input is never clamped or rounded') }
-    await p.getByRole('spinbutton').fill('3,4'); await p.locator('.review-composer textarea').fill('Saved review draft')
+    check(await p.locator('.review-composer button[type=submit]').isDisabled(), true); check(writeCalls(f).length, 0, 'Missing stars cannot reach HTTP')
+    check(await p.getByRole('spinbutton').count(), 0, 'Rating is selected from stars, not a numeric input')
+    await chooseRating(p, 3.4); await p.locator('.review-composer textarea').fill('Saved review draft')
     const hold = f.hold((p, r) => p.endsWith('/reviews') && r.method() === 'POST')
     await p.locator('.review-composer button[type=submit]').evaluate(button => { button.click(); button.click() }); await hold.started.promise
     check(writeCalls(f).length, 1, 'Double click is synchronously locked'); check(writeCalls(f)[0].body.rating, 3.4); check(typeof writeCalls(f)[0].body.rating, 'number'); check(await p.locator('.review-composer textarea').isDisabled(), true)
+    await p.keyboard.press('Escape'); check(await p.getByRole('dialog').count(), 1, 'A pending write cannot be dismissed')
+    await p.keyboard.press('Tab'); check(await p.getByRole('dialog').evaluate(el => el === document.activeElement), true, 'Pending controls cannot send focus into the inert page')
     hold.release.resolve(); await recorded(f); await p.getByText('Saved review draft', { exact: true }).first().waitFor()
     check((await p.locator('.reviews-summary').innerText()).includes('41'), true)
     const created = f.state.reviews.at(-1); created.likeCount = 7; created.reply = { body: 'Manager retained reply', updatedAt: reviewTime, isEdited: false }
-    await p.getByRole('button', { name: f.tr('edit'), exact: true }).click(); check(Number((await p.getByRole('spinbutton').inputValue()).replace(',', '.')), 3.4); await p.getByRole('spinbutton').fill('3.7'); await p.locator('.review-composer textarea').fill('Edited customer text')
+    await ownAction(f, 'edit'); check(await p.getByRole('slider').getAttribute('aria-valuenow'), '3.4'); await chooseRating(p, 3.7); await p.locator('.review-composer textarea').fill('Edited customer text')
     await p.locator('.review-composer button[type=submit]').click(); await p.getByText('Edited customer text', { exact: true }).first().waitFor()
     check(created.likeCount, 7); check(created.reply.body, 'Manager retained reply'); check(created.rating, 3.7); check(writeCalls(f)[1].path.endsWith('/' + created.id), true, 'Decimal edit keeps the same review identity')
-    await p.getByRole('button', { name: f.tr('delete'), exact: true }).first().click(); await p.locator('.reviews-confirm button').first().click()
+    await ownAction(f, 'delete'); await p.locator('.reviews-confirm button').first().click()
     await p.getByRole('button', { name: f.tr('write'), exact: true }).waitFor(); check(created.deleted, true)
     await p.locator('.reviews-visit-panel select').selectOption('299'); await p.getByText(f.tr('eligibility.AccountOpen'), { exact: true }).waitFor()
     check(await p.locator('.review-composer').count(), 0)
     await p.locator('.reviews-visit-panel select').selectOption('298'); await p.getByText(f.tr('eligibility.ServiceNotReceived'), { exact: true }).waitFor()
     await p.locator('.reviews-visit-panel select').selectOption('297'); check(await p.getByRole('button', { name: f.tr('write'), exact: true }).count(), 0)
-    await p.getByRole('button', { name: f.tr('edit'), exact: true }).click(); check(Number((await p.getByRole('spinbutton').inputValue()).replace(',', '.')), 4, 'Existing whole-number rating is preserved'); check((await p.getByRole('spinbutton').inputValue()).endsWith('0'), true, 'Existing integer is presented with one decimal place')
+    await ownAction(f, 'edit'); check(await p.getByRole('slider').getAttribute('aria-valuenow'), '4', 'Existing whole-number rating is preserved'); check((await p.locator('.review-rating-value').innerText()).replace(',', '.').includes('4.0'), true)
     await f.close()
   }
   for (const applied of [true, false]) {
     const f = await fixture(); const p = f.page
-    await p.getByRole('button', { name: f.tr('write'), exact: true }).click(); await p.getByRole('spinbutton').fill('3.7')
+    await p.getByRole('button', { name: f.tr('write'), exact: true }).click(); await chooseRating(p, 3.7)
     f.state[applied ? 'dropNext' : 'dropBeforeSave'] = true
     await p.locator('.review-composer button[type=submit]').click(); await p.getByText(f.tr('unknown'), { exact: true }).waitFor()
     check(writeCalls(f).length, 1); const original = structuredClone(writeCalls(f)[0].body)
@@ -94,8 +125,58 @@ try {
     await capture(f, applied ? 'unknown-applied-restored' : 'unknown-not-recorded-same-intent'); await f.close()
   }
   {
+    const f = await fixture(); const p = f.page, rate = p.getByRole('button', { name: f.tr('rate'), exact: true })
+    await rate.click(); check(await p.getByRole('dialog').count(), 1)
+    check(await p.locator('.review-composer textarea').count(), 0, 'Rating-only mode does not require text')
+    const slider = p.getByRole('slider'), submit = p.locator('.review-composer button[type=submit]')
+    check(await slider.evaluate(el => el === document.activeElement), true, 'Opening focuses the native range')
+    check(await submit.isDisabled(), true)
+    const box = await slider.boundingBox(), before = await p.locator('.review-rating-icons').innerHTML(), label = await p.locator('.review-rating-value').innerText()
+    await p.mouse.move(box.x + box.width * .74, box.y + 24)
+    check(await p.locator('.review-rating-icons').innerHTML(), before, 'Hover does not render another star or fill')
+    check(await p.locator('.review-rating-value').innerText(), label); check(await submit.isDisabled(), true)
+    check(await p.locator('.review-rating-icons > svg').count(), 5)
+    await p.mouse.click(box.x + box.width * 3.4 / 5, box.y + 24)
+    check(await slider.inputValue(), '3.4'); check(writeCalls(f).length, 0, 'A star gesture only edits the draft')
+    await p.mouse.move(box.x + box.width * 3.4 / 5, box.y + 24); await p.mouse.down(); await p.mouse.move(box.x + box.width * 3.7 / 5, box.y + 24); await p.mouse.up()
+    check(await slider.inputValue(), '3.7', 'Active drag changes the same star row in exact tenths'); await chooseRating(p, 3.4)
+    await p.getByRole('button', { name: f.tr('addText'), exact: true }).click()
+    check(await slider.inputValue(), '3.4'); await p.locator('.review-composer textarea').fill('Retained modal draft')
+    await p.keyboard.press('Escape'); check(await p.getByRole('dialog').count(), 0); check(await rate.evaluate(el => el === document.activeElement), true, 'Escape restores the entry action focus')
+    check(await p.evaluate(() => document.body.style.overflow), '', 'Closing restores page scrolling')
+    await p.getByRole('button', { name: f.tr('write'), exact: true }).click()
+    check(await slider.inputValue(), '3.4'); check(await p.locator('.review-composer textarea').inputValue(), 'Retained modal draft')
+    const close = p.locator('.review-dialog-close'); await close.focus(); await p.keyboard.press('Shift+Tab')
+    check(await p.locator('.review-composer button[type=submit]').evaluate(el => el === document.activeElement), true, 'Native dialog traps backward focus')
+    await p.keyboard.press('Tab'); check(await close.evaluate(el => el === document.activeElement), true)
+    f.state.failNext = 400; await submit.click(); await p.getByText(f.tr('invalid'), { exact: true }).waitFor()
+    check(await p.getByRole('dialog').count(), 1); check(await slider.inputValue(), '3.4'); check(await p.locator('.review-composer textarea').inputValue(), 'Retained modal draft')
+    check(writeCalls(f).length, 1, 'A rejected request is never automatically posted again')
+    await capture(f, 'modal-rejected-draft-kept')
+    await p.keyboard.press('Escape'); await rate.click(); check(await slider.inputValue(), '3.4'); check(await p.locator('.review-composer textarea').inputValue(), 'Retained modal draft')
+    await f.close()
+  }
+  {
     const f = await fixture(); const p = f.page
-    await p.getByRole('button', { name: f.tr('write'), exact: true }).click(); await p.getByRole('spinbutton').fill('3.4'); await p.locator('.review-composer textarea').fill('My preserved draft')
+    await p.getByRole('button', { name: f.tr('rate'), exact: true }).click()
+    await p.setViewportSize({ width: 390, height: 844 }); const slider = p.getByRole('slider'), b = await slider.boundingBox()
+    await p.touchscreen.tap(b.x + b.width * 3.7 / 5, b.y + 24); check(await slider.inputValue(), '3.7')
+    check(await p.locator('.review-rating-icons .review-star-gold').nth(3).getAttribute('offset'), '70%')
+    await capture(f, 'stars-only-touch-390')
+    f.state.dropNext = true; await p.locator('.review-composer button[type=submit]').click(); await p.getByText(f.tr('unknown'), { exact: true }).waitFor()
+    const original = structuredClone(writeCalls(f)[0].body); check(original.comment, null, 'Stars-only payload has no invented required comment')
+    await p.keyboard.press('Escape'); await p.getByText(f.tr('unknown'), { exact: true }).waitFor(); check(await p.getByRole('dialog').count(), 0)
+    await p.getByRole('button', { name: f.tr('rate'), exact: true }).click(); check(await slider.inputValue(), '3.7'); check(await slider.isDisabled(), true)
+    check(writeCalls(f).length, 1, 'Closing/reopening an unknown operation cannot create another one')
+    await capture(f, 'unknown-modal-same-operation')
+    await p.getByRole('button', { name: f.tr('checkResult'), exact: true }).click(); await recorded(f)
+    check(await p.getByRole('dialog').count(), 0); check(writeCalls(f).length, 1); check(f.state.reviews.at(-1).rating, 3.7)
+    check(writeCalls(f)[0].body, original); check(await p.locator('.reviews-own-menu summary').evaluate(el => el === document.activeElement), true, 'Applied result returns focus to the own-review action')
+    await f.close()
+  }
+  {
+    const f = await fixture(); const p = f.page
+    await p.getByRole('button', { name: f.tr('write'), exact: true }).click(); await chooseRating(p, 3.4); await p.locator('.review-composer textarea').fill('My preserved draft')
     f.state.failNext = 409; await p.locator('.review-composer button[type=submit]').click(); await p.getByText(f.tr('changed'), { exact: true }).waitFor()
     check(await p.locator('.review-composer textarea').inputValue(), 'My preserved draft'); check(await p.locator('.review-composer button[type=submit]').isDisabled(), true)
     await p.locator('.reviews-draft-comparison').getByRole('button', { name: f.tr('viewLatest'), exact: true }).click()
@@ -119,7 +200,7 @@ try {
   }
   for (const language of ['az', 'en', 'ru']) {
     const f = await fixture({ language }); const p = f.page
-    await p.getByRole('button', { name: f.tr('write'), exact: true }).click(); await p.getByRole('spinbutton').fill('3.4'); await p.locator('.review-composer textarea').fill('Long plain text '.repeat(30))
+    await p.getByRole('button', { name: f.tr('write'), exact: true }).click(); await chooseRating(p, 3.4); await p.locator('.review-composer textarea').fill('Long plain text '.repeat(30))
     for (const width of [320, 390, 1440]) for (const theme of ['light', 'dark']) {
       await p.setViewportSize({ width, height: 1000 }); await p.evaluate(t => document.documentElement.dataset.theme = t, theme); await p.locator('.reviews-heading').scrollIntoViewIfNeeded(); await capture(f, `customer-${language}-${width}-${theme}`)
     }
@@ -128,10 +209,10 @@ try {
   }
   {
     const f = await fixture({ prepare: s => { s.visits[0].awaitingAdminReview = true } }); const p = f.page
-    await p.getByText(f.tr('awaiting'), { exact: true }).waitFor(); await p.getByRole('button', { name: f.tr('write'), exact: true }).click(); await p.getByRole('spinbutton').fill('5.0'); await p.locator('.review-composer textarea').fill('QA private hidden text'); await p.locator('.review-composer button[type=submit]').click(); await recorded(f)
+    await p.getByText(f.tr('awaiting'), { exact: true }).waitFor(); await p.getByRole('button', { name: f.tr('write'), exact: true }).click(); await chooseRating(p, 5); await p.locator('.review-composer textarea').fill('QA private hidden text'); await p.locator('.review-composer button[type=submit]').click(); await recorded(f)
     check(await p.locator('.reviews-public-list').innerText().then(t => t.includes('QA private hidden text')), false)
     check(f.state.reviews.at(-1).restricted, true); check((await p.locator('.reviews-summary').innerText()).includes('40'), true)
-    await p.getByRole('button', { name: f.tr('delete'), exact: true }).first().click(); await p.locator('.reviews-confirm button').first().click(); await p.getByRole('button', { name: f.tr('write'), exact: true }).click(); await p.getByRole('spinbutton').fill('4.0'); await p.locator('.review-composer button[type=submit]').click(); await p.getByRole('button', { name: f.tr('edit'), exact: true }).waitFor()
+    await ownAction(f, 'delete'); await p.locator('.reviews-confirm button').first().click(); await p.getByRole('button', { name: f.tr('write'), exact: true }).click(); await chooseRating(p, 4); await p.locator('.review-composer button[type=submit]').click(); await p.locator('.reviews-own-menu summary').waitFor()
     check(f.state.reviews.at(-1).restricted, true, 'Deleting/recreating does not clear a visit restriction'); check(f.state.reviews.at(-1).likeCount, 0); check(f.state.reviews.at(-1).reply, null)
     await p.locator('.reviews-heading').scrollIntoViewIfNeeded(); await capture(f, 'awaiting-admin'); await f.close()
   }

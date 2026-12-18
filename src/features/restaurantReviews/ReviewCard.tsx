@@ -14,7 +14,6 @@ export function ReviewCard({ authorName, rating, text, createdAt, edited, likeCo
   const reactionLabel = `${likeLabel || t(liked ? 'ui.restaurantReviews.unlike' : 'ui.restaurantReviews.like')}; ${t('ui.restaurantReviews.likes', { count: likeCount })}`
   return <article className="review-entry">
     <header className="review-entry-heading">
-      <span className="review-author-initial" aria-hidden="true">{Array.from(authorName.trim())[0] || '?'}</span>
       <div><strong>{authorName}</strong><p><time dateTime={createdAt}>{date}</time>{edited ? <span> · {t('ui.restaurantReviews.edited')}</span> : null}</p></div>
       <ReviewStars rating={rating} />
     </header>

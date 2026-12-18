@@ -21,7 +21,7 @@ const built = buildSync({ stdin: { resolveDir: process.cwd(), loader: 'tsx', con
   import './src/features/restaurantReviews/restaurant-reviews.css';
   window.__reviewQA={saves:[],cancels:0};
   function Fixture(){const[rating,setRating]=useState(''),[text,setText]=useState(''),[busy,setBusy]=useState(false),[disabled,setDisabled]=useState(false),[liked,setLiked]=useState(false),[summary,setSummary]=useState({average:3.7,count:23}),[readState,setReadState]=useState(null);
-    Object.assign(window.__reviewQA,{setBusy,setDisabled,setSummary,setReadState});
+    Object.assign(window.__reviewQA,{setBusy,setDisabled,setSummary,setReadState,setRating});
     return <main className="page restaurant-reviews"><div className="reviews-columns">
       <aside><ReviewSummary {...summary}/><ReviewForm rating={rating} text={text} setRating={setRating} setText={setText} busy={busy} disabled={disabled} editing={false} onSave={()=>window.__reviewQA.saves.push({rating:parseReviewRatingInput(rating),text})} onCancel={()=>window.__reviewQA.cancels++}/></aside>
       {readState?<ReviewsReadState state={readState} retry={()=>window.__reviewQA.retries=(window.__reviewQA.retries||0)+1}/>:<ReviewCard authorName="QA" rating={3.4} text={'<img src=x onerror=alert(1)> Plain customer text.'} createdAt="2026-12-17T10:00:00Z" edited likeCount={liked?3:2} liked={liked} onLike={()=>setLiked(!liked)} reactionBusy={busy} reply={{text:'Plain restaurant response.',edited:false}}/>}
@@ -34,7 +34,7 @@ const check = (a, b, why) => { assert.deepEqual(a, b, why); checks++ }
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe' })
 try {
   for (const language of ['az', 'en', 'ru']) {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' })
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce', hasTouch: true })
     await context.addInitScript(lang => localStorage.setItem('ecafe.language', lang), language)
     const page = await context.newPage(), errors = [], apiCalls = []
     page.on('pageerror', error => errors.push(error.message))
@@ -57,37 +57,45 @@ try {
     await page.getByText(catalog['ui.restaurantReviews.ratingUnavailable'], { exact: true }).waitFor()
     check(await page.locator('.reviews-summary-score').count(), 0, 'Unknown rating is not a zero rating')
     await page.evaluate(() => window.__reviewQA.setSummary({ average: 3.7, count: 23 }))
-    await submit.click()
+    check(await submit.isDisabled(), true, 'No selection cannot be submitted')
+    await page.locator('.review-composer').evaluate(form => form.requestSubmit())
     check(await page.evaluate(() => window.__reviewQA.saves.length), 0, 'No submit without a valid star selection')
     check(await page.locator('[role=alert]').innerText(), catalog['ui.restaurantReviews.ratingRequired'])
-    const ratingInput = page.getByRole('spinbutton')
+    const ratingInput = page.getByRole('slider')
     check(await ratingInput.evaluate(el => el === document.activeElement), true)
     for (const value of ['0', '5.1', '3.45', '3,45', '-1', 'NaN']) {
-      await ratingInput.fill(value); await submit.click(); check(await page.evaluate(() => window.__reviewQA.saves.length), 0, 'No submit or rounding for invalid precision/range')
-      check(await ratingInput.inputValue(), value); check(await ratingInput.getAttribute('aria-invalid'), 'true')
+      await page.evaluate(value => window.__reviewQA.setRating(value), value); await page.locator('.review-composer').evaluate(form => form.requestSubmit()); check(await page.evaluate(() => window.__reviewQA.saves.length), 0, 'Invalid persisted/caller data cannot submit')
+      check(await ratingInput.getAttribute('aria-invalid'), 'true')
     }
-    await ratingInput.fill('3,4'); await page.keyboard.press('ArrowUp')
+    await page.evaluate(() => window.__reviewQA.setRating('3,4')); await page.waitForFunction(() => document.querySelector('input[type=range]').getAttribute('aria-valuenow') === '3.4'); await ratingInput.focus(); await page.keyboard.press('ArrowUp')
     check(await ratingInput.getAttribute('aria-valuenow'), '3.5', 'Keyboard increments exactly 0.1')
     await page.keyboard.press('ArrowDown'); check(await ratingInput.getAttribute('aria-valuenow'), '3.4')
-    check(await page.locator('.review-entry .review-star-fill').nth(3).evaluate(el => el.style.width), '40%', '3.4 is three full stars plus40%, not four full stars')
+    check(await page.locator('.review-entry .review-star-gold').nth(3).getAttribute('offset'), '40%', '3.4 fills 40% inside a single star figure')
     check((await page.locator('.review-entry .review-stars-value').innerText()).replace(',', '.').includes('3.4'), true)
-    await ratingInput.fill('4.0')
+    await page.keyboard.press('End'); check(await ratingInput.getAttribute('aria-valuenow'), '5'); await page.keyboard.press('Home'); check(await ratingInput.getAttribute('aria-valuenow'), '1')
+    const choose = async value => { const b = await ratingInput.boundingBox(); await page.mouse.click(b.x + b.width * value / 5 - (value === 5 ? 1 : 0), b.y + b.height / 2); await page.mouse.move(0, 0) }
+    await choose(4)
     await submit.click()
     check(await page.evaluate(() => window.__reviewQA.saves), [{ rating: 4, text: '' }], 'Text is optional')
-    await ratingInput.fill('3,4'); await submit.click(); check(await page.evaluate(() => window.__reviewQA.saves.at(-1).rating), 3.4, 'Comma input saves a numeric decimal, not a rounded integer or string')
+    await choose(3.4); await submit.click(); check(await page.evaluate(() => window.__reviewQA.saves.at(-1).rating), 3.4, 'Pointer selection saves a numeric decimal')
+    const b = await ratingInput.boundingBox(); await page.mouse.move(b.x + b.width * 3.7 / 5, b.y + 22)
+    check(await ratingInput.getAttribute('aria-valuenow'), '3.4', 'Hover does not change selection'); check(await page.locator('.review-rating-picker .review-star-gold').nth(3).getAttribute('offset'), '40%', 'Hover does not change star rendering')
+    await page.mouse.move(0, 0); check(await page.locator('.review-rating-icons > svg').count(), 5, 'Exactly one SVG per star, no second row or overlaid figure')
     await page.locator('textarea').fill('Customer draft')
     await page.evaluate(() => window.__reviewQA.setBusy(true))
     await page.waitForFunction(() => document.querySelector('.review-composer button[type=submit]').disabled)
     check(await ratingInput.isDisabled(), true)
+    await choose(5); check(await ratingInput.getAttribute('aria-valuenow'), '3.4', 'Busy cannot change rating')
     check(await page.locator('.review-like').isDisabled(), true)
     check(await page.locator('.review-composer').getAttribute('aria-busy'), 'true')
     await page.evaluate(() => window.__reviewQA.setBusy(false))
     await page.waitForFunction(() => !document.querySelector('.review-composer button[type=submit]').disabled)
     check(await page.locator('textarea').inputValue(), 'Customer draft', 'Pending does not discard text')
-    await ratingInput.fill('3.7'); check(await page.locator('.review-rating-preview .review-star-fill').nth(3).evaluate(el => el.style.width), '70%'); await page.getByRole('button', { name: catalog['ui.restaurantReviews.increaseRating'], exact: true }).click(); check(await ratingInput.getAttribute('aria-valuenow'), '3.8')
-    await ratingInput.fill('5.0'); check(await page.getByRole('button', { name: catalog['ui.restaurantReviews.increaseRating'], exact: true }).isDisabled(), true)
-    await ratingInput.fill('1.0'); check(await page.getByRole('button', { name: catalog['ui.restaurantReviews.decreaseRating'], exact: true }).isDisabled(), true)
-    await ratingInput.fill('3.4')
+    await choose(3.7); check(await page.locator('.review-rating-picker .review-star-gold').nth(3).getAttribute('offset'), '70%'); await ratingInput.press('ArrowRight'); check(await ratingInput.getAttribute('aria-valuenow'), '3.8')
+    await ratingInput.press('End'); await ratingInput.press('ArrowRight'); check(await ratingInput.getAttribute('aria-valuenow'), '5')
+    await ratingInput.press('Home'); await ratingInput.press('ArrowLeft'); check(await ratingInput.getAttribute('aria-valuenow'), '1')
+    await page.touchscreen.tap(b.x + b.width * 3.7 / 5, b.y + 22); check(await ratingInput.getAttribute('aria-valuenow'), '3.7', 'Touch chooses a fractional rating from the stars')
+    await choose(3.4)
     await page.locator('.review-like').click(); check(await page.locator('.review-like').getAttribute('aria-pressed'), 'true')
     await page.locator('.review-like').click(); check(await page.locator('.review-like').getAttribute('aria-pressed'), 'false')
     check(await page.locator('.review-entry img').count(), 0, 'Customer text remains escaped plain text')
