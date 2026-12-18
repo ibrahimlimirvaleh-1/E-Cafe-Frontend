@@ -1,8 +1,8 @@
 import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { MessageSquare, LogIn } from 'lucide-react'
+import { LogIn } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { Button, ButtonLink } from '../../shared/ui/Button'
+import { Button } from '../../shared/ui/Button'
 import { reviewApi } from './reviewApi'
 import { useReviewPages } from './useReviewPages'
 import { usePublicReviewRefresh } from './usePublicReviewRefresh'
@@ -12,7 +12,7 @@ import type { PublicReview } from './types/PublicReview'
 import type { PublicReviewPage } from './types/PublicReviewPage'
 import type { ReviewSummaryData } from './types/ReviewSummaryData'
 
-export function ReadonlyRestaurantReviews({ restaurantId, guest, manager, onSummary }: { restaurantId: number; guest: boolean; manager: boolean; onSummary?: (summary: ReviewSummaryData | null) => void }) {
+export function ReadonlyRestaurantReviews({ restaurantId, guest, onSummary }: { restaurantId: number; guest: boolean; onSummary?: (summary: ReviewSummaryData | null) => void }) {
   const { t } = useTranslation(), navigate = useNavigate()
   const feed = useReviewPages<PublicReview, number, PublicReviewPage>((signal, cursor) => reviewApi.publicPage(restaurantId, signal, cursor), row => row.id)
   usePublicReviewRefresh(restaurantId, () => feed.reload())
@@ -20,6 +20,5 @@ export function ReadonlyRestaurantReviews({ restaurantId, guest, manager, onSumm
   const login = () => navigate('/login', { state: { from: `/restaurants/${restaurantId}#restaurant-reviews` } })
   return <div className="reviews-columns reviews-public-layout"><aside><ReviewSummary average={feed.loading || feed.error ? null : feed.data?.summary.average ?? null} count={feed.loading || feed.error ? null : feed.data?.summary.count ?? null} />
     {guest ? <div className="reviews-visit-panel"><p>{t('ui.restaurantReviews.loginHint')}</p><Button type="button" onClick={login}><LogIn size={16} aria-hidden="true" />{t('ui.restaurantReviews.login')}</Button></div> : null}
-    {manager ? <ButtonLink variant="secondary" to={`/admin/restaurants/${restaurantId}/reviews`}><MessageSquare size={16} aria-hidden="true" />{t('ui.restaurantReviews.manage')}</ButtonLink> : null}
   </aside><ReviewsList {...feed} retry={() => void feed.reload().catch(() => {})} more={() => void feed.more().catch(() => {})} like={guest ? login : undefined} /></div>
 }

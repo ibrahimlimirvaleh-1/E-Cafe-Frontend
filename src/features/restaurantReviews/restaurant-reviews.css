@@ -112,6 +112,17 @@
 .review-visit-context label { font-size: 12px; font-weight: 500; }
 .review-visit-context select { background: transparent; border-color: transparent; padding: 6px; font-size: 13px; }
 .review-dialog-footer { justify-content: end; border-top: 1px solid var(--outline-variant); margin-top: 4px; padding-top: 16px; }
+.manager-review-actions { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--outline-variant); }
+.manager-review-toolbar { gap: 4px; }
+.manager-review-toolbar .manager-report-entry { margin-inline-start: auto; color: var(--on-surface-variant); }
+.manager-review-toolbar .reviews-muted { max-width: 65%; margin: 0; }
+.manager-inline-reply { max-width: 760px; padding: 14px; background: var(--surface-low); border-radius: 6px; margin-block: 8px; }
+.manager-inline-reply p { margin: 0; }
+.manager-review-actions .reviews-staff-form textarea { min-height: 104px; }
+.manager-report-form { margin-bottom: 0; }
+.manager-report-form textarea { min-height: 116px; }
+.manager-report-form .reviews-muted { margin: 0; }
+.manager-review-actions .ui-button:disabled, .manager-report-form .ui-button:disabled { opacity: .5; cursor: not-allowed; }
 .review-dialog .reviews-own-menu { z-index: 1; }
 .restaurant-reviews .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 @media (max-width: 480px) { .review-dialog { padding: 16px; } .review-dialog-heading h3 { font-size: 19px; } .review-rating-picker { width: 248px; height: 52px; } .review-rating-icons > svg { width: 48px; height: 48px; } .review-dialog-footer { display: grid; grid-template-columns: 1fr 1fr; } .review-visit-context { grid-template-columns: minmax(0, 1fr); gap: 0; } }

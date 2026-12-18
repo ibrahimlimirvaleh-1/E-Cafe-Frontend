@@ -11,7 +11,7 @@ export function ReviewDialog({ title, context, busy, onClose, children, compact 
   useEffect(() => {
     const element = dialog.current!, previous = document.activeElement as HTMLElement | null, overflow = document.body.style.overflow
     element.showModal(); document.body.style.overflow = 'hidden'
-    element.querySelector<HTMLElement>('input[type=range]')?.focus()
+    element.querySelector<HTMLElement>('input[type=range],textarea')?.focus()
     return () => { element.close(); document.body.style.overflow = overflow; if (restoreFocus.current) restoreFocus.current(); else if (previous?.isConnected) previous.focus() }
   }, [])
   useEffect(() => { if (busy) dialog.current?.focus() }, [busy])
