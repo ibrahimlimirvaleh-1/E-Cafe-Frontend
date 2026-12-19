@@ -19,6 +19,7 @@
 .announcement-admin-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .announcement-editor { display: grid; gap: 20px; max-width: 900px; }
 .announcement-restaurant-field { display: grid; gap: 10px; }
+.announcement-restaurant-id { margin-top: -4px; color: var(--on-surface-variant); font-size: 13px; line-height: 1.4; }
 .announcement-restaurant-search { display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 8px; align-items: end; }
 .announcement-restaurant-search > button { width: 44px; height: 46px; padding: 0; }
 .announcement-scope-note { margin: -10px 0 0; color: var(--on-surface-variant); font-size: 13px; line-height: 1.5; }
