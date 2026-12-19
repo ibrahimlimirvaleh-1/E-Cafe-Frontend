@@ -18,6 +18,13 @@
 .announcement-admin-item p { color: var(--on-surface-variant); margin: 0; overflow-wrap: anywhere; }
 .announcement-admin-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .announcement-editor { display: grid; gap: 20px; max-width: 900px; }
+.announcement-restaurant-field { display: grid; gap: 10px; }
+.announcement-restaurant-search { display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 8px; align-items: end; }
+.announcement-restaurant-search > button { width: 44px; height: 46px; padding: 0; }
+.announcement-scope-note { margin: -10px 0 0; color: var(--on-surface-variant); font-size: 13px; line-height: 1.5; }
+.announcement-recovery { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-left: 3px solid var(--secondary); padding: 12px; background: var(--surface-low); }
+.announcement-recovery p { flex-basis: 100%; margin: 0; overflow-wrap: anywhere; }
+.announcement-admin input[data-announcement-path] { min-width: 0; width: 100%; }
 .announcement-editor .announcement-audience { display: flex; gap: 16px; flex-wrap: wrap; border: 0; padding: 0; margin: 0; }
 .announcement-audience legend { margin-bottom: 10px; font-weight: 600; }
 .announcement-audience label { display: flex; gap: 8px; align-items: center; min-height: 44px; }

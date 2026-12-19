@@ -5,10 +5,11 @@ import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../shared/auth/AuthContext'
 import { getActiveProfileContext } from '../../shared/auth/activeProfileStorage'
-import { announcementApi, announcementTarget, type PendingAnnouncements } from './announcementApi'
+import { announcementApi, announcementTarget } from './announcementApi'
+import type { PendingAnnouncements } from './types/PendingAnnouncements'
+import type { AnnouncementOwner } from './types/AnnouncementOwner'
 import './announcements.css'
 
-type Owner = { key: string; active: boolean; attempted: boolean; settled: boolean; check: AbortController | null; ack: AbortController | null }
 function sensitiveRoute(path: string) {
   return /^\/(login|register|confirm-email-change|set-password|reset-password|confirmation|account)(\/|$)/i.test(path)
     || /\/(reserve|tables|menu|new|edit)(\/|$)/i.test(path) || path.startsWith('/admin/announcements')
@@ -26,15 +27,15 @@ export function AnnouncementPanel() {
   const restaurantId = active?.restaurantId ? Number(active.restaurantId) : null
   const epoch = `${user?.userId}:${scopeRevision.split(':')[0]}`
   const key = `${epoch}:${scopeRevision}:${roleId}:${restaurantId}:${i18n.resolvedLanguage}`
-  const ownerRef = useRef<Owner>({ key, active: true, attempted: false, settled: false, check: null, ack: null })
+  const ownerRef = useRef<AnnouncementOwner>({ key, active: true, attempted: false, settled: false, check: null, ack: null })
   if (ownerRef.current.key !== key) ownerRef.current = { key, active: true, attempted: false, settled: false, check: null, ack: null }
   const owner = ownerRef.current
   const quietEpochs = useRef(new Set<string>())
   const seen = useRef(new Set<string>())
   const routeIdentity = `${location.key}:${location.pathname}:${location.search}:${location.hash}`
   const routeRef = useRef(routeIdentity); routeRef.current = routeIdentity
-  const [batch, setBatch] = useState<{ owner: Owner; feed: PendingAnnouncements } | null>(null)
-  const [busyOwner, setBusyOwner] = useState<Owner | null>(null)
+  const [batch, setBatch] = useState<{ owner: AnnouncementOwner; feed: PendingAnnouncements } | null>(null)
+  const [busyOwner, setBusyOwner] = useState<AnnouncementOwner | null>(null)
   const busy = busyOwner === owner
   const [dirtyRoute, setDirtyRoute] = useState(false)
   const [blocked, setBlocked] = useState(true)
@@ -103,7 +104,7 @@ export function AnnouncementPanel() {
       owner.ack = null
       setBatch(action === 'next' && feed ? { owner, feed: { ...feed, items: feed.items.slice(1) } } : null)
       if (action === 'open') {
-        const target = announcementTarget(item.destination, roleId, restaurantId)
+        const target = announcementTarget(item.destination, roleId, restaurantId, item.targetPath)
         if (target) navigate(target)
       }
     } catch { if (isCurrent(controller)) quiet() }
