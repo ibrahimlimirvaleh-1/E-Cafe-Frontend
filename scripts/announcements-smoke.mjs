@@ -80,7 +80,9 @@ async function setup({ role = 5, language = 'en', profiles = [1, 5].includes(rol
           const all = state.restaurants.filter(row => row.id > Number(url.searchParams.get('afterId') || 0) && row.name.toLowerCase().includes((url.searchParams.get('search') || '').toLowerCase())).sort((a, b) => a.id - b.id), rows = all.slice(0, 30)
           return json(route, { items: rows, hasMore: all.length > rows.length, nextAfterId: all.length > rows.length ? rows.at(-1).id : null })
         }
-        if (req.method() === 'GET') return json(route, url.searchParams.has('beforeId') ? { items: [{ ...adminItem(8), texts: ['az', 'en', 'ru'].map(language => ({ language, title: `Older ${language}`, body: 'Older release' })) }], hasMore: false, nextBeforeId: null } : { items: state.rows, hasMore: state.hasMore, nextBeforeId: state.next })
+        // Match the actual API's Int32 query binding instead of accepting arbitrary JS numbers.
+        if (req.method() === 'GET' && url.searchParams.has('beforeId') && Number(url.searchParams.get('beforeId')) > 2_147_483_647) return problem(route, 'AnnouncementInvalid', 400)
+        if (req.method() === 'GET') return json(route, url.searchParams.has('beforeId') ? { items: [...state.rows.filter(row => row.id < Number(url.searchParams.get('beforeId'))), ...(Number(url.searchParams.get('beforeId')) <= 9 ? [{ ...adminItem(8), texts: ['az', 'en', 'ru'].map(language => ({ language, title: `Older ${language}`, body: 'Older release' })) }] : [])], hasMore: false, nextBeforeId: null } : { items: state.rows, hasMore: state.hasMore, nextBeforeId: state.next })
         if (state.adminDrop === 'before') { state.adminDrop = null; return route.abort() }
         const body = JSON.parse(req.postData()), id = Number(p.split('/').findLast(x => /^\d+$/.test(x)))
         if (p.endsWith('/publish') || p.endsWith('/unpublish')) {
@@ -597,6 +599,110 @@ try {
     held.release.resolve(); await held.released.promise; await tick(c)
     assert.equal(await c.page.locator('.announcement-editor').count(), 0); assert.equal(await c.page.getByText(c.t('saved'), { exact: true }).count(), 0)
     assert.equal(adminWrites(c).length, 1); await c.close(); cases++
+  }
+  for (const language of ['az', 'en', 'ru']) {
+    const c = await setup({ role: 1, language }); await c.open('/admin/announcements')
+    await c.page.getByRole('button', { name: c.t('new'), exact: true }).click()
+    await c.page.reload(); await c.page.locator('.announcement-editor').waitFor()
+    assert.equal(await c.page.locator('[data-announcement-path]').inputValue(), '', 'Blank new form remains open after refresh')
+    await c.page.getByLabel(c.t('restaurant'), { exact: true }).selectOption('2')
+    await c.page.getByRole('tab', { name: 'RU', exact: true }).click()
+    await c.page.locator('[data-announcement-title]').fill('Черновик после обновления')
+    await c.page.locator('.announcement-editor textarea').fill('Локальный текст, ещё не отправлен')
+    await c.page.locator('[data-announcement-path]').fill('unfinished path')
+    await c.page.locator('.announcement-audience input:checked').uncheck()
+    await c.page.locator('input[type=datetime-local]').fill('2027-01-03T12:30')
+    await c.page.waitForFunction(() => Object.keys(sessionStorage).some(key => key.startsWith('ecafe.announcementEditor.') && JSON.parse(sessionStorage[key]).expiry === '2027-01-03T12:30'))
+    await c.page.reload(); await c.page.locator('.announcement-editor').waitFor()
+    assert.equal(await c.page.locator('[data-announcement-title]').inputValue(), 'Черновик после обновления')
+    assert.equal(await c.page.locator('.announcement-editor textarea').inputValue(), 'Локальный текст, ещё не отправлен')
+    assert.equal(await c.page.locator('[data-announcement-path]').inputValue(), 'unfinished path')
+    assert.equal(await c.page.locator('.announcement-audience input:checked').count(), 0)
+    assert.equal(await c.page.locator('input[type=datetime-local]').inputValue(), '2027-01-03T12:30')
+    assert.equal(await c.page.getByRole('tab', { name: 'RU', exact: true }).getAttribute('aria-selected'), 'true')
+    assert.equal(await c.page.getByLabel(c.t('restaurant'), { exact: true }).inputValue(), '2')
+    await c.page.locator('.announcement-restaurant-id').getByText(c.t('restaurantReference').replace('{{id}}', '2'), { exact: true }).waitFor()
+    assert.equal(adminWrites(c).length, 0, 'Refresh is read-only, not an automatic save')
+    for (const width of [1440, 320]) {
+      await c.page.setViewportSize({ width, height: 1000 })
+      await c.page.evaluate(theme => document.documentElement.setAttribute('data-theme', theme), width === 320 ? 'dark' : 'light')
+      assert.equal(await c.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+      await c.page.screenshot({ path: path.join(output, `editor-refresh-${language}-${width}.png`), fullPage: true })
+    }
+    await c.page.getByRole('button', { name: c.t('back'), exact: true }).click()
+    await c.page.waitForFunction(() => !Object.keys(sessionStorage).some(key => key.startsWith('ecafe.announcementEditor.')))
+    await c.page.reload(); await c.page.getByRole('button', { name: c.t('new'), exact: true }).waitFor()
+    assert.equal(await c.page.locator('.announcement-editor').count(), 0, 'Explicit return to list remains a list on refresh')
+    await c.close(); cases++
+  }
+  {
+    const c = await setup({ role: 1 }); await c.open('/admin/announcements')
+    await c.page.getByRole('button', { name: c.t('edit'), exact: true }).click()
+    await c.page.locator('[data-announcement-title]').fill('Unsent legacy edit')
+    await c.page.reload(); await c.page.locator('.announcement-editor').waitFor()
+    assert.equal(await c.page.locator('[data-announcement-title]').inputValue(), 'Unsent legacy edit')
+    assert.equal(adminWrites(c).length, 0)
+    await c.page.locator('.announcement-editor button[type=submit]').click(); await c.page.getByText(c.t('saved'), { exact: true }).waitFor()
+    assert.equal(adminWrites(c)[0].method, 'PUT'); assert.equal(JSON.parse(adminWrites(c)[0].body).expectedVersion, 1)
+    await c.close(); cases++
+  }
+  for (const changed of ['version', 'deleted', 'published']) {
+    const c = await setup({ role: 1 }); c.state.rows = [internalRow({ isPublished: false, restaurantId: 2 })]
+    await c.open('/admin/announcements'); await c.page.getByRole('button', { name: c.t('edit'), exact: true }).click()
+    await c.page.locator('[data-announcement-title]').fill('Preserve my local changes')
+    await c.page.waitForFunction(() => Object.keys(sessionStorage).some(key => key.startsWith('ecafe.announcementEditor.') && JSON.parse(sessionStorage[key]).draft.texts[0].title === 'Preserve my local changes'))
+    if (changed === 'deleted') c.state.rows = []
+    else { c.state.rows[0].version = 2; c.state.rows[0].texts[0].title = 'Latest server draft'; if (changed === 'published') c.state.rows[0].isPublished = true }
+    await c.page.reload(); await c.page.getByRole('button', { name: c.t('reloadLatest'), exact: true }).waitFor()
+    assert.equal(await c.page.locator('[data-announcement-title]').inputValue(), 'Preserve my local changes')
+    assert.equal(await c.page.locator('.announcement-editor button[type=submit]').isDisabled(), true)
+    assert.equal(adminWrites(c).length, 0)
+    if (changed !== 'deleted') {
+      await c.page.getByRole('button', { name: c.t('reloadLatest'), exact: true }).click()
+      assert.equal(await c.page.locator('[data-announcement-title]').inputValue(), 'Latest server draft')
+      if (changed === 'published') assert.equal(await c.page.locator('.announcement-editor button[type=submit]').count(), 0)
+      else { await c.page.waitForFunction(() => !document.querySelector('.announcement-editor button[type=submit]').disabled); await c.page.locator('.announcement-editor button[type=submit]').click(); await c.page.getByText(c.t('saved'), { exact: true }).waitFor(); assert.equal(JSON.parse(adminWrites(c)[0].body).expectedVersion, 2) }
+    }
+    await c.close(); cases++
+  }
+  {
+    const c = await setup({ role: 1 }); await beginNew(c)
+    await c.page.locator('[data-announcement-title]').fill('Recheck permission before showing draft')
+    await c.page.waitForFunction(() => Object.keys(sessionStorage).some(key => key.startsWith('ecafe.announcementEditor.') && JSON.parse(sessionStorage[key]).draft.texts[0].title === 'Recheck permission before showing draft'))
+    const held = c.hold(r => r.path.endsWith('/capabilities'))
+    c.state.capabilities = null
+    await c.page.reload(); await held.started.promise
+    assert.equal(await c.page.locator('.announcement-editor').count(), 0)
+    held.release.resolve(); await c.page.getByText(c.t('failed'), { exact: true }).waitFor()
+    assert.equal(adminWrites(c).length, 0)
+    c.state.capabilities = { roleIds: [1, 2, 3, 4, 5, 6], maximumTargetPathLength: 2048, maximumTitleLength: 120, maximumBodyLength: 600 }
+    await c.page.getByRole('button', { name: c.t('refresh'), exact: true }).click(); await c.page.locator('.announcement-editor').waitFor()
+    assert.equal(await c.page.locator('[data-announcement-title]').inputValue(), 'Recheck permission before showing draft')
+    assert.equal(adminWrites(c).length, 0)
+    await c.close(); cases++
+  }
+  for (const deleted of [false, true]) {
+    const c = await setup({ role: 1 }); c.state.rows = [adminItem(2_147_483_647)]
+    await c.open('/admin/announcements'); await c.page.getByRole('button', { name: c.t('edit'), exact: true }).click()
+    await c.page.locator('[data-announcement-title]').fill('Unsent maximum-ID draft')
+    await c.page.waitForFunction(() => Object.keys(sessionStorage).some(key => key.startsWith('ecafe.announcementEditor.') && JSON.parse(sessionStorage[key]).draft.texts[0].title === 'Unsent maximum-ID draft'))
+    if (deleted) c.state.rows = []
+    await c.page.reload(); await c.page.locator('.announcement-editor').waitFor()
+    assert.equal(await c.page.locator('[data-announcement-title]').inputValue(), 'Unsent maximum-ID draft')
+    assert.equal(c.state.requests.some(r => r.method === 'GET' && Number(new URL(r.url).searchParams.get('beforeId')) > 2_147_483_647), false, 'Restore never exceeds the real Int32 query bound')
+    assert.equal(adminWrites(c).length, 0, 'Restoring even the maximum ID is read-only')
+    if (deleted) {
+      await c.page.getByRole('button', { name: c.t('reloadLatest'), exact: true }).waitFor()
+      assert.equal(await c.page.locator('.announcement-editor button[type=submit]').isDisabled(), true)
+      assert.equal(c.state.rows.length, 0, 'Deleted IDs are not recreated by recovery')
+    } else {
+      await c.page.waitForFunction(() => !document.querySelector('.announcement-editor button[type=submit]').disabled)
+      await c.page.locator('.announcement-editor button[type=submit]').click(); await c.page.getByText(c.t('saved'), { exact: true }).waitFor()
+      assert.equal(adminWrites(c).length, 1); assert.equal(adminWrites(c)[0].method, 'PUT')
+      assert.equal(adminWrites(c)[0].path, '/api/v1/admin/announcements/2147483647')
+      assert.equal(JSON.parse(adminWrites(c)[0].body).expectedVersion, 1); assert.equal(c.state.rows[0].version, 2)
+    }
+    await c.close(); cases++
   }
   assert.deepEqual(errors, [])
   console.log(`PASS ${cases} announcement browser scenarios: roles1-6, actual header role, verified/profile chooser gating, nonmodal/deferral, 3-card receipts, mixed rollout/errors, scope races, cross-device seen, admin guards/drafts/publish/version conflicts and AZ/EN/RU desktop/mobile/light/dark`)
