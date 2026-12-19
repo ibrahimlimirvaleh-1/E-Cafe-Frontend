@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { buildSync } from 'esbuild'
 
-const compiled = buildSync({ stdin: { resolveDir: process.cwd(), loader: 'ts', contents: "export * from './src/features/announcements/announcementInternalPath'; export * from './src/features/announcements/announcementApi'; export * from './src/features/announcements/announcementRecovery'" }, bundle: true, write: false, platform: 'node', format: 'cjs', define: { 'import.meta.env': '{}' } }).outputFiles[0].text
+const compiled = buildSync({ stdin: { resolveDir: process.cwd(), loader: 'ts', contents: "export * from './src/features/announcements/announcementInternalPath'; export * from './src/features/announcements/announcementApi'; export * from './src/features/announcements/announcementRecovery'; export * from './src/features/announcements/announcementEditorStorage'" }, bundle: true, write: false, platform: 'node', format: 'cjs', define: { 'import.meta.env': '{}' } }).outputFiles[0].text
 const module = { exports: {} }
 new Function('module', 'exports', 'require', compiled)(module, module.exports, createRequire(import.meta.url))
 const { isAnnouncementInternalPath } = module.exports
@@ -50,6 +50,28 @@ c.clearAnnouncementRecovery('scope-a', pending); assert.equal(c.readAnnouncement
 const legacyPending = c.saveAnnouncementRecovery('legacy-edit', { ...value, draft: c.parseAnnouncementDraft(legacy), existing: c.parseAdminAnnouncement(legacy) })
 assert.deepEqual(c.readAnnouncementRecovery('legacy-edit'), legacyPending); checks++
 c.clearAnnouncementRecovery('legacy-edit', legacyPending)
+const editorKey = 'ecafe.announcementEditor.v1:42:session-a'
+for (const targetPath of ['', 'not-yet-a-valid-path', '/account?next=javascript:bad']) {
+  const editor = { draft: { ...draft, targetPath, roleIds: [], texts: texts.map(t => ({ ...t, title: '', body: '' })) }, existing: null, expiry: '', language: 'ru' }
+  c.saveAnnouncementEditor(editorKey, editor)
+  assert.deepEqual(c.readAnnouncementEditor(editorKey), editor); checks++
+  assert.throws(() => c.parseAnnouncementDraft(editor.draft)); checks++
+}
+const editor = { draft: c.parseAnnouncementDraft(legacy), existing: c.parseAdminAnnouncement(legacy), expiry: '2027-01-01T12:30', language: 'en' }
+c.saveAnnouncementEditor(editorKey, editor)
+assert.deepEqual(c.readAnnouncementEditor(editorKey), editor); checks++
+assert.equal(c.readAnnouncementEditor('ecafe.announcementEditor.v1:42:session-b'), null); checks++
+assert.equal(c.readAnnouncementEditor('ecafe.announcementEditor.v1:84:session-a'), null); checks++
+const simultaneous = c.saveAnnouncementRecovery('ecafe.announcementWrite.v1:42:session-a', value)
+c.clearAnnouncementEditor(editorKey)
+assert.deepEqual(c.readAnnouncementRecovery('ecafe.announcementWrite.v1:42:session-a'), simultaneous); checks++
+assert.equal(c.readAnnouncementEditor(editorKey), null); checks++
+for (const invalid of [{ language: 'xx' }, { expiry: 'x'.repeat(33) }, { draft: { ...draft, roleIds: [5, 5] } }, { draft: { ...draft, roleIds: [7] } }, { draft: { ...draft, restaurantId: 0 } }, { draft: { ...draft, targetPath: 'x'.repeat(2049) } }, { existing: { ...internal, version: 0 } }]) {
+  assert.throws(() => c.saveAnnouncementEditor(editorKey, { ...editor, ...invalid })); checks++
+}
+stored.set(editorKey, '{broken')
+assert.throws(() => c.readAnnouncementEditor(editorKey)); checks++
+c.clearAnnouncementEditor(editorKey)
 assert.throws(() => c.parseAdminAnnouncement({ ...internal, restaurantId: undefined })); checks++
 const calls = [], originalFetch = globalThis.fetch
 let response

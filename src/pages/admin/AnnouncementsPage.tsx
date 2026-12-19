@@ -8,6 +8,7 @@ import type { AnnouncementCapabilities } from '../../features/announcements/type
 import { AnnouncementRestaurantField } from '../../features/announcements/AnnouncementRestaurantField'
 import { isAnnouncementInternalPath } from '../../features/announcements/announcementInternalPath'
 import { clearAnnouncementRecovery, readAnnouncementRecovery, saveAnnouncementRecovery } from '../../features/announcements/announcementRecovery'
+import { clearAnnouncementEditor, readAnnouncementEditor, saveAnnouncementEditor } from '../../features/announcements/announcementEditorStorage'
 import type { AnnouncementRecovery } from '../../features/announcements/types/AnnouncementRecovery'
 import { ApiError } from '../../shared/api/httpClient'
 import { useAuth } from '../../shared/auth/AuthContext'
@@ -20,6 +21,9 @@ import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { TextareaField, TextField } from '../../shared/ui/FormField'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { StatusMessage } from '../../shared/ui/StatusMessage'
+
+// The existing beforeId query is an Int32; its upper bound is a wire-type limit.
+const maximumAnnouncementCursor = 2_147_483_647
 
 export function AnnouncementsPage() {
   const { t, i18n } = useTranslation()
@@ -38,6 +42,8 @@ export function AnnouncementsPage() {
   const [conflict, setConflict] = useState(false)
   const [editing, setEditing] = useState(false)
   const [editorRevision, setEditorRevision] = useState(0)
+  const [restoredScope, setRestoredScope] = useState<string | null>(null)
+  const [restoreRevision, setRestoreRevision] = useState(0)
   const [existing, setExisting] = useState<AdminAnnouncement>()
   const [draft, setDraft] = useState<AnnouncementDraft>(emptyDraft)
   const [expiry, setExpiry] = useState('')
@@ -46,6 +52,7 @@ export function AnnouncementsPage() {
   const scope = `${user?.userId}:${scopeRevision}:${user?.roleId}:${user?.restaurantId}`
   const sessionId = decodeJwtPayload(getAccessToken())?.sessionId
   const storageKey = user?.roleId === '1' && typeof sessionId === 'string' && sessionId ? `ecafe.announcementWrite.v1:${user.userId}:${sessionId}` : null
+  const editorStorageKey = user?.roleId === '1' && typeof sessionId === 'string' && sessionId ? `ecafe.announcementEditor.v1:${user.userId}:${sessionId}` : null
   const scopeRef = useRef(scope); scopeRef.current = scope
   const mounted = useRef(true)
   const loadRef = useRef<AbortController | null>(null)
@@ -58,28 +65,53 @@ export function AnnouncementsPage() {
     setLoading(true)
     try {
       const [page, limits] = await Promise.all([announcementApi.list(before, controller.signal), announcementApi.capabilities(controller.signal)])
-      if (!current(controller)) return []
+      if (!current(controller)) return undefined
       setItems(page.items); setNext(page.hasMore ? page.nextBeforeId : null); setCapabilities(limits); setCursor(before)
       return page.items
-    } catch (err) { if (current(controller)) { setError(errorKey(err)); setCapabilities(null) }; return [] }
+    } catch (err) { if (current(controller)) { setError(errorKey(err)); setCapabilities(null) }; return undefined }
     finally { if (current(controller)) setLoading(false) }
   }
   useEffect(() => {
     mounted.current = true
     writeRef.current = null; setBusy(false)
+    setRestoredScope(null)
     if (isProfileVerified) {
       try {
-        if (!storageKey) throw Error('No scoped recovery storage')
+        if (!storageKey || !editorStorageKey) throw Error('No scoped recovery storage')
         const pending = readAnnouncementRecovery(storageKey)
         recoveryRef.current = pending; setRecovery(pending); setStorageError(false)
-        if (pending) { setExisting(pending.existing ?? undefined); setDraft(pending.draft); setExpiry(pending.draft.expiresAtUtc ? new Date(pending.draft.expiresAtUtc).toISOString().slice(0, 16) : ''); setEditing(true) }
-      } catch { setStorageError(true) }
-      void load()
+        if (pending) { setExisting(pending.existing ?? undefined); setDraft(pending.draft); setExpiry(pending.draft.expiresAtUtc ? new Date(pending.draft.expiresAtUtc).toISOString().slice(0, 16) : ''); setEditing(true); setRestoredScope(scope); void load() }
+        else {
+          const saved = readAnnouncementEditor(editorStorageKey)
+          const capturedScope = scope
+          // Existing rows are re-read through the real paginated API before restoring controls.
+          // The maximum ID, if present, is on the first page; never overflow the exclusive cursor.
+          void load(saved?.existing && saved.existing.id < maximumAnnouncementCursor ? saved.existing.id + 1 : undefined).then(rows => {
+            if (!rows || !mounted.current || scopeRef.current !== capturedScope || !ownsSession()) return
+            if (saved) {
+              setExisting(saved.existing ?? undefined); setDraft(saved.draft); setExpiry(saved.expiry); setLanguage(saved.language)
+              setRestaurantValid(saved.draft.restaurantId === null); setEditorRevision(value => value + 1); setEditing(true)
+              const latest = saved.existing && rows.find(row => row.id === saved.existing?.id)
+              if (saved.existing && (!latest || latest.version !== saved.existing.version || latest.isPublished !== saved.existing.isPublished)) { setConflict(true); setError(latest ? 'changed' : 'notFound') }
+            }
+            setRestoredScope(capturedScope)
+          })
+        }
+      } catch { setStorageError(true); void load() }
     }
     return () => { mounted.current = false; loadRef.current?.abort(); writeRef.current?.abort() }
     // Protected parent also keys this page by authenticated profile/session.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scope, isProfileVerified])
+  }, [scope, isProfileVerified, restoreRevision])
+  useEffect(() => {
+    if (restoredScope !== scope || !editorStorageKey || !isProfileVerified || !ownsSession() || recoveryRef.current || storageError) return
+    try {
+      if (editing) saveAnnouncementEditor(editorStorageKey, { draft, existing: existing ?? null, expiry, language })
+      else clearAnnouncementEditor(editorStorageKey)
+    } catch { setStorageError(true) }
+    // Scope ownership is checked again before touching session-scoped draft storage.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scope, restoredScope, editorStorageKey, isProfileVerified, editing, draft, existing, expiry, language, storageError])
   function edit(item?: AdminAnnouncement) {
     if (recoveryRef.current) { if (item) setReconcileItem(item); return }
     setExisting(item); setEditing(true); setError(''); setSuccess(''); setConflict(false)
@@ -160,7 +192,7 @@ export function AnnouncementsPage() {
       <div className="announcement-admin-actions">{!readOnly ? <Button type="submit" disabled={busy || conflict || !capabilities || !restaurantValid}><Save size={18} />{t('ui.announcements.saveDraft')}</Button> : null}
         {existing ? <Button type="button" variant="secondary" disabled={busy || conflict || unsaved || !capabilities || Boolean(recovery) || storageError || !existing.isPublished && !restaurantValid} title={unsaved ? t('ui.announcements.saveBeforePublish') : undefined} onClick={() => setConfirmation({ item: existing, published: !existing.isPublished })}>{existing.isPublished ? <Undo2 size={18} /> : <Send size={18} />}{t(existing.isPublished ? 'ui.announcements.unpublish' : 'ui.announcements.publish')}</Button> : null}</div>
     </form> : <>
-      <div className="announcement-admin-toolbar"><span>{t('ui.announcements.records', { count: items.length })}</span><Button variant="secondary" disabled={loading} onClick={() => { setError(''); void load(undefined) }}><RefreshCw size={18} />{t('ui.announcements.refresh')}</Button></div>
+      <div className="announcement-admin-toolbar"><span>{t('ui.announcements.records', { count: items.length })}</span><Button variant="secondary" disabled={loading} onClick={() => { setError(''); if (restoredScope !== scope && !recovery) setRestoreRevision(value => value + 1); else void load(undefined) }}><RefreshCw size={18} />{t('ui.announcements.refresh')}</Button></div>
       <div className="announcement-admin-list">{items.map(item => { const text = item.texts.find(text => text.language === i18n.resolvedLanguage) || item.texts[0]; return <article className="announcement-admin-item" key={item.id}>
         <header><h2>{text.title}</h2><Badge tone={item.isPublished ? 'success' : 'neutral'}>{t(item.isPublished ? 'ui.announcements.published' : 'ui.announcements.draft')} · v{item.version}</Badge></header><p>{text.body}</p><small>{item.roleIds.map(role => roleLabel(role)).join(', ')}</small>
         <small>{item.restaurantId ? t('ui.announcements.restaurantReference', { id: item.restaurantId }) : t('ui.announcements.allRestaurants')}</small>
