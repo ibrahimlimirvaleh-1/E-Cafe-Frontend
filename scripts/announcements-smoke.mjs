@@ -458,6 +458,37 @@ try {
   }
   const beginNew = async c => { await c.open('/admin/announcements'); await c.page.getByRole('button', { name: c.t('new'), exact: true }).click(); await c.page.locator('[data-announcement-path]').fill('/account') }
   {
+    const c = await setup({ role: 1 }), sameName = 'A restaurant with the same very long branch name '.repeat(4)
+    c.state.restaurants = [{ id: 1, name: sameName }, { id: 2, name: sameName }]
+    await beginNew(c)
+    const select = c.page.getByLabel(c.t('restaurant'), { exact: true }), field = c.page.locator('.announcement-restaurant-field')
+    await select.locator('option[value="2"]').waitFor({ state: 'attached' })
+    assert.equal(await select.locator('option[value="1"]').textContent(), sameName + ' (#1)')
+    assert.equal(await select.locator('option[value="2"]').textContent(), sameName + ' (#2)')
+    assert.equal(await select.locator('option[value=""]').textContent(), c.t('allRestaurants'))
+    assert.equal(await select.locator('option[value="0"]').count(), 0)
+    assert.equal(await field.locator('.announcement-restaurant-id').count(), 0, 'Global context has no fake numeric ID')
+    for (const id of ['2', '1']) {
+      await select.selectOption(id)
+      await c.page.waitForFunction(() => !document.querySelector('.announcement-editor button[type=submit]').disabled)
+      assert.equal(await select.inputValue(), id)
+      assert.equal(await field.locator('.announcement-restaurant-id').innerText(), c.t('restaurantReference').replace('{{id}}', id))
+      assert.ok(c.state.requests.some(r => r.path.endsWith('/announcements/restaurants/' + id)))
+    }
+    assert.equal(await c.page.locator('[data-announcement-path]').inputValue(), '/account', 'Displaying an ID never rewrites the link')
+    for (const [width, theme] of [[1440, 'light'], [320, 'dark']]) {
+      await c.page.setViewportSize({ width, height: 1000 }); await c.page.evaluate(theme => document.documentElement.dataset.theme = theme, theme)
+      await field.scrollIntoViewIfNeeded()
+      assert.equal(await c.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+      assert.equal(await field.locator('.announcement-restaurant-id').isVisible(), true)
+      await c.page.screenshot({ path: path.join(output, `restaurant-id-${width}-${theme}.png`), fullPage: true, animations: 'disabled' })
+    }
+    await select.selectOption('')
+    assert.equal(await field.locator('.announcement-restaurant-id').count(), 0)
+    assert.equal(adminWrites(c).length, 0)
+    await c.close(); cases++
+  }
+  {
     const c = await setup({ role: 1 }); await beginNew(c)
     await c.page.getByLabel(c.t('restaurant'), { exact: true }).selectOption('2')
     await c.page.waitForFunction(() => !document.querySelector('.announcement-editor button[type=submit]').disabled)
@@ -485,10 +516,14 @@ try {
     const select = c.page.getByLabel(c.t('restaurant'), { exact: true })
     await c.page.waitForFunction(() => !document.querySelector('.announcement-editor button[type=submit]').disabled)
     assert.equal(await select.inputValue(), '88'); assert.ok(c.state.requests.some(r => r.path.endsWith('/restaurants/88')))
+    assert.equal(await select.locator('option:checked').textContent(), 'Restaurant 88 (#88)', 'Selected-by-ID detail includes the authoritative ID outside the current page')
+    assert.equal(await select.locator('option[value="1"]').textContent(), 'Restaurant 1 (#1)')
+    assert.equal(await c.page.locator('.announcement-restaurant-id').innerText(), c.t('restaurantReference').replace('{{id}}', '88'))
     await c.page.getByRole('button', { name: c.t('moreRestaurants'), exact: true }).click(); await waitFor(() => c.state.requests.some(r => r.url.endsWith('afterId=30')))
     await c.page.getByRole('searchbox', { name: c.t('restaurantSearch') }).fill('Restaurant 2'); await c.page.getByRole('searchbox', { name: c.t('restaurantSearch') }).press('Enter')
     await c.page.waitForFunction(() => document.querySelector('.announcement-restaurant-field select').options.length === 13)
     assert.equal(await select.inputValue(), '88', 'Search/page changes do not reset selected context to global')
+    assert.equal(await select.locator('option:checked').textContent(), 'Restaurant 88 (#88)')
     assert.equal(adminWrites(c).length, 0); await c.close(); cases++
   }
   {
