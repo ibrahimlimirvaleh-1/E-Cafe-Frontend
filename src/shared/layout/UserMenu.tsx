@@ -6,7 +6,7 @@ import { type CSSProperties, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
-import { getHomePathForRoleId } from '../auth/authz'
+import { getHomePathForRoleId, isInRole, RoleIds } from '../auth/authz'
 import { SafeImage } from '../ui/SafeImage'
 
 function getUserInitials(name?: string, surname?: string) {
@@ -86,6 +86,7 @@ export function UserMenu() {
   const activeProfile = user.profiles.find((profile) => profile.restaurantId === user.restaurantId && profile.roleId === user.roleId)
   const profileLabel = [roleLabel(user.roleId, user.roleName), activeProfile?.restaurantName].filter(Boolean).join(' · ')
   const canSwitchProfile = user.profiles.length > 1
+  const isCustomer = isInRole(user, [RoleIds.Customer])
   const userInitials = getUserInitials(user.name, user.surname)
   const avatarAlt = `${user.name} ${user.surname}`.trim() || 'Profil'
   const renderUserAvatar = () => (user.fileUrl ? <SafeImage src={user.fileUrl} alt={avatarAlt} /> : <span className="user-avatar-initials">{userInitials}</span>)
@@ -96,15 +97,15 @@ export function UserMenu() {
 
   const profileMenu = isProfileMenuOpen ? (
     <div className="user-profile-menu" ref={menuPanelRef} style={profileMenuStyle}>
-      <header>
+      {canSwitchProfile ? <header>
         <span>
           <em>{i18n.t('ui.shared.layout.user_menu.giris_profilleri_aa92c1')}</em>
           <strong>{i18n.t('ui.shared.layout.user_menu.hansi_restoranla_isleyirsiniz_67c63c')}</strong>
           <small>{i18n.t('ui.shared.layout.user_menu.secim_deyisende_panel_ve_melumatlar_he_48d907')}</small>
         </span>
         <Building2 size={18} />
-      </header>
-      <div className="user-profile-list">
+      </header> : null}
+      {canSwitchProfile ? <div className="user-profile-list">
         {user.profiles.map((profile) => {
           const isCurrent = profile.restaurantId === user.restaurantId && profile.roleId === user.roleId
           const targetPath = getHomePathForRoleId(profile.roleId) || '/'
@@ -138,14 +139,15 @@ export function UserMenu() {
             </button>
           )
         })}
-      </div>
+      </div> : null}
       <Link className="user-profile-account-link" onClick={() => setIsProfileMenuOpen(false)} to="/account">{i18n.t('ui.shared.layout.user_menu.profil_melumatlarina_bax_08ca8f')}</Link>
+      {isCustomer ? <Link className="user-profile-account-link" onClick={() => setIsProfileMenuOpen(false)} to="/requests">{i18n.t('ui.feedback.myRequests')}</Link> : null}
     </div>
   ) : null
 
   return (
     <div className="user-menu">
-      {canSwitchProfile ? (
+      {canSwitchProfile || isCustomer ? (
         <details className="user-profile-switcher" open={isProfileMenuOpen} ref={menuRef}>
           <summary
             className="user-pill"

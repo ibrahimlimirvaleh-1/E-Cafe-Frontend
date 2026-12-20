@@ -18,6 +18,7 @@ import { RestaurantCampaignsSection } from '../../features/restaurantCampaigns/R
 import { CampaignProfileTeaser } from '../../features/restaurantCampaigns/CampaignProfileTeaser'
 import { lazyRoute } from '../../shared/routing/lazyRoute'
 import type { ReviewSummaryData } from '../../features/restaurantReviews/types/ReviewSummaryData'
+import { useFeedbackRestaurantContext } from '../../features/customerFeedback/useFeedbackRestaurantContext'
 
 const RestaurantReviewsSection = lazyRoute(() => import('../../features/restaurantReviews/RestaurantReviewsSection').then(module => ({ default: module.RestaurantReviewsSection })))
 type ProfilePanel = 'tables' | 'menu' | 'reviews'
@@ -48,6 +49,7 @@ function RestaurantProfileContent({ restaurantId, reservationDate, activePanel, 
   const retryRead = (key: 'profile' | 'tables' | 'menu') => setReload(old => ({ ...old, [key]: old[key] + 1 }))
   const profileRead = useAsyncData<Restaurant | null>(signal => ecafeApi.restaurants.detailStrict(restaurantId, signal), null, [reload.profile])
   const restaurant = profileRead.data
+  useFeedbackRestaurantContext(restaurant?.id === restaurantId ? restaurant.id : undefined, restaurant?.id === restaurantId ? restaurant.name : undefined)
   const rating = reviewSummary === undefined ? restaurant?.rating ?? null : reviewSummary?.average ?? null
   const ratingCount = reviewSummary === undefined ? restaurant?.ratingCount ?? null : reviewSummary?.count ?? null
   const latestCampaign = restaurant?.id === restaurantId ? restaurant.campaigns?.latest : null
