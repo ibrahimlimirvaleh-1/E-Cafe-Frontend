@@ -8,6 +8,7 @@ import { getActiveProfileContext } from '../../shared/auth/activeProfileStorage'
 import { announcementApi, announcementTarget } from './announcementApi'
 import type { PendingAnnouncements } from './types/PendingAnnouncements'
 import type { AnnouncementOwner } from './types/AnnouncementOwner'
+import { AnnouncementImage } from './AnnouncementImage'
 import './announcements.css'
 
 function sensitiveRoute(path: string) {
@@ -114,8 +115,9 @@ export function AnnouncementPanel() {
   if (!visible || !item) return null
   return createPortal(<section className="announcement-panel" role="region" aria-label={t('ui.announcements.whatsNew')} aria-live="polite" data-announcement-id={item.id}>
     <header><span><Megaphone size={18} aria-hidden="true" />{t('ui.announcements.whatsNew')}</span><button type="button" disabled={busy} title={t('ui.announcements.dismiss')} aria-label={t('ui.announcements.dismiss')} onClick={() => void acknowledge('close')}><X size={18} /></button></header>
+    {item.imageUrl ? <AnnouncementImage key={`${owner.key}:${item.id}:${item.version}`} source={{ kind: 'recipient', id: item.id, version: item.version }} current={() => ownerRef.current === owner && owner.active && matchesScope()} /> : null}
     <h2>{item.title}</h2><p>{item.body}</p>
-    <footer><button type="button" className="announcement-open" disabled={busy} onClick={() => void acknowledge('open')}>{t('ui.announcements.open')}<ArrowRight size={16} /></button>
+    <footer><button type="button" className="announcement-open" disabled={busy} onClick={() => void acknowledge('open')}>{item.buttonLabel?.trim() || t('ui.announcements.open')}<ArrowRight size={16} /></button>
       <button type="button" disabled={busy} onClick={() => void acknowledge('next')}>{busy ? <LoaderCircle className="announcement-spinner" size={16} /> : feed && feed.items.length > 1 ? <ChevronRight size={16} /> : <Check size={16} />}{t(feed && feed.items.length > 1 ? 'ui.announcements.next' : 'ui.announcements.gotIt')}</button></footer>
   </section>, document.body)
 }

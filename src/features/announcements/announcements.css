@@ -8,6 +8,9 @@
 .announcement-panel footer { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; margin-top: 16px; }
 .announcement-panel .announcement-open { color: var(--secondary); background: var(--warning-bg); }
 .announcement-panel button:disabled { opacity: .6; cursor: default; }
+.announcement-image { display: block; width: 100%; max-height: 360px; object-fit: contain; background: var(--surface-low); }
+.announcement-image-status { min-height: 100px; display: grid; place-items: center; padding: 16px; font-size: 13px; }
+.announcement-panel .announcement-image { margin-top: 14px; }
 .announcement-spinner { animation: announcement-spin 1s linear infinite; }
 @keyframes announcement-spin { to { transform: rotate(360deg); } }
 .announcement-admin-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }

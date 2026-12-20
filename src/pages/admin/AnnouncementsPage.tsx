@@ -1,11 +1,13 @@
-import { ChevronDown, Eye, Pencil, Plus, RefreshCw, Save, Send, Undo2 } from 'lucide-react'
+import { ChevronDown, Eye, Pencil, Plus, RefreshCw, Undo2 } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { announcementApi, announcementTarget } from '../../features/announcements/announcementApi'
+import { announcementApi, parseAnnouncementDraft } from '../../features/announcements/announcementApi'
+import { useNavigate } from 'react-router-dom'
 import type { AdminAnnouncement } from '../../features/announcements/types/AdminAnnouncement'
 import type { AnnouncementDraft } from '../../features/announcements/types/AnnouncementDraft'
 import type { AnnouncementCapabilities } from '../../features/announcements/types/AnnouncementCapabilities'
-import { AnnouncementRestaurantField } from '../../features/announcements/AnnouncementRestaurantField'
+import { AnnouncementEditor } from '../../features/announcements/AnnouncementEditor'
+import { AnnouncementDialog } from '../../features/announcements/AnnouncementDialog'
 import { isAnnouncementInternalPath } from '../../features/announcements/announcementInternalPath'
 import { clearAnnouncementRecovery, readAnnouncementRecovery, saveAnnouncementRecovery } from '../../features/announcements/announcementRecovery'
 import { clearAnnouncementEditor, readAnnouncementEditor, saveAnnouncementEditor } from '../../features/announcements/announcementEditorStorage'
@@ -18,7 +20,6 @@ import { roleLabel } from '../../shared/i18n/roleLabel'
 import { Badge } from '../../shared/ui/Badge'
 import { Button } from '../../shared/ui/Button'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
-import { TextareaField, TextField } from '../../shared/ui/FormField'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { StatusMessage } from '../../shared/ui/StatusMessage'
 
@@ -27,6 +28,7 @@ const maximumAnnouncementCursor = 2_147_483_647
 
 export function AnnouncementsPage() {
   const { t, i18n } = useTranslation()
+  const navigate = useNavigate()
   const { user, scopeRevision, isProfileVerified, isCurrentSession } = useAuth()
   const [items, setItems] = useState<AdminAnnouncement[]>([])
   const [capabilities, setCapabilities] = useState<AnnouncementCapabilities | null>(null)
@@ -37,6 +39,9 @@ export function AnnouncementsPage() {
   const [next, setNext] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  const [leaveRequested, setLeaveRequested] = useState(false), [leaveTarget, setLeaveTarget] = useState<string | null>(null)
+  const leaveAfterSave = useRef(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [conflict, setConflict] = useState(false)
@@ -57,7 +62,7 @@ export function AnnouncementsPage() {
   const mounted = useRef(true)
   const loadRef = useRef<AbortController | null>(null)
   const writeRef = useRef<AbortController | null>(null)
-  const ownsSession = () => Boolean(user && isCurrentSession(user.userId, scopeRevision.split(':')[0], user.roleId, user.restaurantId))
+  const ownsSession = () => mounted.current && scopeRef.current === scope && Boolean(user && isCurrentSession(user.userId, scopeRevision.split(':')[0], user.roleId, user.restaurantId))
   const current = (controller: AbortController) => mounted.current && scopeRef.current === scope && !controller.signal.aborted && ownsSession()
   async function load(before?: number) {
     loadRef.current?.abort()
@@ -121,8 +126,8 @@ export function AnnouncementsPage() {
     setDraft(item ? draftOf(item) : emptyDraft())
     setExpiry(item?.expiresAtUtc ? new Date(item.expiresAtUtc).toISOString().slice(0, 16) : '')
   }
-  async function write(operation: (signal: AbortSignal) => Promise<AdminAnnouncement>, body: AnnouncementDraft, target: AdminAnnouncement | undefined, action: AnnouncementRecovery['action']) {
-    if (writeRef.current || recoveryRef.current || storageError || !storageKey || user?.roleId !== '1' || !ownsSession()) return
+  async function write(operation: (signal: AbortSignal) => Promise<AdminAnnouncement>, body: AnnouncementDraft, target: AdminAnnouncement | undefined, action: AnnouncementRecovery['action'], exitAfterSave = false) {
+    if (writeRef.current || uploading || recoveryRef.current || storageError || !storageKey || user?.roleId !== '1' || !ownsSession()) return
     let pending: AnnouncementRecovery
     try { pending = saveAnnouncementRecovery(storageKey, { nonce: crypto.randomUUID(), action, draft: body, existing: target ?? null }) }
     catch { setStorageError(true); return }
@@ -136,6 +141,7 @@ export function AnnouncementsPage() {
       setItems(rows => rows.some(row => row.id === item.id) ? rows.map(row => row.id === item.id ? item : row) : [item, ...rows])
       setExisting(item); setDraft(draftOf(item)); setExpiry(item.expiresAtUtc ? new Date(item.expiresAtUtc).toISOString().slice(0, 16) : '')
       setEditing(true); setConfirmation(null); setConflict(false); setSuccess('saved')
+      if (exitAfterSave) leave()
     } catch (err) {
       if (!current(controller)) return
       const key = errorKey(err); setError(key); setConfirmation(null)
@@ -147,22 +153,50 @@ export function AnnouncementsPage() {
   }
   function save(event: FormEvent) {
     event.preventDefault()
-    if (existing?.isPublished || conflict || recoveryRef.current || storageError || !restaurantValid) return
+    const exitAfterSave = leaveAfterSave.current; leaveAfterSave.current = false
+    if (existing?.isPublished || conflict || uploading || recoveryRef.current || storageError || !restaurantValid) return
     const allowed = capabilities?.roleIds || []
     if (!draft.roleIds.length || draft.roleIds.some(role => !allowed.includes(role))) { setError('required'); return }
     if (draft.destination === 'InternalLink' && (!isAnnouncementInternalPath(draft.targetPath) || draft.targetPath.length > (capabilities?.maximumTargetPathLength ?? 0))) { setPathError(true); document.querySelector<HTMLInputElement>('[data-announcement-path]')?.focus(); return }
-    const expiresAtUtc = expiry ? new Date(`${expiry}:00Z`) : null
+    const originalExpiry = existing?.expiresAtUtc
+    const expiresAtUtc = expiry ? new Date(originalExpiry && expiry === new Date(originalExpiry).toISOString().slice(0, 16) ? originalExpiry : `${expiry}:00Z`) : null
     if (expiresAtUtc && Number.isNaN(expiresAtUtc.getTime())) { setError('invalidExpiry'); return }
-    const body = { ...draft, texts: draft.texts.map(text => ({ ...text, title: text.title.trim(), body: text.body.trim() })), expiresAtUtc: expiresAtUtc?.toISOString() || null }
-    void write(signal => announcementApi.save(body, existing, signal), body, existing, 'save')
+    const body = { ...draft, texts: draft.texts.map(text => ({ ...text, title: text.title.trim(), body: text.body.trim(), ...(Object.hasOwn(text, 'buttonLabel') ? { buttonLabel: text.buttonLabel?.trim() || null } : {}) })), expiresAtUtc: expiresAtUtc?.toISOString() || null }
+    try { parseAnnouncementDraft(body) } catch { setError('invalid'); return }
+    void write(signal => announcementApi.save(body, existing, signal), body, existing, 'save', exitAfterSave)
   }
-  const currentText = draft.texts.find(text => text.language === language)!
-  const allowedRoles = capabilities?.roleIds || []
   const readOnly = Boolean(existing?.isPublished || recovery || storageError)
-  const targetPath = draft.destination === 'InternalLink' ? draft.targetPath ?? '' : announcementTarget(draft.destination, draft.roleIds[0], null)
-  const unsaved = Boolean(existing && (JSON.stringify(draft) !== JSON.stringify(draftOf(existing)) || expiry !== (existing.expiresAtUtc ? new Date(existing.expiresAtUtc).toISOString().slice(0, 16) : '')))
+  const unsaved = JSON.stringify(draft) !== JSON.stringify(existing ? draftOf(existing) : emptyDraft()) || expiry !== (existing?.expiresAtUtc ? new Date(existing.expiresAtUtc).toISOString().slice(0, 16) : '')
+  function leave() {
+    if (!ownsSession()) return
+    try { if (editorStorageKey && !recoveryRef.current) clearAnnouncementEditor(editorStorageKey) } catch { setStorageError(true); return }
+    setLeaveRequested(false); setEditing(false); setError(''); setSuccess('')
+    if (leaveTarget) navigate(leaveTarget)
+  }
+  function requestLeave(target: string | null = null) {
+    if (busy || uploading) return
+    setLeaveTarget(target)
+    if (unsaved && !recoveryRef.current) setLeaveRequested(true)
+    else { setEditing(false); setError(''); setSuccess(''); if (target) navigate(target) }
+  }
+  useEffect(() => {
+    if (!editing || !(unsaved || recovery || busy || uploading)) return
+    const unload = (event: BeforeUnloadEvent) => { if (ownsSession()) { event.preventDefault(); event.returnValue = '' } }
+    const anchor = (event: MouseEvent) => {
+      if (!ownsSession() || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !(event.target instanceof Element)) return
+      const link = event.target.closest<HTMLAnchorElement>('a[href]')
+      if (!link || link.target === '_blank' || link.hasAttribute('download')) return
+      const url = new URL(link.href, location.href)
+      if (url.origin !== location.origin || url.pathname + url.search + url.hash === location.pathname + location.search + location.hash) return
+      event.preventDefault(); event.stopPropagation(); requestLeave(url.pathname + url.search + url.hash)
+    }
+    window.addEventListener('beforeunload', unload); document.addEventListener('click', anchor, true)
+    return () => { window.removeEventListener('beforeunload', unload); document.removeEventListener('click', anchor, true) }
+    // Native unload and explicit in-app exits do not modify auth or browser history.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scope, editing, unsaved, recovery, busy, uploading])
   function confirmPublish() {
-    if (!confirmation || conflict || !capabilities || recoveryRef.current || storageError) return
+    if (!confirmation || conflict || uploading || !capabilities || recoveryRef.current || storageError) return
     if (editing && unsaved && confirmation.published && confirmation.item.id === existing?.id) { setError('saveBeforePublish'); setConfirmation(null); return }
     if (confirmation.published && confirmation.item.texts.some(text => !text.title.trim() || !text.body.trim())) { setError('required'); setConfirmation(null); return }
     if (confirmation.published && confirmation.item.expiresAtUtc && Date.parse(confirmation.item.expiresAtUtc) <= Date.now()) { setError('invalidExpiry'); setConfirmation(null); return }
@@ -170,47 +204,42 @@ export function AnnouncementsPage() {
   }
   if (!isProfileVerified) return <main className="admin-page"><PageHeader title={t('ui.announcements.management')} /><p role="status">{t('ui.announcements.loading')}</p></main>
   return <main className="admin-page announcement-admin">
-    <PageHeader eyebrow={t('ui.announcements.management')} title={t('ui.announcements.management')} action={editing ? <Button variant="secondary" disabled={busy} onClick={() => { setEditing(false); setError(''); setSuccess('') }}><Undo2 size={18} />{t('ui.announcements.back')}</Button> : <Button disabled={loading || !capabilities || Boolean(recovery) || storageError} onClick={() => edit()}><Plus size={18} />{t('ui.announcements.new')}</Button>} />
+    <PageHeader title={t(editing ? existing ? 'ui.announcementEditor.editTitle' : 'ui.announcementEditor.createTitle' : 'ui.announcements.management')} action={editing ? <Button variant="secondary" disabled={busy || uploading} onClick={() => requestLeave()}><Undo2 size={18} />{t('ui.announcements.back')}</Button> : <Button disabled={loading || !capabilities || Boolean(recovery) || storageError} onClick={() => edit()}><Plus size={18} />{t('ui.announcements.new')}</Button>} />
     {storageError ? <StatusMessage tone="danger" autoHideMs={false}>{t('ui.announcements.recoveryUnavailable')}</StatusMessage> : null}
     {recovery ? <section className="announcement-recovery" role="status"><p>{t('ui.announcements.unknownWrite')}</p><Button type="button" variant="secondary" disabled={loading || busy} onClick={() => { setEditing(false); void load() }}>{t('ui.announcements.checkRecords')}</Button>{!editing ? <Button type="button" variant="ghost" onClick={() => setEditing(true)}>{t('ui.announcements.resumeDraft')}</Button> : null}</section> : null}
     {error ? <StatusMessage tone="danger" autoHideMs={false}>{t(`ui.announcements.${error}`)}</StatusMessage> : null}
     {success ? <StatusMessage tone="success">{t(`ui.announcements.${success}`)}</StatusMessage> : null}
     {conflict ? <Button variant="secondary" disabled={busy || loading} onClick={() => { const item = items.find(row => row.id === existing?.id); if (item) edit(item); else { setEditing(false); setConflict(false) } }}><RefreshCw size={18} />{t('ui.announcements.reloadLatest')}</Button> : null}
-    {editing ? <form className="announcement-editor" onSubmit={save} aria-busy={busy}>
-      <div className="announcement-admin-toolbar"><Badge tone={existing?.isPublished ? 'success' : 'neutral'}>{t(existing?.isPublished ? 'ui.announcements.published' : 'ui.announcements.draft')}</Badge>{existing ? <span>{t('ui.announcements.version', { version: existing.version })}</span> : null}</div>
-      {existing?.isPublished ? <StatusMessage tone="info" autoHideMs={false}>{t('ui.announcements.unpublishFirst')}</StatusMessage> : null}
-      <AnnouncementRestaurantField key={`${scope}:${editorRevision}`} value={draft.restaurantId} disabled={readOnly || busy || conflict} current={ownsSession} onValidityChange={setRestaurantValid} onChange={restaurantId => { setRestaurantValid(restaurantId === null); setDraft({ ...draft, destination: 'InternalLink', targetPath, restaurantId }) }} />
-      <fieldset className="announcement-audience" disabled={readOnly || busy || conflict}><legend>{t('ui.announcements.audience')}</legend>{allowedRoles.map(role => <label key={role}><input type="checkbox" value={role} checked={draft.roleIds.includes(role)} onChange={event => setDraft({ ...draft, destination: 'InternalLink', targetPath, roleIds: event.target.checked ? [...draft.roleIds, role] : draft.roleIds.filter(id => id !== role) })} />{roleLabel(role)}</label>)}</fieldset>
-      {draft.roleIds.includes(5) ? <p className="announcement-scope-note">{t('ui.announcements.allCustomers')}</p> : null}
-      {draft.roleIds.some(role => [2, 3, 4, 6].includes(role)) && draft.restaurantId ? <p className="announcement-scope-note">{t('ui.announcements.staffScope')}</p> : null}
-      <TextField label={t('ui.announcements.internalPath')} data-announcement-path type="text" value={targetPath} placeholder="/restaurants/123#restaurant-reviews" maxLength={capabilities?.maximumTargetPathLength ?? 2048} disabled={readOnly || busy || conflict} error={pathError ? t('ui.announcements.invalidPath') : undefined} hint={t('ui.announcements.linkPermissions')} onChange={event => { setPathError(false); setDraft({ ...draft, destination: 'InternalLink', targetPath: event.target.value }) }} />
-      <div className="announcement-language-tabs" role="tablist" aria-label={t('ui.announcements.languages')}>{(['az', 'en', 'ru'] as const).map(value => <button type="button" role="tab" key={value} aria-selected={language === value} onClick={() => setLanguage(value)}>{value.toUpperCase()}</button>)}</div>
-      <TextField label={t('ui.announcements.title')} data-announcement-title maxLength={120} value={currentText.title} disabled={readOnly || busy || conflict} onChange={event => setDraft({ ...draft, texts: draft.texts.map(text => text.language === language ? { ...text, title: event.target.value } : text) })} />
-      <TextareaField label={t('ui.announcements.body')} maxLength={600} rows={4} value={currentText.body} disabled={readOnly || busy || conflict} onChange={event => setDraft({ ...draft, texts: draft.texts.map(text => text.language === language ? { ...text, body: event.target.value } : text) })} />
-      <TextField label={t('ui.announcements.expiry')} type="datetime-local" value={expiry} disabled={readOnly || busy || conflict} onChange={event => setExpiry(event.target.value)} />
-      <section className="announcement-preview" aria-label={t('ui.announcements.preview')}><h3>{currentText.title || t('ui.announcements.preview')}</h3><p>{currentText.body}</p></section>
-      <div className="announcement-admin-actions">{!readOnly ? <Button type="submit" disabled={busy || conflict || !capabilities || !restaurantValid}><Save size={18} />{t('ui.announcements.saveDraft')}</Button> : null}
-        {existing ? <Button type="button" variant="secondary" disabled={busy || conflict || unsaved || !capabilities || Boolean(recovery) || storageError || !existing.isPublished && !restaurantValid} title={unsaved ? t('ui.announcements.saveBeforePublish') : undefined} onClick={() => setConfirmation({ item: existing, published: !existing.isPublished })}>{existing.isPublished ? <Undo2 size={18} /> : <Send size={18} />}{t(existing.isPublished ? 'ui.announcements.unpublish' : 'ui.announcements.publish')}</Button> : null}</div>
-    </form> : <>
+    {editing ? <AnnouncementEditor key={`${scope}:${editorRevision}`} draft={draft} existing={existing} expiry={expiry} language={language} capabilities={capabilities}
+      disabled={readOnly || busy || uploading || conflict} busy={busy || uploading} uploading={uploading} unconfirmed={Boolean(recovery) || storageError} conflict={conflict} pathError={pathError} restaurantValid={restaurantValid} unsaved={unsaved}
+      transitionBlocked={busy || uploading || conflict || Boolean(recovery) || storageError || !capabilities || !existing?.isPublished && !restaurantValid} editorKey={`${scope}:${editorRevision}`}
+      current={ownsSession} onDraftChange={value => { setPathError(false); setDraft(value) }} onExpiryChange={setExpiry} onLanguageChange={setLanguage}
+      onRestaurantValidityChange={setRestaurantValid} onSave={save} onUploadBusyChange={setUploading}
+      onPublish={() => { if (existing) setConfirmation({ item: existing, published: !existing.isPublished }) }} /> : <>
       <div className="announcement-admin-toolbar"><span>{t('ui.announcements.records', { count: items.length })}</span><Button variant="secondary" disabled={loading} onClick={() => { setError(''); if (restoredScope !== scope && !recovery) setRestoreRevision(value => value + 1); else void load(undefined) }}><RefreshCw size={18} />{t('ui.announcements.refresh')}</Button></div>
       <div className="announcement-admin-list">{items.map(item => { const text = item.texts.find(text => text.language === i18n.resolvedLanguage) || item.texts[0]; return <article className="announcement-admin-item" key={item.id}>
         <header><h2>{text.title}</h2><Badge tone={item.isPublished ? 'success' : 'neutral'}>{t(item.isPublished ? 'ui.announcements.published' : 'ui.announcements.draft')} · v{item.version}</Badge></header><p>{text.body}</p><small>{item.roleIds.map(role => roleLabel(role)).join(', ')}</small>
         <small>{item.restaurantId ? t('ui.announcements.restaurantReference', { id: item.restaurantId }) : t('ui.announcements.allRestaurants')}</small>
-        <div className="announcement-admin-actions"><Button variant="secondary" onClick={() => edit(item)}>{item.isPublished ? <Eye size={18} /> : <Pencil size={18} />}{t(item.isPublished ? 'ui.announcements.preview' : 'ui.announcements.edit')}</Button><Button variant="secondary" disabled={busy || !capabilities || Boolean(recovery) || storageError} onClick={() => setConfirmation({ item, published: !item.isPublished })}>{item.isPublished ? <Undo2 size={18} /> : <Send size={18} />}{t(item.isPublished ? 'ui.announcements.unpublish' : 'ui.announcements.publish')}</Button></div>
+        <div className="announcement-admin-actions"><Button variant="secondary" onClick={() => edit(item)}>{item.isPublished ? <Eye size={18} /> : <Pencil size={18} />}{t(item.isPublished ? 'ui.announcements.preview' : 'ui.announcements.edit')}</Button>{item.isPublished ? <Button variant="secondary" disabled={busy || !capabilities || Boolean(recovery) || storageError} onClick={() => setConfirmation({ item, published: false })}><Undo2 size={18} />{t('ui.announcements.unpublish')}</Button> : null}</div>
       </article> })}</div>
       {!loading && !error && !items.length ? <p>{t('ui.announcements.empty')}</p> : null}
       {loading ? <p role="status">{t('ui.announcements.loading')}</p> : null}
       {next ? <Button variant="secondary" disabled={loading} onClick={() => void load(next)}><ChevronDown size={18} />{t('ui.announcements.older')}</Button> : null}
     </>}
     <ConfirmDialog isOpen={Boolean(confirmation)} isDanger={confirmation?.published === false} title={t(confirmation?.published ? 'ui.announcements.publish' : 'ui.announcements.unpublish')} message={t('ui.announcements.releaseConfirmation')} confirmDisabled={busy} onCancel={() => { if (!writeRef.current) setConfirmation(null) }} onConfirm={confirmPublish} />
+    {leaveRequested ? <AnnouncementDialog title={t('ui.announcementEditor.leaveTitle')} onClose={() => setLeaveRequested(false)}><p>{t('ui.announcementEditor.leaveMessage')}</p><footer>
+      <Button type="button" variant="secondary" onClick={() => setLeaveRequested(false)}>{t('ui.announcementEditor.stay')}</Button>
+      <Button type="button" variant="ghost" disabled={busy || uploading || Boolean(recovery)} onClick={leave}>{t('ui.announcementEditor.discard')}</Button>
+      <Button type="button" disabled={readOnly || busy || uploading || conflict || !restaurantValid || !capabilities} onClick={() => { setLeaveRequested(false); leaveAfterSave.current = true; document.querySelector<HTMLFormElement>('.announcement-editor')?.requestSubmit() }}>{t('ui.announcementEditor.saveAndLeave')}</Button>
+    </footer></AnnouncementDialog> : null}
     <ConfirmDialog isOpen={Boolean(reconcileItem)} title={t('ui.announcements.useExisting')} message={t('ui.announcements.reconcileExplanation')} onCancel={() => setReconcileItem(null)} onConfirm={() => {
       if (!reconcileItem || !storageKey || !recovery || !ownsSession()) return
       try { clearAnnouncementRecovery(storageKey, recovery); recoveryRef.current = null; setRecovery(null); setReconcileItem(null); edit(reconcileItem) } catch { setStorageError(true) }
     }} />
   </main>
 }
-function emptyDraft(): AnnouncementDraft { return { destination: 'InternalLink', restaurantId: null, targetPath: '', roleIds: [5], texts: ['az', 'en', 'ru'].map(language => ({ language: language as 'az' | 'en' | 'ru', title: '', body: '' })), expiresAtUtc: null } }
-function draftOf(item: AdminAnnouncement): AnnouncementDraft { return { destination: item.destination, restaurantId: item.restaurantId, targetPath: item.targetPath, roleIds: [...item.roleIds], texts: item.texts.map(text => ({ ...text })), expiresAtUtc: item.expiresAtUtc } }
+function emptyDraft(): AnnouncementDraft { return { destination: 'InternalLink', restaurantId: null, targetPath: '', roleIds: [5], texts: ['az', 'en', 'ru'].map(language => ({ language: language as 'az' | 'en' | 'ru', title: '', body: '', buttonLabel: null })), expiresAtUtc: null, imageFileId: null } }
+function draftOf(item: AdminAnnouncement): AnnouncementDraft { return { destination: item.destination, restaurantId: item.restaurantId, targetPath: item.targetPath, roleIds: [...item.roleIds], texts: item.texts.map(text => ({ ...text })), expiresAtUtc: item.expiresAtUtc, ...(Object.hasOwn(item, 'imageFileId') ? { imageFileId: item.imageFileId } : {}) } }
 function errorKey(error: unknown) {
   if (!(error instanceof ApiError)) return 'failed'
   const code = String(error.code)

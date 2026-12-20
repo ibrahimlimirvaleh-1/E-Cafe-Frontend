@@ -88,6 +88,47 @@ try {
   for (const responseValue of [{ items: [{ id: 29, name: 'Old' }], hasMore: false, nextAfterId: null }, { items: [{ id: 31, name: 'A' }, { id: 31, name: 'B' }], hasMore: false, nextAfterId: null }, { items: [{ id: 31, name: 'A' }], hasMore: true, nextAfterId: 32 }]) {
     response = responseValue; await assert.rejects(c.announcementApi.restaurants('', 30)); checks++
   }
-  assert.equal(calls.every(call => call.options.cache === 'no-store'), true); checks++
+  const policy = { fileTypeId: 81, maximumBytes: 128, extensions: ['.jpg'], contentTypes: ['image/jpeg'] }
+  response = { roleIds: [1, 2, 3, 4, 5, 6], maximumTargetPathLength: 2048, maximumTitleLength: 120, maximumBodyLength: 600, maximumButtonLabelLength: 120, image: policy }
+  assert.deepEqual(await c.announcementApi.capabilities(), response); checks++
+  for (const image of [{ ...policy, fileTypeId: 0 }, { ...policy, extensions: ['.svg'] }, { ...policy, contentTypes: ['text/html'] }, { ...policy, maximumBytes: 0 }]) {
+    response = { ...response, image }; await assert.rejects(c.announcementApi.capabilities()); checks++
+  }
+  for (const buttonLabel of [null, '', 'Read reviews', 'Рассмотреть отзывы']) {
+    const extra = { ...internal, imageFileId: 91, imageUrl: '/api/v1/admin/announcements/1/image?version=1', texts: texts.map(t => ({ ...t, buttonLabel })) }
+    assert.deepEqual(c.parseAdminAnnouncement(extra), extra); checks++
+    const parsed = c.parseAnnouncementDraft(extra)
+    assert.equal(parsed.imageFileId, 91); checks++
+    assert.equal(parsed.texts.every(t => Object.hasOwn(t, 'buttonLabel')), true); checks++
+    assert.equal(Object.hasOwn(parsed, 'imageUrl'), false); checks++
+  }
+  for (const imageUrl of ['https://evil.test/image', '/api/v1/admin/announcements/2/image?version=1', '/api/v1/admin/announcements/1/image?version=2', '/api/v1/files/91/view']) {
+    assert.throws(() => c.parseAdminAnnouncement({ ...internal, imageUrl })); checks++
+  }
+  for (const buttonLabel of ['x'.repeat(121), '<script>bad</script>', 12, 'line\nbreak', 'tab\tlabel', 'control\u0085label']) { assert.throws(() => c.parseAdminAnnouncement({ ...internal, texts: texts.map(t => ({ ...t, buttonLabel })) })); checks++ }
+  assert.equal(Object.hasOwn(c.parseAnnouncementDraft(internal), 'imageFileId'), false); checks++
+  assert.equal(c.parseAnnouncementDraft(internal).texts.some(t => Object.hasOwn(t, 'buttonLabel')), false); checks++
+  const oldIntent = c.saveAnnouncementRecovery('old-omitted-media', value)
+  assert.equal(JSON.stringify(c.readAnnouncementRecovery('old-omitted-media')), JSON.stringify(oldIntent)); checks++
+  assert.equal(Object.hasOwn(oldIntent.draft, 'imageFileId'), false); checks++
+  response = { id: 91 }
+  assert.equal(await c.announcementApi.upload(new File(['test'], 'image.jpg', { type: 'image/jpeg' }), policy, new AbortController().signal), 91); checks++
+  assert.ok(calls.at(-1).url.endsWith('/api/v1/file/upload')); checks++
+  assert.equal(calls.at(-1).options.body.get('FileTypeId'), '81'); checks++
+  assert.equal(calls.at(-1).options.body.get('File').name, 'image.jpg'); checks++
+  const uploadCount = calls.length
+  for (const file of [new File(['bad'], 'bad.svg', { type: 'image/svg+xml' }), new File(['x'.repeat(129)], 'large.jpg', { type: 'image/jpeg' })]) { await assert.rejects(c.announcementApi.upload(file, policy, new AbortController().signal)); checks++ }
+  assert.equal(calls.length, uploadCount); checks++
+  response = { id: '91' }
+  await assert.rejects(c.announcementApi.upload(new File(['test'], 'image.jpg', { type: 'image/jpeg' }), policy, new AbortController().signal)); checks++
+  const changed = { ...internal, texts: texts.map(t => ({ ...t, buttonLabel: 'Custom label' })), imageFileId: 91 }
+  response = internal
+  await assert.rejects(c.announcementApi.save(c.parseAnnouncementDraft(changed), internal)); checks++
+  response = { ...changed, imageUrl: '/api/v1/admin/announcements/1/image?version=1' }
+  assert.equal((await c.announcementApi.save(c.parseAnnouncementDraft(changed), internal)).imageFileId, 91); checks++
+  const clear = { ...changed, imageFileId: null, texts: texts.map(t => ({ ...t, buttonLabel: null })) }
+  response = { ...clear, imageUrl: null }
+  assert.equal((await c.announcementApi.save(c.parseAnnouncementDraft(clear), changed)).imageFileId, null); checks++
+  assert.equal(calls.filter(call => !call.url.endsWith('/file/upload')).every(call => call.options.cache === 'no-store'), true); checks++
 } finally { globalThis.fetch = originalFetch; delete globalThis.sessionStorage }
 console.log(`PASS ${checks} internal path, audience, legacy, recovery and mocked HTTP contract checks; no real API/backend claim`)
