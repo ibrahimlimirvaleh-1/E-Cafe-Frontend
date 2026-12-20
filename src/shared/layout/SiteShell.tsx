@@ -10,10 +10,11 @@ import { WorkspaceSwitcher } from './WorkspaceSwitcher'
 import { LanguageSwitcher } from './LanguageSwitcher'
 import { useTranslation } from 'react-i18next'
 import { HolidayPublicProvider } from '../../features/holidayAppearance/HolidayPublicProvider'
+import { CustomerFeedbackProvider } from '../../features/customerFeedback/CustomerFeedbackProvider'
 
 export function SiteShell() {
   const { pathname } = useLocation()
-  return <HolidayPublicProvider active={pathname === '/'}><SiteShellContent /></HolidayPublicProvider>
+  return <HolidayPublicProvider active={pathname === '/'}><CustomerFeedbackProvider><SiteShellContent /></CustomerFeedbackProvider></HolidayPublicProvider>
 }
 
 function SiteShellContent() {

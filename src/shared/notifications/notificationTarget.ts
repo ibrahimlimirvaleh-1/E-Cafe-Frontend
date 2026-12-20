@@ -2,6 +2,7 @@ import type { NotificationItem } from '../../entities/types'
 import { RoleIds, isInRole } from '../auth/authz'
 import type { CurrentUser } from '../auth/jwt'
 import { canAccessAdminModule } from '../config/adminPermissions'
+import { platformFeedbackAccess } from '../../features/customerFeedback/feedbackAccess'
 
 function parsePayload(payloadJson?: string) {
   if (!payloadJson) {
@@ -34,6 +35,15 @@ export function getNotificationTarget(notification: NotificationItem, user?: Cur
   const payloadRestaurantId = valueAsString(payload.restaurantId || payload.RestaurantId)
   const notificationRestaurantId = valueAsString(notification.restaurantId)
   const restaurantId = payloadRestaurantId || notificationRestaurantId
+
+  if (notification.typeId === 40 || notification.relatedEntityType?.toLowerCase() === 'feedbackthread' || notification.typeName?.toLowerCase() === 'feedbackupdated') {
+    const positiveId = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 2147483647
+    if (notification.relatedEntityType?.toLowerCase() !== 'feedbackthread' || !positiveId(payload.threadId) || String(notification.relatedEntityId) !== String(payload.threadId) || !(payload.restaurantId === null || positiveId(payload.restaurantId)) || notificationRestaurantId && notificationRestaurantId !== payloadRestaurantId) return ''
+    if (payload.feedbackTarget === 'customer' && user?.roleId === '5') return `/requests?threadId=${payload.threadId}`
+    if (payload.feedbackTarget === 'manager' && positiveId(payload.restaurantId) && user?.roleId === '3' && user.permissions.some(permission => permission === 'ManageCustomerFeedback' || permission === '34') && user.profiles.some(profile => profile.restaurantId === String(payload.restaurantId) && profile.roleId === '3' && profile.isActive !== false)) return `/admin/customer-requests?restaurantId=${payload.restaurantId}&threadId=${payload.threadId}`
+    if (payload.feedbackTarget === 'support' && payload.restaurantId === null && platformFeedbackAccess(user, user?.roleId)) return `/admin/support-requests?threadId=${payload.threadId}`
+    return ''
+  }
 
   if (notification.typeId === 39 || notification.typeName?.toLowerCase() === 'restaurantcampaignpublished' || notification.relatedEntityType?.toLowerCase() === 'campaignpublication') {
     const positive = (value: unknown) => typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 2147483647

@@ -67,6 +67,8 @@ const ConfirmationPage = lazyRoute(() => import('../pages/customer/ConfirmationP
 const CustomerMobileDownloadPage = lazyRoute(() => import('../pages/customer/CustomerMobileDownloadPage').then(module => ({ default: module.CustomerMobileDownloadPage })))
 const MenuSelectionPage = lazyRoute(() => import('../pages/customer/MenuSelectionPage').then(module => ({ default: module.MenuSelectionPage })))
 const NotificationsPage = lazyRoute(() => import('../pages/customer/NotificationsPage').then(module => ({ default: module.NotificationsPage })))
+const CustomerRequestsPage = lazyRoute(() => import('../pages/customer/CustomerRequestsPage'))
+const StaffFeedbackPage = lazyRoute(() => import('../pages/admin/StaffFeedbackPage'))
 const MyReservationsPage = lazyRoute(() => import('../pages/customer/MyReservationsPage').then(module => ({ default: module.MyReservationsPage })))
 const MyOrdersPage = lazyRoute(() => import('../pages/customer/MyOrdersPage').then(module => ({ default: module.MyOrdersPage })))
 const ProfilePage = lazyRoute(() => import('../pages/customer/ProfilePage').then(module => ({ default: module.ProfilePage })))
@@ -155,6 +157,7 @@ export function AppRouter() {
         <Route path="reserve/menu" element={<CustomerOnly><MenuSelectionPage /></CustomerOnly>} />
         <Route path="confirmation" element={<CustomerOnly><ConfirmationPage /></CustomerOnly>} />
         <Route path="mobile-app" element={<CustomerOnly><CustomerMobileDownloadPage /></CustomerOnly>} />
+        <Route path="requests" element={<CustomerOnly><CustomerRequestsPage /></CustomerOnly>} />
         <Route path="tracking/:token" element={<CustomerOnly><TrackingPage /></CustomerOnly>} />
         <Route
           path="notifications"
@@ -207,6 +210,9 @@ export function AppRouter() {
         }
       >
         <Route index element={<AdminDashboardEntry />} />
+        <Route path="customer-requests" element={<RequireAuth allowedRoleIds={[RoleIds.Manager]}><StaffFeedbackPage audience="manager" /></RequireAuth>} />
+        <Route path="support-requests" element={<RequireAuth allowedRoleIds={[RoleIds.PlatformAdmin]}><StaffFeedbackPage audience="support" /></RequireAuth>} />
+        <Route path="restaurant-requests" element={<RequireAuth allowedRoleIds={[RoleIds.PlatformAdmin]}><StaffFeedbackPage audience="oversight" /></RequireAuth>} />
         <Route path="restaurant-reviews" element={<ReviewAccessGuard mode="admin"><RestaurantReviewModerationPage /></ReviewAccessGuard>} />
         <Route path="appearance/holiday" element={<RequireAuth allowedRoleIds={[RoleIds.PlatformAdmin]}><Suspense fallback={null}><HolidayAppearancePage /></Suspense></RequireAuth>} />
         <Route path="announcements" element={<RequireAuth allowedRoleIds={[RoleIds.PlatformAdmin]}><AnnouncementsPage /></RequireAuth>} />

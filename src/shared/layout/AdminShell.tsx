@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next'
 import { managerReviewAccess, moderationReviewAccess } from '../../features/restaurantReviews/reviewAccess'
 import { getUserFromToken } from '../auth/jwt'
 import { getAccessToken } from '../auth/tokenStorage'
+import { managerFeedbackAccess, platformFeedbackAccess } from '../../features/customerFeedback/feedbackAccess'
 
 const outboxAdminModule = {
   permissionKey: 'audit-logs',
@@ -192,6 +193,8 @@ export function AdminShell() {
           {isProfileVerified && user?.restaurantId && managerReviewAccess(user, Number(user.restaurantId)) ? <NavLink to={`/restaurants/${user.restaurantId}#restaurant-reviews`} {...navLabel(t('ui.restaurantReviews.manage'))}><MessageSquare size={18} aria-hidden="true" /><span className="admin-nav-label">{t('ui.restaurantReviews.manage')}</span></NavLink> : null}
           {isPlatformAdmin ? <NavLink to="/admin/appearance/holiday" {...navLabel(t('ui.holiday.appearance'))}><Paintbrush size={18} aria-hidden="true" /><span className="admin-nav-label">{t('ui.holiday.appearance')}</span></NavLink> : null}
           {isPlatformAdmin ? <NavLink to="/admin/announcements" {...navLabel(t('ui.announcements.management'))}><Megaphone size={18} aria-hidden="true" /><span className="admin-nav-label">{t('ui.announcements.management')}</span></NavLink> : null}
+          {isProfileVerified && user?.restaurantId && managerFeedbackAccess(user, Number(user.restaurantId)) ? <NavLink to={`/admin/customer-requests?restaurantId=${user.restaurantId}`} {...navLabel(t('ui.feedback.managerInbox'))}><MessageSquare size={18} aria-hidden="true" /><span className="admin-nav-label">{t('ui.feedback.managerInbox')}</span></NavLink> : null}
+          {isProfileVerified && platformFeedbackAccess(user, getUserFromToken(getAccessToken())?.roleId) ? <><NavLink to="/admin/support-requests" {...navLabel(t('ui.feedback.supportInbox'))}><MessageSquare size={18} aria-hidden="true" /><span className="admin-nav-label">{t('ui.feedback.supportInbox')}</span></NavLink><NavLink to="/admin/restaurant-requests" {...navLabel(t('ui.feedback.oversight'))}><MessageSquare size={18} aria-hidden="true" /><span className="admin-nav-label">{t('ui.feedback.oversight')}</span></NavLink></> : null}
         </nav>
         <button
           type="button"
