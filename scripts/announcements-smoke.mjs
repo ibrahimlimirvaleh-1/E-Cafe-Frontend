@@ -13,6 +13,8 @@ const defaultDest = { 1: 'AnnouncementAdmin', 2: 'DashboardReports', 3: 'Invento
 const now = '2026-11-23T10:00:00Z'
 const item = (role, id = 1, version = 1) => ({ id, version, title: `Update ${role}/${id}`, body: `Release for role ${role}.`, destination: defaultDest[role], publishedAtUtc: now })
 const adminItem = (id = 9, version = 1) => ({ id, version, destination: 'CustomerProfile', roleIds: [5], texts: ['az', 'en', 'ru'].map(language => ({ language, title: `Draft ${language}`, body: `Release ${language}` })), createdAtUtc: now, updatedAtUtc: null, publishedAtUtc: null, expiresAtUtc: null, isPublished: false })
+const mediaPolicy = { fileTypeId: 8, maximumBytes: 10485760, extensions: ['.jpg', '.jpeg', '.png', '.webp', '.avif'], contentTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/avif'] }
+const imageBytes = fs.readFileSync(process.env.ANNOUNCEMENT_IMAGE_FIXTURE || 'public/holiday-themes/national.jpg')
 const defer = () => { let resolve; const promise = new Promise(yes => { resolve = yes }); return { promise, resolve } }
 const waitFor = async check => { const until = Date.now() + 10000; while (!check()) { assert.ok(Date.now() < until, 'Mock state not reached'); await new Promise(r => setTimeout(r, 10)) } }
 const json = (route, data, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ data }) })
@@ -21,7 +23,7 @@ const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_P
 let cases = 0, lastContext
 const errors = []
 async function setup({ role = 5, language = 'en', profiles = [1, 5].includes(role) ? [] : [{ restaurantId: 1, restaurantName: 'Restaurant A', roleId: role, isActive: true }], selected, chooser = false, shared = { seen: new Set() } } = {}) {
-  const state = { requests: [], sockets: [], holds: [], feed: null, pendingError: null, ackError: null, ackStatus: 204, loginUser: '84', user: '42', rows: shared.catalog || [adminItem()], adminError: null, capabilities: { roleIds: [1, 2, 3, 4, 5, 6], maximumTargetPathLength: 2048, maximumTitleLength: 120, maximumBodyLength: 600 }, restaurants: [{ id: 1, name: 'Restaurant A' }, { id: 2, name: 'Restaurant B' }], restaurantError: false, adminDrop: null, next: null, hasMore: false, closed: false }
+  const state = { requests: [], sockets: [], holds: [], feed: null, pendingError: null, ackError: null, ackStatus: 204, loginUser: '84', user: '42', rows: shared.catalog || [adminItem()], adminError: null, capabilities: { roleIds: [1, 2, 3, 4, 5, 6], maximumTargetPathLength: 2048, maximumTitleLength: 120, maximumBodyLength: 600, maximumButtonLabelLength: 120, image: mediaPolicy }, restaurants: [{ id: 1, name: 'Restaurant A' }, { id: 2, name: 'Restaurant B' }], restaurantError: false, adminDrop: null, next: null, hasMore: false, closed: false, imageError: false, uploadError: false, imageId: 91 }
   const profile = id => ({ userId: id, name: id === '84' ? 'Fresh' : 'Current', surname: 'User', email: `user${id}@example.com`, phone: '+994501234567', roleId: id === '84' ? 5 : role, isActive: true, profiles: id === '84' ? [] : profiles })
   const jwt = id => `header.${Buffer.from(JSON.stringify({ ...profile(id), sessionId: 'announcement-smoke-session', sessionVersion: 1, roleId: String(id === '84' ? 5 : role), restaurantId: profiles[0]?.restaurantId, restaurantIds: profiles.map(p => String(p.restaurantId)), restaurantRoles: profiles.map(p => `${p.restaurantId}:${p.roleId}`), permissions: [] })).toString('base64url')}.signature`
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' })
@@ -32,6 +34,7 @@ async function setup({ role = 5, language = 'en', profiles = [1, 5].includes(rol
     window.addEventListener('unhandledrejection', e => window.__unhandled.push(String(e.reason)))
   }, { language, selected, chooser, profiles })
   const page = await context.newPage()
+  page.on('dialog', dialog => dialog.accept())
   page.on('pageerror', e => errors.push(e.message))
   await page.routeWebSocket('**/hubs/user-events*', socket => {
     const c = { socket, ready: false, closed: false }; state.sockets.push(c)
@@ -46,15 +49,25 @@ async function setup({ role = 5, language = 'en', profiles = [1, 5].includes(rol
     if (p.startsWith('/api/v1/')) {
       let uid = state.user; try { uid = String(JSON.parse(Buffer.from(req.headers().authorization.split('.')[1], 'base64url').toString()).userId) } catch {}
       const activeRole = Number(req.headers()['x-active-role-id'] || (uid === '84' ? 5 : role)), restaurantId = req.headers()['x-active-restaurant-id'] ? Number(req.headers()['x-active-restaurant-id']) : null
-      const record = { path: p, url: req.url(), method: req.method(), body: req.postData(), role: activeRole, restaurantId, uid, headers: req.headers() }; state.requests.push(record)
+      const record = { path: p, url: req.url(), method: req.method(), body: p === '/api/v1/file/upload' ? null : req.postData(), role: activeRole, restaurantId, uid, headers: req.headers() }; state.requests.push(record)
       const h = state.holds.find(h => !h.used && h.match(record)), snapshot = profile(uid)
-      const catalogItems = shared.catalog?.filter(row => row.isPublished && row.roleIds.includes(activeRole) && (!row.restaurantId || [1, 5].includes(activeRole) || row.restaurantId === restaurantId)).map(row => ({ id: row.id, version: row.version, title: row.texts.find(t => t.language === language).title, body: row.texts.find(t => t.language === language).body, destination: row.destination, restaurantId: row.restaurantId ?? null, targetPath: row.targetPath ?? null, publishedAtUtc: row.publishedAtUtc }))
+      const catalogItems = shared.catalog?.filter(row => row.isPublished && row.roleIds.includes(activeRole) && (!row.restaurantId || [1, 5].includes(activeRole) || row.restaurantId === restaurantId)).map(row => ({ id: row.id, version: row.version, title: row.texts.find(t => t.language === language).title, body: row.texts.find(t => t.language === language).body, buttonLabel: row.texts.find(t => t.language === language).buttonLabel ?? null, imageUrl: row.imageFileId ? `/api/v1/announcements/${row.id}/image?version=${row.version}` : null, destination: row.destination, restaurantId: row.restaurantId ?? null, targetPath: row.targetPath ?? null, publishedAtUtc: row.publishedAtUtc }))
       const feed = structuredClone(state.feed || { roleId: activeRole, restaurantId: activeRole === 5 ? null : restaurantId, items: (catalogItems || [item(activeRole), item(activeRole, 2), item(activeRole, 3)]).filter(i => !shared.seen.has(`${uid}:${activeRole}:${i.id}:${i.version}`)).slice(0, 3), hasMore: !catalogItems })
       const pe = state.pendingError, ae = state.ackError
       if (h) { h.used = true; h.started.resolve(); await h.release.promise; h.released.resolve() }
       if (p === '/api/v1/user/refresh') return state.closed && state.user === '42' ? problem(route, 'SessionInvalid', 401) : json(route, { accessToken: jwt(state.user) })
       if (p === '/api/v1/user/login') { state.user = state.loginUser; return json(route, { accessToken: jwt(state.user) }) }
       if (p === '/api/v1/profile') return json(route, snapshot)
+      if (p === '/api/v1/file/upload') {
+        if (role !== 1 || uid !== '42') return problem(route, 'AccessDenied', 403)
+        if (state.uploadError) return problem(route, 'UploadFailed', 400)
+        assert.ok(req.postData().includes('name="FileTypeId"'))
+        return json(route, { id: state.imageId })
+      }
+      if (/^\/api\/v1\/(admin\/)?announcements\/\d+\/image$/.test(p) || /^\/api\/v1\/files\/\d+\/view$/.test(p)) {
+        if (state.imageError || uid !== '42') return problem(route, 'AnnouncementNotFound', 404)
+        return route.fulfill({ status: 200, contentType: 'image/jpeg', body: imageBytes })
+      }
       if (p === '/api/v1/profile/account-deletion') {
         if (req.method() === 'GET') return json(route, { canDelete: true, blockers: [] })
         assert.deepEqual(JSON.parse(record.body), { currentPassword: 'CombinedPassword1!', confirm: true })
@@ -95,7 +108,10 @@ async function setup({ role = 5, language = 'en', profiles = [1, 5].includes(rol
         const row = req.method() === 'PUT' ? state.rows.find(r => r.id === id) : { ...adminItem(10), version: 0 }
         if (req.method() === 'PUT' && body.expectedVersion !== row.version) return problem(route, 5202, 409)
         if (row.isPublished) return problem(route, 5203, 409)
-        Object.assign(row, body, { version: row.version + 1 }); delete row.expectedVersion
+        const nextTexts = body.texts.map(text => ({ ...text, buttonLabel: Object.hasOwn(text, 'buttonLabel') ? text.buttonLabel : row.texts?.find(old => old.language === text.language)?.buttonLabel ?? null }))
+        Object.assign(row, body, { texts: nextTexts, version: row.version + 1 }); delete row.expectedVersion
+        row.imageFileId ??= null
+        row.imageUrl = row.imageFileId ? `/api/v1/admin/announcements/${row.id}/image?version=${row.version}` : null
         if (req.method() === 'PUT') row.updatedAtUtc = now
         if (req.method() === 'POST') state.rows.unshift(row)
         if (state.adminDrop === 'after') { state.adminDrop = null; return route.abort() }
@@ -113,7 +129,7 @@ async function setup({ role = 5, language = 'en', profiles = [1, 5].includes(rol
     if (!file.startsWith(dist) || !fs.existsSync(file)) return route.fulfill({ status: 404, body: '' })
     return route.fulfill({ status: 200, body: fs.readFileSync(file), contentType: { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }[path.extname(file)] || 'application/octet-stream' })
   })
-  return lastContext = { page, state, context, shared, t: k => catalogs[language][`ui.announcements.${k}`],
+  return lastContext = { page, state, context, shared, t: k => catalogs[language][`ui.announcements.${k}`], e: k => catalogs[language][`ui.announcementEditor.${k}`],
     hold(match) { const h = { match, used: false, started: defer(), release: defer(), released: defer() }; state.holds.push(h); return h },
     async open(route = '/notifications') { await page.goto(origin + route); await page.locator('.user-pill').waitFor(); await waitFor(() => state.sockets.some(s => s.ready)) },
     async go(route) { await page.evaluate(route => { history.pushState({ key: String(Math.random()) }, '', route); dispatchEvent(new PopStateEvent('popstate')) }, route) },
@@ -126,6 +142,16 @@ const pending = c => c.state.requests.filter(r => r.path === '/api/v1/announceme
 const receipts = c => c.state.requests.filter(r => r.path.endsWith('/acknowledge'))
 const panel = c => c.page.locator('.announcement-panel')
 async function tick(c) { await c.page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))) }
+const restaurantField = c => c.page.locator('.announcement-editor-section').nth(1).locator('.announcement-restaurant-field')
+const restaurantTrigger = c => restaurantField(c).getByRole('combobox')
+async function chooseRestaurant(c, id) {
+  await restaurantTrigger(c).click()
+  await c.page.locator(`dialog [data-restaurant-id="${id}"]`).click()
+}
+async function chooseLink(c, destination = 'CustomerProfile') {
+  await c.page.getByLabel(c.e('linkDestination'), { exact: true }).selectOption(destination)
+}
+async function openReview(c) { await c.page.getByRole('button', { name: c.e('prepare'), exact: true }).click() }
 try {
   for (const role of [1, 2, 3, 4, 5, 6]) {
     const c = await setup({ role }); await c.open();
@@ -251,11 +277,13 @@ try {
       await c.page.screenshot({ path: path.join(output, `announcement-admin-${language}-${width}-${theme}.png`), animations: 'disabled', fullPage: true })
     }
     await form.locator('input[data-announcement-title]').fill('Updated AZ')
+    await openReview(c)
     assert.equal(await form.getByRole('button', { name: c.t('publish'), exact: true }).isDisabled(), true)
     await form.getByRole('button', { name: c.t('saveDraft'), exact: true }).click()
     await c.page.getByText(c.t('version').replace('{{version}}', '2'), { exact: true }).waitFor()
     await form.getByRole('button', { name: c.t('publish'), exact: true }).click(); await c.page.locator('.confirm-dialog .ui-button-primary').click()
     await form.getByRole('button', { name: c.t('unpublish'), exact: true }).waitFor()
+    await form.getByRole('button', { name: c.e('backToEdit'), exact: true }).click()
     assert.equal(await form.locator('input[data-announcement-title]').isDisabled(), true)
     await form.getByRole('button', { name: c.t('unpublish'), exact: true }).click(); await c.page.locator('.confirm-dialog .ui-button-danger').click()
     await form.getByRole('button', { name: c.t('saveDraft'), exact: true }).waitFor()
@@ -265,13 +293,13 @@ try {
   }
   {
     const c = await setup({ role: 1 }); await c.open('/admin/announcements'); await c.page.getByRole('button', { name: c.t('new'), exact: true }).click()
-    await c.page.locator('[data-announcement-path]').fill('/account')
+    await chooseLink(c)
     await c.page.locator('.announcement-editor').getByRole('button', { name: c.t('saveDraft'), exact: true }).click()
     await c.page.getByText(c.t('saved'), { exact: true }).waitFor()
     const saved = c.state.requests.find(r => r.path === '/api/v1/admin/announcements' && r.method === 'POST')
     assert.equal(JSON.parse(saved.body).texts.every(t => t.title === '' && t.body === ''), true, 'Incomplete drafts may be saved')
-    await c.page.getByRole('button', { name: c.t('publish'), exact: true }).click(); await c.page.locator('.confirm-dialog .ui-button-primary').click()
-    await c.page.getByText(c.t('required'), { exact: true }).waitFor()
+    await openReview(c)
+    await c.page.getByRole('alert').getByText(c.e('invalidFields'), { exact: true }).waitFor()
     assert.equal(c.state.requests.some(r => r.path.endsWith('/publish')), false)
     await c.close(); cases += 1
   }
@@ -345,8 +373,8 @@ try {
   {
     const shared = { seen: new Set(), catalog: [adminItem()] }, admin = await setup({ role: 1, shared })
     await admin.open('/admin/announcements'); await admin.page.getByRole('button', { name: admin.t('edit'), exact: true }).click()
-    const publish = async () => { await admin.page.getByRole('button', { name: admin.t('publish'), exact: true }).click(); await admin.page.locator('.confirm-dialog .ui-button-primary').click(); await admin.page.getByRole('button', { name: admin.t('unpublish'), exact: true }).waitFor() }
-    const unpublish = async () => { await admin.page.getByRole('button', { name: admin.t('unpublish'), exact: true }).click(); await admin.page.locator('.confirm-dialog .ui-button-danger').click(); await admin.page.getByRole('button', { name: admin.t('saveDraft'), exact: true }).waitFor() }
+    const publish = async () => { if (await admin.page.getByRole('button', { name: admin.e('prepare'), exact: true }).count()) await openReview(admin); await admin.page.getByRole('button', { name: admin.t('publish'), exact: true }).click(); await admin.page.locator('.confirm-dialog .ui-button-primary').click(); await admin.page.getByRole('button', { name: admin.t('unpublish'), exact: true }).waitFor() }
+    const unpublish = async () => { await admin.page.getByRole('button', { name: admin.t('unpublish'), exact: true }).click(); await admin.page.locator('.confirm-dialog .ui-button-danger').click(); await admin.page.getByRole('button', { name: admin.t('saveDraft'), exact: true }).waitFor(); await admin.page.getByRole('button', { name: admin.e('backToEdit'), exact: true }).click() }
     await publish()
     const first = await setup({ shared }); await first.open(); await panel(first).getByText('Draft en', { exact: true }).waitFor(); await panel(first).getByRole('button', { name: first.t('dismiss'), exact: true }).click(); await panel(first).waitFor({ state: 'detached' }); await first.close()
     await unpublish(); await publish()
@@ -444,10 +472,10 @@ try {
     recheck.release.resolve(); await recheck.released.promise
     if (missing) {
       await c.page.getByText(c.t('restaurantUnavailable').replace('{{id}}', '2'), { exact: true }).waitFor()
-      assert.equal(await c.page.getByLabel(c.t('restaurant'), { exact: true }).inputValue(), '2')
+      assert.equal(await restaurantTrigger(c).getAttribute('data-selected-id'), '2')
       assert.equal(await submit.isDisabled(), true, 'The old positive validation cannot enable an unavailable restaurant')
       c.state.restaurants.push({ id: 2, name: 'Restaurant B' })
-      await c.page.locator('.announcement-restaurant-field').getByRole('button', { name: c.t('refresh'), exact: true }).click()
+      await restaurantField(c).getByRole('button', { name: c.t('refresh'), exact: true }).click()
     }
     await c.page.waitForFunction(() => !document.querySelector('.announcement-editor button[type=submit]').disabled)
     assert.equal(await c.page.locator('[data-announcement-title]').inputValue(), 'Latest same-restaurant text')
@@ -458,26 +486,28 @@ try {
     assert.equal(c.state.rows[0].texts[0].title, 'Saved after same-restaurant conflict')
     await c.close(); cases++
   }
-  const beginNew = async c => { await c.open('/admin/announcements'); await c.page.getByRole('button', { name: c.t('new'), exact: true }).click(); await c.page.locator('[data-announcement-path]').fill('/account') }
+  const beginNew = async c => { await c.open('/admin/announcements'); await c.page.getByRole('button', { name: c.t('new'), exact: true }).click(); await chooseLink(c) }
   {
     const c = await setup({ role: 1 }), sameName = 'A restaurant with the same very long branch name '.repeat(4)
     c.state.restaurants = [{ id: 1, name: sameName }, { id: 2, name: sameName }]
     await beginNew(c)
-    const select = c.page.getByLabel(c.t('restaurant'), { exact: true }), field = c.page.locator('.announcement-restaurant-field')
-    await select.locator('option[value="2"]').waitFor({ state: 'attached' })
-    assert.equal(await select.locator('option[value="1"]').textContent(), sameName + ' (#1)')
-    assert.equal(await select.locator('option[value="2"]').textContent(), sameName + ' (#2)')
-    assert.equal(await select.locator('option[value=""]').textContent(), c.t('allRestaurants'))
-    assert.equal(await select.locator('option[value="0"]').count(), 0)
+    const select = restaurantTrigger(c), field = restaurantField(c)
+    await select.click()
+    await c.page.locator('dialog [data-restaurant-id="2"]').waitFor()
+    assert.equal(await c.page.locator('dialog [data-restaurant-id="1"]').textContent(), sameName + ' (#1)')
+    assert.equal(await c.page.locator('dialog [data-restaurant-id="2"]').textContent(), sameName + ' (#2)')
+    assert.equal(await c.page.locator('dialog [data-restaurant-id=""]').textContent(), c.t('allRestaurants'))
+    assert.equal(await c.page.locator('dialog [data-restaurant-id="0"]').count(), 0)
+    await c.page.keyboard.press('Escape')
     assert.equal(await field.locator('.announcement-restaurant-id').count(), 0, 'Global context has no fake numeric ID')
     for (const id of ['2', '1']) {
-      await select.selectOption(id)
+      await chooseRestaurant(c, id)
       await c.page.waitForFunction(() => !document.querySelector('.announcement-editor button[type=submit]').disabled)
-      assert.equal(await select.inputValue(), id)
+      assert.equal(await select.getAttribute('data-selected-id'), id)
       assert.equal(await field.locator('.announcement-restaurant-id').innerText(), c.t('restaurantReference').replace('{{id}}', id))
       assert.ok(c.state.requests.some(r => r.path.endsWith('/announcements/restaurants/' + id)))
     }
-    assert.equal(await c.page.locator('[data-announcement-path]').inputValue(), '/account', 'Displaying an ID never rewrites the link')
+    assert.equal(await c.page.getByLabel(c.e('linkDestination'), { exact: true }).inputValue(), 'CustomerProfile', 'Displaying an ID never rewrites the link')
     for (const [width, theme] of [[1440, 'light'], [320, 'dark']]) {
       await c.page.setViewportSize({ width, height: 1000 }); await c.page.evaluate(theme => document.documentElement.dataset.theme = theme, theme)
       await field.scrollIntoViewIfNeeded()
@@ -485,58 +515,60 @@ try {
       assert.equal(await field.locator('.announcement-restaurant-id').isVisible(), true)
       await c.page.screenshot({ path: path.join(output, `restaurant-id-${width}-${theme}.png`), fullPage: true, animations: 'disabled' })
     }
-    await select.selectOption('')
+    await chooseRestaurant(c, '')
     assert.equal(await field.locator('.announcement-restaurant-id').count(), 0)
     assert.equal(adminWrites(c).length, 0)
     await c.close(); cases++
   }
   {
     const c = await setup({ role: 1 }); await beginNew(c)
-    await c.page.getByLabel(c.t('restaurant'), { exact: true }).selectOption('2')
+    await chooseRestaurant(c, '2')
     await c.page.waitForFunction(() => !document.querySelector('.announcement-editor button[type=submit]').disabled)
+    await chooseLink(c, 'CustomerOrders')
     for (const role of ['3', '4']) await c.page.locator(`.announcement-audience input[value="${role}"]`).check()
-    await c.page.locator('[data-announcement-path]').fill('/admin/a-new-feature?tab=summary#updates')
     await c.page.locator('.announcement-editor button[type=submit]').click(); await c.page.getByText(c.t('saved'), { exact: true }).waitFor()
     const body = JSON.parse(adminWrites(c)[0].body)
-    assert.equal(body.destination, 'InternalLink'); assert.equal(body.restaurantId, 2); assert.equal(body.targetPath, '/admin/a-new-feature?tab=summary#updates'); assert.deepEqual(body.roleIds, [5, 3, 4])
+    assert.equal(body.destination, 'InternalLink'); assert.equal(body.restaurantId, 2); assert.equal(body.targetPath, '/orders'); assert.deepEqual(body.roleIds, [5, 3, 4])
     assert.equal(Object.hasOwn(body, 'nonce'), false, 'Local recovery identity is not a server idempotency contract')
     await c.close(); cases++
   }
   {
     const c = await setup({ role: 1 }); await beginNew(c)
-    for (const path of ['https://evil.test', '/x?next=javascript:bad', '/%5cevil.test']) {
-      await c.page.locator('[data-announcement-path]').fill(path); await c.page.locator('.announcement-editor button[type=submit]').click()
-      await c.page.getByText(c.t('invalidPath'), { exact: true }).waitFor(); assert.equal(await c.page.locator('[data-announcement-path]').evaluate(el => el === document.activeElement), true)
-      assert.equal(adminWrites(c).length, 0)
-    }
+    assert.equal(await c.page.locator('input[data-announcement-path]').count(), 0, 'Raw path entry is not exposed')
+    await c.page.getByLabel(c.e('linkDestination'), { exact: true }).selectOption('restaurant')
+    await c.page.locator('.announcement-editor button[type=submit]').click()
+    await c.page.getByText(c.t('invalidPath'), { exact: true }).waitFor()
+    assert.equal(adminWrites(c).length, 0)
     await c.close(); cases++
   }
   {
     const c = await setup({ role: 1 }); c.state.rows = [internalRow({ isPublished: false })]
     c.state.restaurants = Array.from({ length: 90 }, (_, i) => ({ id: i + 1, name: 'Restaurant ' + (i + 1) }))
     await c.open('/admin/announcements'); await c.page.getByRole('button', { name: c.t('edit'), exact: true }).click()
-    const select = c.page.getByLabel(c.t('restaurant'), { exact: true })
+    const select = restaurantTrigger(c)
     await c.page.waitForFunction(() => !document.querySelector('.announcement-editor button[type=submit]').disabled)
-    assert.equal(await select.inputValue(), '88'); assert.ok(c.state.requests.some(r => r.path.endsWith('/restaurants/88')))
-    assert.equal(await select.locator('option:checked').textContent(), 'Restaurant 88 (#88)', 'Selected-by-ID detail includes the authoritative ID outside the current page')
-    assert.equal(await select.locator('option[value="1"]').textContent(), 'Restaurant 1 (#1)')
+    assert.equal(await select.getAttribute('data-selected-id'), '88'); assert.ok(c.state.requests.some(r => r.path.endsWith('/restaurants/88')))
+    assert.equal(await select.innerText(), 'Restaurant 88 (#88)', 'Selected-by-ID detail includes the authoritative ID outside the current page')
+    await select.click()
+    assert.equal(await c.page.locator('dialog [data-restaurant-id="1"]').textContent(), 'Restaurant 1 (#1)')
     assert.equal(await c.page.locator('.announcement-restaurant-id').innerText(), c.t('restaurantReference').replace('{{id}}', '88'))
     await c.page.getByRole('button', { name: c.t('moreRestaurants'), exact: true }).click(); await waitFor(() => c.state.requests.some(r => r.url.endsWith('afterId=30')))
     await c.page.getByRole('searchbox', { name: c.t('restaurantSearch') }).fill('Restaurant 2'); await c.page.getByRole('searchbox', { name: c.t('restaurantSearch') }).press('Enter')
-    await c.page.waitForFunction(() => document.querySelector('.announcement-restaurant-field select').options.length === 13)
-    assert.equal(await select.inputValue(), '88', 'Search/page changes do not reset selected context to global')
-    assert.equal(await select.locator('option:checked').textContent(), 'Restaurant 88 (#88)')
+    await c.page.waitForFunction(() => document.querySelectorAll('dialog [data-restaurant-id]').length === 13)
+    assert.equal(await select.getAttribute('data-selected-id'), '88', 'Search/page changes do not reset selected context to global')
+    assert.equal(await select.innerText(), 'Restaurant 88 (#88)')
+    await c.page.keyboard.press('Escape')
     assert.equal(adminWrites(c).length, 0); await c.close(); cases++
   }
   {
     const c = await setup({ role: 1 }); c.state.rows = [internalRow({ isPublished: false })]
     await c.open('/admin/announcements'); await c.page.getByRole('button', { name: c.t('edit'), exact: true }).click()
     await c.page.getByText(c.t('restaurantUnavailable').replace('{{id}}', '88'), { exact: true }).waitFor()
-    assert.equal(await c.page.getByLabel(c.t('restaurant'), { exact: true }).inputValue(), '88')
+    assert.equal(await restaurantTrigger(c).getAttribute('data-selected-id'), '88')
     assert.equal(await c.page.locator('.announcement-editor button[type=submit]').isDisabled(), true)
-    await c.page.getByLabel(c.t('restaurant'), { exact: true }).selectOption('')
+    await chooseRestaurant(c, '')
     await c.page.waitForFunction(() => !document.querySelector('.announcement-editor button[type=submit]').disabled)
-    assert.equal(await c.page.getByLabel(c.t('restaurant'), { exact: true }).inputValue(), ''); assert.equal(adminWrites(c).length, 0)
+    assert.equal(await restaurantTrigger(c).getAttribute('data-selected-id'), ''); assert.equal(adminWrites(c).length, 0)
     await c.close(); cases++
   }
   for (const outcome of ['before', 'after']) {
@@ -547,7 +579,7 @@ try {
     assert.equal(adminWrites(c).length, 1); assert.equal(c.state.rows.length, outcome === 'after' ? 2 : 1)
     await c.page.reload(); await c.page.getByText(c.t('unknownWrite'), { exact: true }).waitFor()
     assert.equal(await c.page.locator('.announcement-editor input[data-announcement-title]').inputValue(), 'Preserved unknown draft')
-    assert.equal(await c.page.locator('.announcement-editor button[type=submit]').count(), 0)
+    assert.equal(await c.page.locator('.announcement-editor button[type=submit]').isDisabled(), true)
     await c.page.getByRole('button', { name: c.t('checkRecords'), exact: true }).click()
     await c.page.getByRole('button', { name: c.t('resumeDraft'), exact: true }).click()
     assert.equal(await c.page.locator('.announcement-editor input[data-announcement-title]').inputValue(), 'Preserved unknown draft')
@@ -567,20 +599,21 @@ try {
     await c.open('/admin/announcements')
     const old = c.hold(r => r.path.endsWith('/restaurants/88'))
     await c.page.getByRole('button', { name: c.t('edit'), exact: true }).click(); await old.started.promise
-    await c.page.getByLabel(c.t('restaurant'), { exact: true }).selectOption('2')
+    await chooseRestaurant(c, '2')
     await c.page.waitForFunction(() => !document.querySelector('.announcement-editor button[type=submit]').disabled)
     old.release.resolve(); await old.released.promise; await tick(c)
-    assert.equal(await c.page.getByLabel(c.t('restaurant'), { exact: true }).inputValue(), '2')
+    assert.equal(await restaurantTrigger(c).getAttribute('data-selected-id'), '2')
     assert.equal(adminWrites(c).length, 0)
+    await restaurantTrigger(c).click()
     const stale = c.hold(r => r.path.endsWith('/restaurants') && r.url.includes('search=Restaurant+A'))
     const search = c.page.getByRole('searchbox', { name: c.t('restaurantSearch') })
     await search.fill('Restaurant A'); await search.press('Enter'); await stale.started.promise
     await search.fill('Restaurant B')
     const fresh = c.page.waitForResponse(response => { const url = new URL(response.url()); return url.pathname.endsWith('/announcements/restaurants') && url.searchParams.get('search') === 'Restaurant B' })
     await search.press('Enter'); await fresh
-    await c.page.getByLabel(c.t('restaurant'), { exact: true }).locator('option').filter({ hasText: 'Restaurant B' }).waitFor({ state: 'attached' })
+    await c.page.locator('dialog [role=option]').filter({ hasText: 'Restaurant B' }).waitFor({ state: 'attached' })
     stale.release.resolve(); await stale.released.promise; await tick(c)
-    assert.equal(await c.page.getByLabel(c.t('restaurant'), { exact: true }).locator('option').filter({ hasText: 'Restaurant A' }).count(), 0)
+    assert.equal(await c.page.locator('dialog [role=option]').filter({ hasText: 'Restaurant A' }).count(), 0)
     await c.close(); cases++
   }
   {
@@ -604,23 +637,24 @@ try {
     const c = await setup({ role: 1, language }); await c.open('/admin/announcements')
     await c.page.getByRole('button', { name: c.t('new'), exact: true }).click()
     await c.page.reload(); await c.page.locator('.announcement-editor').waitFor()
-    assert.equal(await c.page.locator('[data-announcement-path]').inputValue(), '', 'Blank new form remains open after refresh')
-    await c.page.getByLabel(c.t('restaurant'), { exact: true }).selectOption('2')
+    assert.equal(await c.page.getByLabel(c.e('linkDestination'), { exact: true }).inputValue(), '', 'Blank new form remains open after refresh')
+    await chooseRestaurant(c, '2')
     await c.page.getByRole('tab', { name: 'RU', exact: true }).click()
     await c.page.locator('[data-announcement-title]').fill('Черновик после обновления')
     await c.page.locator('.announcement-editor textarea').fill('Локальный текст, ещё не отправлен')
-    await c.page.locator('[data-announcement-path]').fill('unfinished path')
+    await chooseLink(c)
     await c.page.locator('.announcement-audience input:checked').uncheck()
+    await c.page.locator('.announcement-extra summary').click()
     await c.page.locator('input[type=datetime-local]').fill('2027-01-03T12:30')
     await c.page.waitForFunction(() => Object.keys(sessionStorage).some(key => key.startsWith('ecafe.announcementEditor.') && JSON.parse(sessionStorage[key]).expiry === '2027-01-03T12:30'))
     await c.page.reload(); await c.page.locator('.announcement-editor').waitFor()
     assert.equal(await c.page.locator('[data-announcement-title]').inputValue(), 'Черновик после обновления')
     assert.equal(await c.page.locator('.announcement-editor textarea').inputValue(), 'Локальный текст, ещё не отправлен')
-    assert.equal(await c.page.locator('[data-announcement-path]').inputValue(), 'unfinished path')
+    assert.equal(await c.page.getByLabel(c.e('linkDestination'), { exact: true }).inputValue(), 'CustomerProfile')
     assert.equal(await c.page.locator('.announcement-audience input:checked').count(), 0)
     assert.equal(await c.page.locator('input[type=datetime-local]').inputValue(), '2027-01-03T12:30')
     assert.equal(await c.page.getByRole('tab', { name: 'RU', exact: true }).getAttribute('aria-selected'), 'true')
-    assert.equal(await c.page.getByLabel(c.t('restaurant'), { exact: true }).inputValue(), '2')
+    assert.equal(await restaurantTrigger(c).getAttribute('data-selected-id'), '2')
     await c.page.locator('.announcement-restaurant-id').getByText(c.t('restaurantReference').replace('{{id}}', '2'), { exact: true }).waitFor()
     assert.equal(adminWrites(c).length, 0, 'Refresh is read-only, not an automatic save')
     for (const width of [1440, 320]) {
@@ -630,6 +664,7 @@ try {
       await c.page.screenshot({ path: path.join(output, `editor-refresh-${language}-${width}.png`), fullPage: true })
     }
     await c.page.getByRole('button', { name: c.t('back'), exact: true }).click()
+    await c.page.getByRole('button', { name: c.e('discard'), exact: true }).click()
     await c.page.waitForFunction(() => !Object.keys(sessionStorage).some(key => key.startsWith('ecafe.announcementEditor.')))
     await c.page.reload(); await c.page.getByRole('button', { name: c.t('new'), exact: true }).waitFor()
     assert.equal(await c.page.locator('.announcement-editor').count(), 0, 'Explicit return to list remains a list on refresh')
@@ -704,7 +739,142 @@ try {
     }
     await c.close(); cases++
   }
+  {
+    const c = await setup({ role: 1 }); await beginNew(c)
+    await chooseRestaurant(c, '1'); await c.page.locator('.announcement-audience input[value="3"]').check()
+    const summary = c.page.locator('.announcement-editor .announcement-audience-summary')
+    assert.ok((await summary.innerText()).includes(c.e('customerAudience')))
+    assert.ok((await summary.innerText()).includes(c.e('staffAudience').replace('{{id}}', '1').replace('{{roles}}', 'Manager')))
+    await chooseLink(c, 'restaurant')
+    await c.page.locator('.announcement-link-builder .announcement-restaurant-trigger').click(); await c.page.locator('dialog [data-restaurant-id="2"]').click()
+    await c.page.getByLabel(c.e('linkSection'), { exact: true }).selectOption('reviews')
+    await c.page.locator('.announcement-editor button[type=submit]').click(); await c.page.getByText(c.t('saved'), { exact: true }).waitFor()
+    const body = JSON.parse(adminWrites(c)[0].body)
+    assert.equal(body.restaurantId, 1); assert.equal(body.targetPath, '/restaurants/2#restaurant-reviews'); assert.deepEqual(body.roleIds, [5, 3])
+    assert.equal(await c.page.locator('input[data-announcement-path]').count(), 0)
+    await c.close(); cases++
+  }
+  {
+    const shared = { seen: new Set(), catalog: [] }, c = await setup({ role: 1, shared }); await beginNew(c)
+    for (const language of ['az', 'en', 'ru']) {
+      await c.page.getByRole('tab', { name: language.toUpperCase(), exact: true }).click()
+      await c.page.locator('[data-announcement-title]').fill('Announcement ' + language); await c.page.locator('[data-announcement-body]').fill('Message ' + language)
+      if (language !== 'en') await c.page.getByLabel(c.e('buttonText'), { exact: true }).fill(language === 'az' ? 'Rəylərə bax' : 'Посмотреть отзывы')
+    }
+    await c.page.getByRole('tab', { name: 'AZ', exact: true }).click()
+    const upload = c.hold(r => r.path === '/api/v1/file/upload')
+    await c.page.locator('[data-announcement-image]').setInputFiles({ name: 'announcement.jpg', mimeType: 'image/jpeg', buffer: imageBytes }); await upload.started.promise
+    assert.equal(await c.page.locator('.announcement-editor button[type=submit]').isDisabled(), true)
+    assert.equal(await c.page.getByRole('button', { name: c.t('preview'), exact: true }).isDisabled(), true)
+    assert.equal(adminWrites(c).length, 0, 'Upload is not a draft save')
+    upload.release.resolve(); await c.page.waitForFunction(() => !document.querySelector('.announcement-editor button[type=submit]').disabled)
+    await c.page.locator('.announcement-composer-aside img.announcement-image').waitFor()
+    assert.equal(await c.page.locator('.announcement-composer-aside img').evaluate(img => img.src.startsWith('blob:')), true)
+    await openReview(c)
+    const publish = c.page.getByRole('button', { name: c.t('publish'), exact: true })
+    assert.equal(await publish.isDisabled(), true)
+    const held = c.hold(r => r.path === '/api/v1/admin/announcements' && r.method === 'POST')
+    await c.page.locator('.announcement-editor button[type=submit]').click({ clickCount: 2 }); await held.started.promise; assert.equal(adminWrites(c).length, 1)
+    held.release.resolve(); await c.page.getByText(c.t('saved'), { exact: true }).waitFor()
+    assert.equal(c.state.requests.some(r => r.path.endsWith('/publish')), false)
+    const saved = JSON.parse(adminWrites(c)[0].body)
+    assert.equal(saved.imageFileId, 91); assert.deepEqual(saved.texts.map(t => t.buttonLabel), ['Rəylərə bax', null, 'Посмотреть отзывы'])
+    await publish.click(); await c.page.locator('.confirm-dialog .ui-button-primary').click(); await c.page.getByRole('button', { name: c.t('unpublish'), exact: true }).waitFor()
+    assert.equal(adminWrites(c).length, 2, 'Save and publish remain separate')
+    for (const language of ['az', 'en', 'ru']) {
+      const consumer = await setup({ language, shared }); await consumer.open(); await panel(consumer).waitFor()
+      const label = language === 'en' ? consumer.t('open') : language === 'az' ? 'Rəylərə bax' : 'Посмотреть отзывы'
+      assert.equal(await panel(consumer).getByRole('button', { name: label, exact: true }).count(), 1)
+      await consumer.page.waitForFunction(() => document.querySelector('.announcement-panel img')?.naturalWidth > 0)
+      assert.equal(await panel(consumer).locator('img').evaluate(img => img.src.startsWith('blob:')), true)
+      assert.equal(consumer.state.requests.filter(r => r.path.endsWith('/image')).length, 1)
+      await consumer.close(); cases++
+    }
+    await c.close(); cases++
+  }
+  for (const failure of ['svg', 'upload', 'disabled-policy']) {
+    const c = await setup({ role: 1 }); if (failure === 'disabled-policy') c.state.capabilities.image = null
+    await beginNew(c)
+    if (failure === 'disabled-policy') assert.equal(await c.page.getByRole('button', { name: c.e('chooseImage'), exact: true }).isDisabled(), true)
+    else {
+      c.state.uploadError = failure === 'upload'
+      await c.page.locator('[data-announcement-image]').setInputFiles({ name: failure === 'svg' ? 'unsafe.svg' : 'photo.jpg', mimeType: failure === 'svg' ? 'image/svg+xml' : 'image/jpeg', buffer: failure === 'svg' ? Buffer.from('<svg/>') : imageBytes })
+      await c.page.getByText(c.e('uploadFailed'), { exact: true }).waitFor()
+      assert.equal(c.state.requests.filter(r => r.path === '/api/v1/file/upload').length, failure === 'svg' ? 0 : 1)
+    }
+    assert.equal(adminWrites(c).length, 0)
+    await c.page.locator('.announcement-editor button[type=submit]').click(); await c.page.getByText(c.t('saved'), { exact: true }).waitFor()
+    assert.equal(JSON.parse(adminWrites(c)[0].body).imageFileId, null)
+    await c.close(); cases++
+  }
+  {
+    const c = await setup({ role: 1 }); await beginNew(c)
+    await c.page.locator('[data-announcement-title]').fill('Unsent image and label'); await c.page.getByLabel(c.e('buttonText'), { exact: true }).fill('Preserve this label')
+    await c.page.locator('[data-announcement-image]').setInputFiles({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: imageBytes }); await c.page.waitForFunction(() => !document.querySelector('.announcement-editor button[type=submit]').disabled)
+    c.state.adminDrop = 'after'; await c.page.locator('.announcement-editor button[type=submit]').click(); await c.page.getByText(c.t('unknownWrite'), { exact: true }).waitFor()
+    const original = await c.page.evaluate(() => Object.entries(sessionStorage).find(([key]) => key.startsWith('ecafe.announcementWrite.'))[1])
+    await c.page.reload(); await c.page.getByText(c.t('unknownWrite'), { exact: true }).waitFor()
+    assert.equal(await c.page.evaluate(() => Object.entries(sessionStorage).find(([key]) => key.startsWith('ecafe.announcementWrite.'))[1]), original)
+    assert.equal(JSON.parse(original).draft.imageFileId, 91); assert.equal(JSON.parse(original).draft.texts[0].buttonLabel, 'Preserve this label')
+    assert.equal(adminWrites(c).length, 1); assert.equal(await c.page.locator('.announcement-editor button[type=submit]').isDisabled(), true)
+    assert.equal(await c.page.getByText(c.e('savedDraft'), { exact: true }).count(), 0)
+    await c.close(); cases++
+  }
+  {
+    const c = await setup({ role: 1 }); await beginNew(c); await c.page.locator('[data-announcement-title]').fill('Exit protection')
+    await c.page.getByRole('button', { name: c.t('back'), exact: true }).click()
+    const dialog = c.page.locator('dialog.announcement-dialog'); await dialog.waitFor(); await c.page.keyboard.press('Escape'); await dialog.waitFor({ state: 'detached' })
+    assert.equal(await c.page.locator('[data-announcement-title]').inputValue(), 'Exit protection')
+    await c.page.getByRole('button', { name: c.t('back'), exact: true }).click(); await dialog.getByRole('button', { name: c.e('saveAndLeave'), exact: true }).click()
+    await c.page.getByRole('button', { name: c.t('new'), exact: true }).waitFor(); assert.equal(adminWrites(c).length, 1)
+    await c.page.reload(); await c.page.getByRole('button', { name: c.t('new'), exact: true }).waitFor(); assert.equal(await c.page.locator('.announcement-editor').count(), 0)
+    await c.close(); cases++
+  }
+  {
+    const c = await setup({ role: 1 }); await beginNew(c)
+    const trigger = restaurantTrigger(c); await trigger.focus(); await trigger.press('ArrowDown')
+    await c.page.getByRole('searchbox', { name: c.t('restaurantSearch') }).waitFor()
+    assert.equal(await c.page.getByRole('searchbox', { name: c.t('restaurantSearch') }).evaluate(el => el === document.activeElement), true)
+    await c.page.keyboard.press('Tab'); await c.page.keyboard.press('Tab'); await c.page.keyboard.press('ArrowDown'); await c.page.keyboard.press('Enter')
+    await c.page.locator('dialog.announcement-dialog').waitFor({ state: 'detached' })
+    assert.equal(await trigger.getAttribute('data-selected-id'), '1')
+    assert.equal(await trigger.evaluate(el => el === document.activeElement), true)
+    assert.equal(adminWrites(c).length, 0)
+    await c.close(); cases++
+  }
+  {
+    const shared = { seen: new Set(), catalog: [internalRow({ restaurantId: null, imageFileId: 91 })] }
+    const c = await setup({ shared }); c.state.imageError = true
+    await c.open(); await panel(c).getByText(c.e('imageFailed'), { exact: true }).waitFor()
+    assert.equal(await panel(c).locator('img').count(), 0); assert.ok((await panel(c).innerText()).includes('Draft en'))
+    assert.equal(receipts(c).length, 0)
+    await c.close(); cases++
+  }
+  {
+    const shared = { seen: new Set(), catalog: [internalRow({ restaurantId: null, imageFileId: 91 })] }, c = await setup({ shared })
+    const held = c.hold(r => r.path.endsWith('/image') && r.uid === '42')
+    await c.open(); await held.started.promise
+    await c.go('/login'); await c.page.locator('input[type=email]').fill('fresh@example.com'); await c.page.locator('input[type=password]').fill('FreshPassword1!'); await c.page.locator('.auth-card button[type=submit]').click()
+    await c.page.locator('.user-pill strong').filter({ hasText: 'Fresh' }).waitFor(); await c.go('/notifications')
+    await panel(c).getByText(c.e('imageFailed'), { exact: true }).waitFor()
+    held.release.resolve(); await held.released.promise; await tick(c)
+    assert.equal(await panel(c).locator('img').count(), 0, 'Old identity image bytes cannot populate a new actor panel')
+    assert.ok(await c.page.locator('.logout-action').count()); await c.close(); cases++
+  }
+  {
+    const c = await setup({ role: 1 }); c.state.rows = [internalRow({ isPublished: true })]
+    await c.open('/admin/announcements'); await c.page.getByRole('button', { name: c.t('preview'), exact: true }).click()
+    await c.page.getByText(c.t('restaurantUnavailable').replace('{{id}}', '88'), { exact: true }).waitFor()
+    const unpublish = c.page.locator('.announcement-editor').getByRole('button', { name: c.t('unpublish'), exact: true })
+    assert.equal(await unpublish.isEnabled(), true)
+    await unpublish.click(); await c.page.locator('.confirm-dialog .ui-button-danger').click()
+    await c.page.locator('.announcement-editor button[type=submit]').waitFor()
+    assert.equal(await c.page.locator('.announcement-editor button[type=submit]').isDisabled(), true)
+    assert.equal(adminWrites(c).length, 1); assert.ok(adminWrites(c)[0].path.endsWith('/unpublish'))
+    await c.close(); cases++
+  }
   assert.deepEqual(errors, [])
+  fs.writeFileSync(path.join(output, 'summary.json'), JSON.stringify({ status: 'pass', cases, screenshots: fs.readdirSync(output).filter(file => file.endsWith('.png')).length, errors, scope: 'built application, synthetic HTTP/WebSocket fixtures; no production or combined real-backend E2E' }, null, 2))
   console.log(`PASS ${cases} announcement browser scenarios: roles1-6, actual header role, verified/profile chooser gating, nonmodal/deferral, 3-card receipts, mixed rollout/errors, scope races, cross-device seen, admin guards/drafts/publish/version conflicts and AZ/EN/RU desktop/mobile/light/dark`)
 } catch (error) {
   if (lastContext && !lastContext.page.isClosed()) { fs.writeFileSync(path.join(output, 'failure.json'), JSON.stringify({ cases, url: lastContext.page.url(), text: await lastContext.page.locator('body').innerText(), requests: lastContext.state.requests }, null, 2)); await lastContext.page.screenshot({ path: path.join(output, 'failure.png'), fullPage: true }) }
