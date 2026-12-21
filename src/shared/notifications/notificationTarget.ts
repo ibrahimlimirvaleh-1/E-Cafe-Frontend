@@ -36,6 +36,14 @@ export function getNotificationTarget(notification: NotificationItem, user?: Cur
   const notificationRestaurantId = valueAsString(notification.restaurantId)
   const restaurantId = payloadRestaurantId || notificationRestaurantId
 
+  if (notification.typeId === 41 || notification.typeName?.toLowerCase() === 'restaurantdiscovered' || notification.relatedEntityType?.toLowerCase() === 'restaurantdiscovery') {
+    const id = payload.restaurantId
+    if (typeof id !== 'number' || !Number.isInteger(id) || id <= 0 || id > 2147483647 ||
+      notification.relatedEntityType?.toLowerCase() !== 'restaurantdiscovery' || String(notification.relatedEntityId) !== String(id) ||
+      (notificationRestaurantId && notificationRestaurantId !== String(id))) return ''
+    return `/restaurants/${id}`
+  }
+
   if (notification.typeId === 40 || notification.relatedEntityType?.toLowerCase() === 'feedbackthread' || notification.typeName?.toLowerCase() === 'feedbackupdated') {
     const positiveId = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 2147483647
     if (notification.relatedEntityType?.toLowerCase() !== 'feedbackthread' || !positiveId(payload.threadId) || String(notification.relatedEntityId) !== String(payload.threadId) || !(payload.restaurantId === null || positiveId(payload.restaurantId)) || notificationRestaurantId && notificationRestaurantId !== payloadRestaurantId) return ''
