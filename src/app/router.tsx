@@ -16,16 +16,14 @@ import { SiteShell } from '../shared/layout/SiteShell'
 
 import { StaffShell } from '../shared/layout/StaffShell'
 
-import { AuthPage } from '../pages/auth/AuthPage'
-import { ConfirmEmailChangePage } from '../pages/auth/ConfirmEmailChangePage'
-import { CampaignEmailUnsubscribePage } from '../pages/auth/CampaignEmailUnsubscribePage'
-import { ForgotPasswordPage } from '../pages/auth/ForgotPasswordPage'
-import { ResetPasswordPage } from '../pages/auth/ResetPasswordPage'
-import { SetPasswordPage } from '../pages/auth/SetPasswordPage'
-
-import { RestaurantCatalogPage } from '../pages/customer/RestaurantCatalogPage'
-
-import { NotFoundPage } from '../pages/NotFoundPage'
+const AuthPage = lazyRoute(() => import('../pages/auth/AuthPage').then(module => ({ default: module.AuthPage })))
+const ConfirmEmailChangePage = lazyRoute(() => import('../pages/auth/ConfirmEmailChangePage').then(module => ({ default: module.ConfirmEmailChangePage })))
+const CampaignEmailUnsubscribePage = lazyRoute(() => import('../pages/auth/CampaignEmailUnsubscribePage').then(module => ({ default: module.CampaignEmailUnsubscribePage })))
+const ForgotPasswordPage = lazyRoute(() => import('../pages/auth/ForgotPasswordPage').then(module => ({ default: module.ForgotPasswordPage })))
+const ResetPasswordPage = lazyRoute(() => import('../pages/auth/ResetPasswordPage').then(module => ({ default: module.ResetPasswordPage })))
+const SetPasswordPage = lazyRoute(() => import('../pages/auth/SetPasswordPage').then(module => ({ default: module.SetPasswordPage })))
+const RestaurantCatalogPage = lazyRoute(() => import('../pages/customer/RestaurantCatalogPage').then(module => ({ default: module.RestaurantCatalogPage })))
+const NotFoundPage = lazyRoute(() => import('../pages/NotFoundPage').then(module => ({ default: module.NotFoundPage })))
 
 const AdminDashboardPage = lazyRoute(() => import('../pages/admin/AdminDashboardPage').then(module => ({ default: module.AdminDashboardPage })))
 const AdminModuleActionPage = lazyRoute(() => import('../pages/admin/AdminModuleActionPage').then(module => ({ default: module.AdminModuleActionPage })))

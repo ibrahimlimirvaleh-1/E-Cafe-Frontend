@@ -15,12 +15,14 @@ import type { PublicReview } from './types/PublicReview'
 import type { PublicReviewPage } from './types/PublicReviewPage'
 import type { ReviewSummaryData } from './types/ReviewSummaryData'
 import type { ReviewScope } from './types/ReviewScope'
+import type { ReviewIntent } from './types/ReviewIntent'
 
 export function ReadonlyRestaurantReviews({ restaurantId, guest, scope, onSummary }: { restaurantId: number; guest: boolean; scope: ReviewScope | null; onSummary?: (summary: ReviewSummaryData | null) => void }) {
   const { t } = useTranslation(), navigate = useNavigate()
   const feed = useReviewPages<PublicReview, number, PublicReviewPage>((signal, cursor) => reviewApi.publicPage(restaurantId, signal, cursor), row => row.id)
   const reactions = useReviewReactions(scope, feed.data)
-  async function refresh(signal?: AbortSignal) {
+  async function refresh(signal?: AbortSignal, intent?: ReviewIntent) {
+    if (intent?.kind === 'like' && signal && await reactions.refreshOne(intent.targetId, signal)) return
     const page = await feed.reload(signal)
     if (scope) await reactions.load(page, signal)
   }

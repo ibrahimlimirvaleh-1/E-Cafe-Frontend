@@ -18,7 +18,7 @@ export function ReviewCard({ authorName, rating, text, createdAt, edited, likeCo
       <ReviewStars rating={rating} />
     </header>
     {text ? <p className="review-entry-text">{text}</p> : <p className="reviews-muted">{t('ui.restaurantReviews.starsOnly')}</p>}
-    <div className="review-entry-actions">{onLike ? <button type="button" className="review-like" onClick={onLike} disabled={likeDisabled || reactionBusy} aria-busy={reactionBusy} aria-pressed={liked} aria-label={reactionLabel} title={likeLabel}>
+    <div className="review-entry-actions">{onLike ? <button type="button" className="review-like" onClick={() => { if (!likeDisabled && !reactionBusy) onLike() }} aria-disabled={likeDisabled || reactionBusy} aria-busy={reactionBusy} aria-pressed={liked} aria-label={reactionLabel} title={likeLabel}>
       <Heart size={16} aria-hidden="true" fill={liked ? 'currentColor' : 'none'} /><span>{likeCount}</span>
     </button> : <span className="review-like-count" aria-label={t('ui.restaurantReviews.likes', { count: likeCount })}><Heart size={16} aria-hidden="true" />{likeCount}</span>}</div>
     {reply ? <div className="review-restaurant-reply"><strong><Store size={14} aria-hidden="true" />{t('ui.restaurantReviews.replyTitle')}{reply.edited ? ` · ${t('ui.restaurantReviews.edited')}` : ''}</strong><p>{reply.text}</p></div> : null}

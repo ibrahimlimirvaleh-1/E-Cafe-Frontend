@@ -507,7 +507,7 @@ try {
     check(await p.locator('.review-like').count(), 0, 'Old capability cannot stay active during revalidation')
     f.state.affiliatedRestaurantIds = [1, 2]
     await navigate(p, '/restaurants/1#restaurant-reviews'); await p.locator('.review-like-count').first().waitFor()
-    await navigate(p, '/restaurants/2#restaurant-reviews'); await p.locator('.review-like-count').waitFor()
+    await navigate(p, '/restaurants/2#restaurant-reviews'); await p.locator('.review-entry').filter({ hasText: 'Review at another restaurant' }).locator('.review-like-count').waitFor()
     await p.waitForFunction(() => performance.getEntriesByType('resource').filter(entry => entry.name.includes('/2/reviews/reactions?')).length >= 3)
     hold.release.resolve()
     await p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))

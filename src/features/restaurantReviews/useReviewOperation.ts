@@ -7,7 +7,7 @@ import type { ReviewIntent } from './types/ReviewIntent'
 import type { ReviewReceipt } from './types/ReviewReceipt'
 import type { ReviewScope } from './types/ReviewScope'
 
-export function useReviewOperation(scope: ReviewScope | null, refresh: (signal: AbortSignal) => Promise<unknown>) {
+export function useReviewOperation(scope: ReviewScope | null, refresh: (signal: AbortSignal, intent?: ReviewIntent) => Promise<unknown>) {
   const allowed = (intent: Pick<ReviewIntent, 'restaurantId' | 'kind'>) => scope && intent.restaurantId === scope.restaurantId && (scope.mode === 'customer' ? ['create', 'edit', 'delete', 'like'].includes(intent.kind) : scope.mode === 'manager' ? ['reply', 'deleteReply', 'report'].includes(intent.kind) : scope.mode === 'reaction' ? intent.kind === 'like' : intent.kind === 'moderate')
   const [initial] = useState(() => { try { const intent = scope ? readReviewIntent(scope.key) : null; if (intent && !allowed(intent)) throw Error('Review intent scope mismatch'); return { intent, invalid: false } } catch { return { intent: null, invalid: true } } })
   const pending = useRef<ReviewIntent | null>(initial.intent), active = useRef(false), lock = useRef(false), request = useRef<AbortController | null>(null), refreshRef = useRef(refresh)
@@ -42,7 +42,7 @@ export function useReviewOperation(scope: ReviewScope | null, refresh: (signal: 
       const receipt = lookup ? await reviewApi.lookup(intent, controller.signal) : await reviewApi.write(intent, controller.signal)
       acknowledged = true
       if (!ownsIntent()) return
-      await refreshRef.current(controller.signal)
+      await refreshRef.current(controller.signal, intent)
       if (!ownsIntent()) return
       clearReviewIntent(scope.key, intent.requestId)
       pending.current = null; setLast({ receipt, intent }); setPhase('idle')

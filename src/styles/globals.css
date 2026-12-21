@@ -214,12 +214,14 @@ img {
   right: var(--profile-menu-right, 16px);
   z-index: 120;
   display: grid;
-  width: min(380px, calc(100vw - 28px));
-  overflow: hidden;
+  width: min(252px, calc(100vw - 28px));
+  max-height: calc(100dvh - var(--profile-menu-top, 72px) - 14px);
+  padding: 6px;
+  overflow-y: auto;
   border: 1px solid var(--outline-variant);
-  border-radius: var(--radius-lg);
+  border-radius: 13px;
   background: var(--surface-lowest);
-  box-shadow: var(--shadow-lg);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 10%);
 }
 
 .user-profile-menu header {
@@ -351,16 +353,28 @@ img {
 }
 
 .user-profile-account-link {
-  display: flex;
-  min-height: 44px;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 13px;
+  min-height: 48px;
   align-items: center;
-  justify-content: center;
-  padding: 0 14px;
-  color: var(--primary);
-  background: var(--surface-low);
+  gap: 10px;
+  border-radius: 8px;
+  padding: 9px 10px;
+  color: var(--on-surface);
+  background: transparent;
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 500;
+  line-height: 18px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  transition: background-color 160ms;
 }
+
+.user-profile-links { display: grid; }
+.user-profile-account-link > svg:last-child { color: var(--on-surface-variant); }
+.user-profile-account-link:hover { background: var(--surface-low); }
+.user-profile-account-link:focus-visible, .user-profile-switcher > summary:focus-visible { outline: 2px solid var(--brand-accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .user-profile-account-link { transition: none; } }
 
 .workspace-switcher,
 .workspace-switcher-home {
@@ -7672,10 +7686,9 @@ body,
   }
 
   .user-profile-menu {
-    right: 14px;
-    left: 14px;
-    width: auto;
-    max-height: min(420px, calc(100dvh - 176px));
+    right: var(--profile-menu-right, 14px);
+    left: auto;
+    width: min(242px, calc(100vw - 28px));
   }
 
   .user-profile-list {
@@ -7777,13 +7790,8 @@ body,
   }
 
   .user-profile-menu {
-    top: var(--profile-menu-top, 118px);
-    right: max(12px, env(safe-area-inset-right));
-    left: max(12px, env(safe-area-inset-left));
-    width: auto;
-    max-width: none;
-    max-height: min(430px, calc(100svh - 132px));
-    border-radius: 18px;
+    right: max(var(--profile-menu-right, 14px), env(safe-area-inset-right));
+    left: auto;
   }
 
   .user-profile-menu header {
