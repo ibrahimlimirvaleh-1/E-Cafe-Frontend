@@ -51,7 +51,129 @@ const writes = c => c.state.requests.filter(row => row.method === 'POST' && row.
 const composer = c => c.page.locator('.feedback-conversation-form')
 async function ready(c) { await c.page.locator('.feedback-history').waitFor() }
 async function help(c, target = 'support') { await c.page.getByRole('button', { name: c.t('helpCenter'), exact: true }).click(); await c.page.getByRole('button', { name: c.t(target === 'support' ? 'contactAdmin' : 'contactRestaurant'), exact: false }).click(); await c.page.getByLabel(c.t('requestText'), { exact: true }).waitFor() }
+async function settled(c) { await c.page.waitForFunction(() => ['.feedback-inbox', '.feedback-conversation'].every(selector => document.querySelector(selector)?.getAttribute('aria-busy') === 'false')) }
+async function notify(c, count = 1) { await c.page.evaluate(count => { for (let i = 0; i < count; i++) dispatchEvent(new Event('ecafe:notifications-refresh')) }, count) }
 try {
+  {
+    const c = await setup({ role: 3 })
+    c.state.threads[0].entries[0].image = true
+    const detailPath = '/api/v1/restaurants/1/feedback/1', listPath = '/api/v1/restaurants/1/feedback'
+    const info = c.hold(row => row.path === detailPath), entries = c.hold(row => row.path === detailPath + '/entries')
+    const opened = c.open('/admin/customer-requests?restaurantId=1&threadId=1')
+    await Promise.race([Promise.all([info.started, entries.started]), new Promise((_, reject) => setTimeout(() => reject(Error('Thread reads did not start independently')), 5000))])
+    check(true, 'Thread metadata and entries both start before either response is released')
+    info.releaseResolve(); entries.releaseResolve(); await opened; await ready(c); await settled(c)
+    await c.page.locator('.feedback-entry-image img').waitFor()
+    await composer(c).getByRole('textbox').fill('Unsent draft survives quiet refresh')
+    await c.page.evaluate(() => { window.__history = document.querySelector('.feedback-history'); window.__list = document.querySelector('.feedback-thread-list') })
+    const before = c.state.requests.length
+    const list = c.hold(row => row.path === listPath), nextInfo = c.hold(row => row.path === detailPath), nextEntries = c.hold(row => row.path === detailPath + '/entries')
+    await notify(c); await Promise.all([list.started, nextInfo.started, nextEntries.started])
+    check(await c.page.evaluate(() => document.querySelector('.feedback-history') === window.__history && document.querySelector('.feedback-thread-list') === window.__list), 'Same-scope refresh retains list and history DOM')
+    check(await composer(c).getByRole('textbox').isDisabled(), 'Stale thread is read-only until both fresh responses succeed')
+    check(await c.page.locator('.feedback-history').innerText().then(text => text.includes('Private fixture request 1')), 'No private-body blanking during pending same-scope refresh')
+    check(await c.page.locator('.feedback-entry-image img').getAttribute('src').then(src => src.startsWith('blob:')), 'Previously authorized image remains in the same read-only history')
+    for (let i = 0; i < 5; i++) { await notify(c, 4); await c.page.waitForTimeout(40) }
+    check(c.state.requests.slice(before).filter(row => row.path === detailPath || row.path === listPath || row.path === detailPath + '/entries').length === 3, 'Notification burst does not abort or restart in-flight reads')
+    await c.shot('manager-pending-quiet-refresh')
+    list.releaseResolve(); nextInfo.releaseResolve(); nextEntries.releaseResolve(); await settled(c)
+    await c.page.waitForTimeout(350); await settled(c)
+    check(c.state.requests.slice(before).filter(row => row.path === detailPath).length === 2 && c.state.requests.slice(before).filter(row => row.path === listPath).length === 2, 'One queued refresh catches updates during the in-flight batch')
+    check(await composer(c).getByRole('textbox').isEnabled() && await composer(c).getByRole('textbox').inputValue() === 'Unsent draft survives quiet refresh', 'Fresh batch re-enables writes without losing draft')
+    check(c.state.requests.filter(row => row.path === `${detailPath}/entries/${c.state.threads[0].entries[0].id}/image`).length === 1, 'Unchanged private image is not downloaded again on each refresh')
+    check(writes(c).length === 0, 'Refresh and notifications make no business write')
+    await c.shot('manager-refreshed'); await c.close()
+  }
+  for (const status of [401, 403, 404, 500]) {
+    const c = await setup(); await c.open('/requests?threadId=1'); await ready(c); await settled(c)
+    await composer(c).getByRole('textbox').fill('Preserved draft after entries failure')
+    const held = c.hold(row => row.path === '/api/v1/feedback/1')
+    c.state.failEntries = status; await c.page.locator('.feedback-conversation-header button').click(); await held.started
+    await c.page.locator('.feedback-conversation [role=alert]').waitFor()
+    check(await c.page.locator('.feedback-history').count() === 0 && await composer(c).count() === 0, `${status} entries failure erases stale history and staff/customer controls`)
+    held.releaseResolve(); await c.page.waitForTimeout(50)
+    check(await c.page.locator('.feedback-history').count() === 0, 'Late successful sibling cannot restore a failed batch')
+    c.state.failEntries = false; await c.page.locator('.feedback-conversation').getByRole('button', { name: c.t('retry'), exact: true }).click(); await ready(c); await settled(c)
+    check(await composer(c).getByRole('textbox').inputValue() === 'Preserved draft after entries failure', 'Retry needs new successful reads and retains unsent draft')
+    check(writes(c).length === 0, 'Read error does not retry a write or allocate a new UUID')
+    await c.close()
+  }
+  {
+    const c = await setup(); await c.open('/requests?threadId=1'); await ready(c); await settled(c)
+    c.state.failList = true; await notify(c); await c.page.locator('.feedback-inbox [role=alert]').waitFor()
+    check(await c.page.locator('.feedback-thread-list, .feedback-history, .feedback-conversation-form').count() === 0, 'List authorization denial also hides previously readable conversation')
+    c.state.failList = false; await c.page.locator('.feedback-inbox').getByRole('button', { name: c.t('retry'), exact: true }).click(); await ready(c); await settled(c)
+    check(await c.page.locator('.feedback-thread-list li').count() === 2, 'Fresh authorized list then thread restores access')
+    await c.close()
+  }
+  {
+    const c = await setup(); await c.open('/requests?threadId=1'); await ready(c); await settled(c)
+    const held = c.hold(row => row.path === '/api/v1/feedback')
+    await c.page.locator('.feedback-inbox .feedback-icon').click(); await held.started
+    await c.page.locator('.feedback-filters select').selectOption('resolved')
+    await c.page.locator('.feedback-inbox .feedback-empty').waitFor()
+    held.releaseResolve(); await c.page.waitForTimeout(50)
+    check(await c.page.locator('.feedback-thread-list li').count() === 0, 'Old filter response cannot restore stale list')
+    const info = c.hold(row => row.path === '/api/v1/feedback/1')
+    await c.page.locator('.feedback-conversation-header button').click(); await info.started
+    await c.page.locator('.language-switcher-trigger').click(); await c.page.getByRole('button', { name: 'Azərbaycanca', exact: true }).click()
+    await c.page.locator('.feedback-history').waitFor(); await settled(c)
+    info.releaseResolve(); await c.page.waitForTimeout(50)
+    check(await c.page.locator('.feedback-conversation').getAttribute('aria-label') === catalogs.az['ui.feedback.history'], 'Late previous-language metadata cannot restore previous-language UI')
+    await c.close()
+  }
+  for (const role of [5, 3]) {
+    const c = await setup({ role }), root = role === 3 ? '/api/v1/restaurants/1/feedback' : '/api/v1/feedback'
+    const detail = root + '/1'
+    await c.open(role === 3 ? '/admin/customer-requests?restaurantId=1&threadId=1' : '/requests?threadId=1'); await ready(c); await settled(c)
+    const draft = 'Keep denied-refresh draft for role ' + role
+    await composer(c).getByRole('textbox').fill(draft)
+    c.state.failList = true; await notify(c)
+    await c.page.locator('.feedback-inbox [role=alert]').waitFor()
+    await c.page.waitForFunction(() => document.querySelector('.feedback-inbox')?.getAttribute('aria-busy') === 'false')
+    await c.page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    check(await c.page.locator('.feedback-conversation').getAttribute('aria-busy') === 'false', 'Denied gate is not an in-flight thread request')
+    check(await c.page.locator('.feedback-conversation-header button').isDisabled(), 'Blocked thread refresh remains disabled despite network idle')
+    check(await c.page.locator('.feedback-thread-list, .feedback-history, .feedback-conversation-form').count() === 0, 'List denial still clears private DOM and write controls')
+    const denied = c.hold(row => row.method === 'GET' && row.path === root)
+    await notify(c, 20); await denied.started
+    check(await c.page.locator('.feedback-history, .feedback-conversation-form').count() === 0, 'Queued denied refresh does not reveal old conversation')
+    denied.releaseResolve(); await settled(c)
+    check(await c.page.locator('.feedback-inbox [role=alert]').count() === 1, 'Repeated server denial remains fail-closed')
+    c.state.failList = false
+    const list = c.hold(row => row.method === 'GET' && row.path === root), info = c.hold(row => row.method === 'GET' && row.path === detail), entries = c.hold(row => row.method === 'GET' && row.path === detail + '/entries')
+    await notify(c, 20); await list.started
+    check(await c.page.locator('.feedback-history, .feedback-conversation-form').count() === 0, 'Restored server access is not assumed before a fresh list response')
+    list.releaseResolve(); await Promise.all([info.started, entries.started])
+    check(await c.page.locator('.feedback-conversation-form').count() === 0, 'Fresh list alone does not enable writes before thread responses')
+    info.releaseResolve(); await c.page.waitForTimeout(50)
+    check(await c.page.locator('.feedback-history, .feedback-conversation-form').count() === 0, 'Metadata alone does not restore private history or writes')
+    entries.releaseResolve(); await ready(c); await settled(c)
+    check(await c.page.locator('.feedback-thread-list li').count() === (role === 3 ? 1 : 2), 'Notification automatically recovers a fresh authorized inbox')
+    check(await composer(c).getByRole('textbox').isEnabled() && await composer(c).getByRole('textbox').inputValue() === draft, 'Both successful reads restore the retained draft')
+    check(c.state.requests.filter(row => row.method === 'POST' && row.path.includes('/feedback')).length === 0, 'Denial recovery creates no write, acknowledgement or new intent')
+    await c.shot('denial-auto-recovered-role-' + role); await c.close()
+  }
+  {
+    const c = await setup({ role: 3 }), root = '/api/v1/restaurants/1/feedback'
+    await c.open('/admin/customer-requests?restaurantId=1&threadId=1'); await ready(c); await settled(c)
+    await composer(c).getByRole('textbox').fill('Conflict draft remains explicit')
+    c.state.threads[0].version++
+    await composer(c).getByRole('button', { name: c.t('send'), exact: true }).click()
+    const latest = c.page.locator('.feedback-conversation').getByRole('button', { name: c.t('viewLatest'), exact: true })
+    await latest.waitFor(); check(await latest.isEnabled(), 'Conflict review is initially available')
+    c.state.failList = true; await notify(c); await c.page.locator('.feedback-inbox [role=alert]').waitFor()
+    await c.page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    check(await latest.isDisabled(), 'List denial keeps explicit conflict-review action blocked')
+    check(await c.page.locator('.feedback-history, .feedback-conversation-form').count() === 0, 'Conflict draft is not private DOM while list access is denied')
+    const recovered = c.hold(row => row.method === 'GET' && row.path === root)
+    c.state.failList = false; await notify(c); await recovered.started; recovered.releaseResolve(); await ready(c); await settled(c)
+    check(await latest.isVisible() && await composer(c).getByRole('textbox').isDisabled(), 'Automatic fresh reads do not silently accept a conflict')
+    await latest.click(); await c.page.waitForFunction(() => document.querySelector('.feedback-conversation-form textarea')?.disabled === false)
+    check(await composer(c).getByRole('textbox').inputValue() === 'Conflict draft remains explicit', 'Explicit fresh conflict review retains draft and re-enables editing')
+    check(writes(c).length === 1, 'Conflict/denial recovery does not replay the rejected write')
+    await c.close()
+  }
   for (const role of [1, 2, 3, 4, 5, 6]) {
     const c = await setup({ role }); await c.open(role === 5 ? '/requests' : role === 3 ? '/admin/customer-requests?restaurantId=1' : '/notifications')
     if (role === 5) await c.page.locator('.feedback-launcher').waitFor()
@@ -248,12 +370,22 @@ try {
     await c.close()
   }
   {
-    const c = await setup(); await c.open(); const held = c.hold(row => row.path === '/api/v1/feedback/restaurants')
-    await help(c, 'restaurant'); await held.started
-    await c.page.locator('dialog .feedback-search input').fill('2'); await c.page.locator('dialog .feedback-search input').press('Enter')
-    await c.page.waitForFunction(() => document.querySelector('dialog .feedback-form > .feedback-field select')?.options.length === 2)
-    held.releaseResolve(); await c.page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-    check(await c.page.getByLabel(c.t('selectRestaurant'), { exact: true }).locator('option').allTextContents().then(rows => rows.some(row => row === 'Fixture restaurant 2') && !rows.some(row => row === 'Fixture restaurant 1')), 'Late restaurant search response cannot restore old options')
+    const c = await setup(); c.state.restaurantCount = 45; await c.open()
+    await help(c, 'restaurant')
+    const picker = c.page.getByLabel(c.t('selectRestaurant'), { exact: true })
+    await picker.locator('option[value="20"]').waitFor({ state: 'attached' })
+    check(await c.page.locator('dialog .feedback-search').count() === 0 && await c.page.locator('dialog').getByRole('button', { name: c.t('search'), exact: true }).count() === 0, 'No separate restaurant search surface')
+    check(await picker.inputValue() === '' && await picker.locator('option').count() === 21, 'No default; first 20 eligible options')
+    await picker.selectOption('2')
+    const held = c.hold(row => row.path === '/api/v1/feedback/restaurants')
+    await c.page.locator('dialog').getByRole('button', { name: c.t('more'), exact: true }).click(); await held.started
+    check(await picker.inputValue() === '2', 'Selection stays while next restaurant page loads')
+    held.releaseResolve(); await picker.locator('option[value="40"]').waitFor({ state: 'attached' })
+    await c.page.locator('dialog').getByRole('button', { name: c.t('more'), exact: true }).click(); await picker.locator('option[value="45"]').waitFor({ state: 'attached' })
+    check(await picker.locator('option').count() === 46, 'All 45 eligible restaurants reachable with paging')
+    check(await picker.inputValue() === '2' && new Set(await picker.locator('option').evaluateAll(rows => rows.map(row => row.value))).size === 46, 'Paging preserves selected id and no duplicate options')
+    check(c.state.requests.filter(row => row.path === '/api/v1/feedback/restaurants').map(row => new URL(row.url).searchParams.get('afterId')).join(',') === ',20,40', 'Uses authoritative restaurant cursors, not first-page-only')
+    await c.shot('simplified-restaurant-picker')
     await c.page.getByLabel(c.t('selectRestaurant'), { exact: true }).selectOption('2')
     check(!c.state.requests.some(row => row.path === '/api/v1/feedback/records'), 'Optional records load only when requested')
     await c.page.locator('.feedback-records summary').click(); await c.page.waitForFunction(() => document.querySelectorAll('.feedback-records select:last-child option').length > 1 || document.querySelectorAll('.feedback-records select')[1]?.options.length > 1)
