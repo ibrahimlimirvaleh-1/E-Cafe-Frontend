@@ -1,6 +1,8 @@
-.brand-icon { display: inline-grid; place-items: center; flex-shrink: 0; overflow: hidden; }
-.brand-icon > img,
-.brand-icon > svg { grid-area: 1 / 1; width: 100%; height: 100%; transform: scale(1.75); pointer-events: none; }
-.brand-icon > .brand-icon-dark { display: none; }
-[data-theme='dark'] .brand-icon > .brand-icon-light { display: none; }
-[data-theme='dark'] .brand-icon > .brand-icon-dark { display: block; }
+.brand .brand-icon.axin-mark { display: inline-grid; place-items: center; flex-shrink: 0; width: 40px; height: 28px; }
+.brand-icon.axin-mark > img { grid-area: 1 / 1; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.brand-icon.axin-mark > .brand-icon-dark { display: none; }
+[data-theme='dark'] .brand-icon.axin-mark > .brand-icon-light { display: none; }
+[data-theme='dark'] .brand-icon.axin-mark > .brand-icon-dark { display: block; }
+@media (max-width: 600px) {
+  .brand .brand-icon.axin-mark { width: 34px; height: 24px; }
+}

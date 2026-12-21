@@ -6,7 +6,7 @@ type SafeImageProps = {
   fallbackSrc?: string
 } & Omit<ImgHTMLAttributes<HTMLImageElement>, 'src'>
 
-const defaultFallbackSrc = '/ecafe-icon.png'
+const defaultFallbackSrc = '/ecafe-icon.png?v=axin-v9'
 
 export function SafeImage({ src, fallbackSrc = defaultFallbackSrc, alt, onError, ...props }: SafeImageProps) {
   const [currentSrc, setCurrentSrc] = useState(src || fallbackSrc)

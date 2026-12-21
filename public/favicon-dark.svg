@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><title>ECafe</title><rect x="1" y="1" width="126" height="126" rx="28" fill="#282E36"/><g transform="translate(10 31.891891891891895) scale(0.36486486486486486)" color="#E8D2AC">
+
+  <defs><mask id="axin-micro" maskUnits="userSpaceOnUse" x="0" y="0" width="296" height="176"><rect width="296" height="176" fill="white"/><path d="M149 27L169 39L138 97L115 110Z" fill="black"/></mask></defs>
+  <g fill="currentColor" mask="url(#axin-micro)">
+    <path fill-rule="evenodd" d="M150 40C132 21 110 10 84 10C41 10 8 44 8 88C8 132 42 167 85 167C123 167 148 143 167 108L189 69C200 49 216 39 234 39C247 39 259 44 268 54L289 33C275 18 255 10 234 10C201 10 175 27 157 58L130 105C118 126 103 138 85 138C62 138 43 122 38 101H91C114 101 132 91 145 71L161 47L150 40ZM35 79C41 53 60 36 84 36C101 36 116 43 128 55L115 71C108 78 100 79 87 79H35Z"/>
+    <path d="M184 94C189 120 209 138 234 138C247 138 259 132 268 122L289 143C275 158 255 167 234 167C203 167 179 153 165 131L184 94Z"/>
+  </g>
+
+</g></svg>
