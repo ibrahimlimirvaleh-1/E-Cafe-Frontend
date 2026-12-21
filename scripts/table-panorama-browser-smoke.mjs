@@ -8,6 +8,8 @@ const { PNG } = createRequire(import.meta.url)(process.env.PNG_MODULE || 'pngjs'
 const origin = 'http://127.0.0.1:59983', dist = path.resolve('dist'), output = path.resolve(process.env.PANORAMA_OUTPUT || 'dist/panorama-browser')
 fs.mkdirSync(output, { recursive: true })
 const catalog = JSON.parse(fs.readFileSync('docs/table-panorama-ui-messages.json', 'utf8'))
+const productionCsp = fs.readFileSync('nginx.prod.conf', 'utf8').match(/add_header Content-Security-Policy "([^"]+)" always;/)?.[1]
+assert.ok(productionCsp, 'Read the actual shipped production CSP for the built-app document')
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined, args: ['--enable-webgl', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
 let checks = 0, shots = 0, active
 function check(value, message) { assert.ok(value, message); checks++ }
@@ -17,6 +19,7 @@ async function setup({ role = 5, language = 'en', width = 1440, theme = 'light',
   await context.addInitScript(({ language, theme, role }) => {
     localStorage.setItem('ecafe.language', language); localStorage.setItem('ecafe.theme', theme)
     if (role && ![1, 5].includes(role)) localStorage.setItem('ecafe.activeProfile.42', `1:${role}`)
+    window.__panoramaCsp = []; document.addEventListener('securitypolicyviolation', event => window.__panoramaCsp.push({ directive: event.effectiveDirective, scheme: event.blockedURI.split(':')[0] }))
     window.__panoramaMarker = Math.random(); window.__submits = 0; document.addEventListener('submit', () => window.__submits++)
     const create = URL.createObjectURL.bind(URL), revoke = URL.revokeObjectURL.bind(URL); window.__blobURLs = new Set()
     URL.createObjectURL = blob => { const url = create(blob); window.__blobURLs.add(url); return url }
@@ -35,7 +38,7 @@ async function setup({ role = 5, language = 'en', width = 1440, theme = 'light',
     if (response) return route.fulfill(response)
     const file = path.resolve(dist, path.extname(url.pathname) ? url.pathname.slice(1) : 'index.html')
     if (!file.startsWith(dist + path.sep) || !fs.existsSync(file)) return route.fulfill({ status: 404, body: '' })
-    return route.fulfill({ body: fs.readFileSync(file), contentType: { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' }[path.extname(file)] || 'application/octet-stream' })
+    return route.fulfill({ headers: path.extname(file) === '.html' ? { 'content-security-policy': productionCsp } : {}, body: fs.readFileSync(file), contentType: { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' }[path.extname(file)] || 'application/octet-stream' })
   })
   const c = { ...fixture, context, page, requests, t: key => catalog[language]['ui.tablePanorama.' + key], async open(route = '/restaurants/1') { await page.goto(origin + route) },
     hold(match) { let startedResolve, releaseResolve; const item = { match, used: false, started: new Promise(r => { startedResolve = r }), release: new Promise(r => { releaseResolve = r }), startedResolve: () => startedResolve(), releaseResolve: () => releaseResolve() }; holds.push(item); return item },
@@ -115,6 +118,7 @@ try {
     const marker = await c.page.evaluate(() => window.__panoramaMarker), url = c.page.url()
     await view(c)
     check(await c.page.locator('.panorama-renderer canvas').count() === 1, 'One actual WebGL canvas')
+    check(await c.page.evaluate(() => !window.__panoramaCsp.some(event => event.scheme === 'blob')), 'Actual shipped production CSP permits local Blob reads')
     const renderer = c.page.locator('.panorama-renderer'), before = await renderer.screenshot()
     const pixels = PNG.sync.read(before).data, colors = new Set(); let lit = 0
     for (let i = 0; i < pixels.length; i += 64) { const rgb = (pixels[i] << 16) | (pixels[i + 1] << 8) | pixels[i + 2]; colors.add(rgb); if (pixels[i] + pixels[i + 1] + pixels[i + 2] > 90) lit++ }
@@ -142,6 +146,12 @@ try {
     check(c.page.url() === url && await c.page.evaluate(() => window.__panoramaMarker === undefined ? false : window.__submits === 0 && window.__panoramaMarker === Number(window.__panoramaMarker)), 'No navigation or form submit')
     check(await c.page.evaluate(value => window.__panoramaMarker === value, marker), 'Same document context')
     await c.close()
+  }
+  {
+    const c = await setup(); await c.open(); await entry(c)
+    await c.page.evaluate(async () => { try { await fetch('https://panorama-csp-blocked.invalid/never-send', { credentials: 'omit' }) } catch { /* The shipped policy must block this before transport. */ } })
+    await c.page.waitForFunction(() => window.__panoramaCsp.some(event => event.directive === 'connect-src' && event.scheme === 'https'))
+    check(true, 'Adding local Blob support still blocks unrelated external connections'); await c.close()
   }
   for (const prepare of [s => { s.enabled = false }, s => { s.media.clear() }, s => { s.denied = true }]) {
     const c = await setup({ prepare }); await c.open(); await c.page.locator('.restaurant-profile-table-top').first().waitFor(); check(await c.page.locator('.table-panorama-entry').count() === 0, 'Disabled/absent/failed metadata has no dead CTA'); check(heavy(c).length === 0, 'No heavy requests for unavailable feature'); await c.close()
