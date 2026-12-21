@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { buildSync } from 'esbuild'
 import { createRequire } from 'node:module'
 const result = buildSync({ stdin: { contents: "export * from './src/features/tablePanorama/panoramaApi'; export * from './src/features/tablePanorama/panoramaSessionIdentity'", resolveDir: process.cwd(), loader: 'ts' }, bundle: true, write: false, platform: 'node', format: 'cjs', define: { 'import.meta.env': '{}' } }).outputFiles[0].text
@@ -39,4 +40,15 @@ check(api.panoramaSessionIdentity(token({ permissions: ['ViewRestaurantInfo', '3
 for (const patch of [{ userId: 43 }, { roleId: '3' }, { sessionId: 'session-b' }, { sessionVersion: 2 }, { permissions: [] }, { restaurantRoles: ['2:3'] }]) check(api.panoramaSessionIdentity(token(patch)) === sessionIdentity, false)
 check(api.panoramaSessionIdentity('') === sessionIdentity, false)
 check(api.panoramaSessionIdentity('invalid'), null)
+for (const filename of ['nginx.conf', 'nginx.prod.conf']) {
+  const csp = fs.readFileSync(filename, 'utf8').match(/add_header Content-Security-Policy "([^"]+)" always;/)?.[1]
+  check(typeof csp, 'string')
+  const directives = Object.fromEntries(csp.split(';').map(part => part.trim().split(/\s+/)).filter(parts => parts[0]).map(([name, ...sources]) => [name, sources]))
+  check(directives['connect-src'].includes('blob:'), true)
+  check(directives['connect-src'].includes("'self'"), true)
+  check(directives['connect-src'].some(value => /^(?:\*|https?:|wss?:|data:)$/.test(value)), false)
+  check(directives['script-src'], ["'self'"])
+  check(directives['object-src'], ["'none'"])
+  check(directives['frame-ancestors'], ["'none'"])
+}
 console.log(`PASS ${checks} panorama contract checks; pure client parsing, not real backend proof`)
