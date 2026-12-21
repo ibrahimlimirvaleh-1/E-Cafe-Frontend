@@ -22,9 +22,13 @@ for(const bad of [{...option,tableId:0},{...option,capacity:1},{...option,mustVa
   value=page([bad]);await assert.rejects(api.ecafeApi.tableSessions.walkInTables('7',2,1));cases++
 }
 for(const bad of [{...page(),pageIndex:2},page([option,option]),page(Array.from({length:21},(_,i)=>({...option,tableId:i+1})))]){value=bad;await assert.rejects(api.ecafeApi.tableSessions.walkInTables('7',2,1));cases++}
-const request=api.createWalkInIntent(option,2)
+const request=api.createWalkInIntent(option,2,false)
 check(api.parseWalkInIntent(JSON.stringify(request)),request)
-for(const patch of [{requestId:'bad'},{tableId:0},{peopleCount:0},{peopleCount:101},{peopleCount:1.5},{customerConsent:false},{expectedMustVacateAt:'bad'},{expectedMustVacateAt:'2026-12-06T18:00:00'}])check(api.parseWalkInIntent(JSON.stringify({...request,...patch})),null)
+check(request.customerConsent,false)
+const legacy={...request,customerConsent:true}
+check(api.parseWalkInIntent(JSON.stringify(legacy)),legacy)
+check(api.createWalkInIntent(option,2,true).customerConsent,true)
+for(const patch of [{requestId:'bad'},{tableId:0},{peopleCount:0},{peopleCount:101},{peopleCount:1.5},{customerConsent:null},{customerConsent:undefined},{customerConsent:'false'},{expectedMustVacateAt:'bad'},{expectedMustVacateAt:'2026-12-06T18:00:00'}])check(api.parseWalkInIntent(JSON.stringify({...request,...patch})),null)
 check(api.parseWalkInIntent('{'),null)
 check(api.parseWalkInIntent(JSON.stringify({...request,waiterUserId:999,statusId:7002})),request)
 value={id:22,restaurantId:7,tableId:10,peopleCount:2,reservationId:null,statusId:7001,mustVacateAt:option.mustVacateAt}
@@ -55,6 +59,7 @@ check(api.readWalkInTimeZone('fixture',request.requestId),'America/New_York')
 check(api.readWalkInTimeZone('fixture','other-request'),undefined)
 api.clearWalkInIntent('fixture');check(api.readWalkInIntent('fixture'),null)
 memory.set('fixture',JSON.stringify(request));check(api.readWalkInIntent('fixture'),request)
+memory.set('fixture',JSON.stringify(legacy));check(api.readWalkInIntent('fixture'),legacy)
 delete globalThis.window
 const messages=JSON.parse(fs.readFileSync('docs/walk-in-ui-messages.json','utf8'))
 const workspace=JSON.parse(fs.readFileSync('docs/waiter-workspace-ui-messages.json','utf8'))

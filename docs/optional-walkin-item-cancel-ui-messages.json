@@ -1,0 +1,26 @@
+{
+  "az": {
+    "ui.walkIn.consent": "Qonağa təhvil vaxtını bildirdim və razılığını aldım (istəyə bağlı).",
+    "ui.walkIn.conflict": "Bu sorğu başqa seçimlə istifadə edilib. Masanı yenidən seçin və təhvil vaxtını yoxlayın.",
+    "ui.walkIn.termsChanged": "Masanın təhvil vaxtı və ya əlçatanlığı dəyişib. Masanı yenidən seçin və təhvil vaxtını yoxlayın.",
+    "ui.itemCancel.reasonOptional": "Ləğv səbəbi (istəyə bağlı)",
+    "ui.itemCancel.invalid": "Ən azı bir məhsul seçin və qalan saydan artıq olmayan tam miqdar daxil edin. Səbəb yazırsınızsa, 3–500 simvol olmalıdır.",
+    "api.error.OrderItemCancellationInvalid": "Ən azı bir məhsul seçin və qalan saydan artıq olmayan tam miqdar daxil edin. Səbəb yazırsınızsa, 3–500 simvol olmalıdır."
+  },
+  "en": {
+    "ui.walkIn.consent": "I informed the guest of the departure time and obtained their agreement (optional).",
+    "ui.walkIn.conflict": "This request was used with different selections. Select a table again and review the departure time.",
+    "ui.walkIn.termsChanged": "The departure time or table availability has changed. Select a table again and review the departure time.",
+    "ui.itemCancel.reasonOptional": "Cancellation reason (optional)",
+    "ui.itemCancel.invalid": "Select at least one item and enter whole quantities within the remaining amounts. If provided, the reason must be 3–500 characters.",
+    "api.error.OrderItemCancellationInvalid": "Select at least one item and enter whole quantities within the remaining amounts. If provided, the reason must be 3–500 characters."
+  },
+  "ru": {
+    "ui.walkIn.consent": "Я сообщил гостю время освобождения стола и получил его согласие (необязательно).",
+    "ui.walkIn.conflict": "Этот запрос использован с другими параметрами. Выберите стол заново и проверьте время освобождения.",
+    "ui.walkIn.termsChanged": "Время освобождения или доступность стола изменились. Выберите стол заново и проверьте время освобождения.",
+    "ui.itemCancel.reasonOptional": "Причина отмены (необязательно)",
+    "ui.itemCancel.invalid": "Выберите хотя бы одну позицию и укажите целое количество не больше остатка. Если причина указана, её длина должна быть 3–500 символов.",
+    "api.error.OrderItemCancellationInvalid": "Выберите хотя бы одну позицию и укажите целое количество не больше остатка. Если причина указана, её длина должна быть 3–500 символов."
+  }
+}

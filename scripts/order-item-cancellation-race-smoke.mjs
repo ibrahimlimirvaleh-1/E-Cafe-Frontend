@@ -10,7 +10,7 @@ window.__owner={user:'42',role:'4',restaurant:'1',session:'sid-A',epoch:1,revisi
 window.__requests=[];window.__completed=[];window.__revalidations=0;
 const order={id:501,restaurantId:1,tableSessionId:11,statusId:2002,canCancel:true,canRequestCancellation:false,cancellationRequest:null,items:[{id:101,name:'Tea',quantity:3,cancelledQuantity:0}]};
 function Harness(){const owner=window.__owner;const action=useOrderItemCancellation(owner.scope,(id,body)=>new Promise((resolve,reject)=>window.__requests.push({id,body,resolve,reject})),async()=>order,value=>window.__completed.push(value),()=>window.__revalidations++);
-window.__action=action;return <><button id="open" onClick={()=>action.open(order)}>Open</button><button id="submit" disabled={action.busy} onClick={()=>action.submit('Mistake',[{orderItemId:101,quantity:1}])}>Submit</button><button id="close" onClick={action.close}>Close</button><button id="resume" onClick={action.resume}>Resume</button><pre id="state">{JSON.stringify({busy:action.busy,blocked:action.blocked,visible:action.visible,pending:action.pending,notice:action.notice,error:action.error})}</pre></>}
+window.__action=action;return <><button id="open" onClick={()=>action.open(order)}>Open</button><button id="submit" disabled={action.busy} onClick={()=>action.submit(window.__reason??'Mistake',[{orderItemId:101,quantity:1}])}>Submit</button><button id="close" onClick={action.close}>Close</button><button id="resume" onClick={action.resume}>Resume</button><pre id="state">{JSON.stringify({busy:action.busy,blocked:action.blocked,visible:action.visible,pending:action.pending,notice:action.notice,error:action.error})}</pre></>}
 const root=createRoot(document.getElementById('root'));window.__render=patch=>{Object.assign(window.__owner,patch);root.render(<React.StrictMode><Harness/></React.StrictMode>)};window.__render({});
 window.__resolve=index=>{const r=window.__requests[index];r.resolve({...order,items:[{...order.items[0],cancelledQuantity:1}]})};`
 const bundle = await build({ stdin: { contents: source, loader: 'tsx', resolveDir: process.cwd() }, bundle: true, write: false, platform: 'browser', format: 'esm', define: { 'process.env.NODE_ENV': '"development"' }, plugins: [{ name: 'fixtures', setup(builder) {
@@ -75,6 +75,17 @@ try {
     await f.page.waitForFunction(() => !window.__action.busy)
     check((await f.state()).pending, null); check((await f.state()).notice.tone, 'warning'); check(await f.page.evaluate(() => window.__completed.length), 0)
     check(f.errors, []); await f.context.close()
+  }
+  {
+    const f = await fixture(); await f.page.evaluate(() => { window.__reason = '' }); await f.start()
+    await f.page.evaluate(() => window.__requests[0].reject(new Error('offline'))); await f.page.waitForFunction(() => !window.__action.busy)
+    const original = (await f.state()).pending
+    check(original.body.reason, '')
+    await f.page.locator('#close').click(); await f.page.locator('#resume').click(); await f.page.waitForFunction(() => window.__action.visible)
+    await f.page.locator('#submit').click(); await f.page.waitForFunction(() => window.__requests.length === 2)
+    check(await f.page.evaluate(() => window.__requests.map(request => request.body)), [original.body, original.body], 'blank reason is retained with the same UUID and selection')
+    await f.page.evaluate(() => window.__resolve(1)); await f.page.waitForFunction(() => !window.__action.busy)
+    check((await f.state()).pending, null); check(f.errors, []); await f.context.close()
   }
   console.log(`PASS ${cases} item cancellation StrictMode/auth/profile/session/ABA race checks`)
 } finally { await browser.close() }

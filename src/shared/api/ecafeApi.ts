@@ -370,7 +370,7 @@ export type OpenWalkInRequest = {
   tableId: number
   peopleCount: number
   expectedMustVacateAt: string
-  customerConsent: true
+  customerConsent: boolean
 }
 
 export type CreateSessionOrderRequest = {
