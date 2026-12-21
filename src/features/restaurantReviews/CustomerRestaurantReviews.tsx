@@ -19,6 +19,7 @@ import type { ReviewVisit } from './types/ReviewVisit'
 import type { CustomerReviewPage } from './types/CustomerReviewPage'
 import type { ReviewSummaryData } from './types/ReviewSummaryData'
 import type { ReviewScope } from './types/ReviewScope'
+import type { ReviewIntent } from './types/ReviewIntent'
 
 export function CustomerRestaurantReviews({ restaurantId, restaurantName, scope, onSummary }: { restaurantId: number; restaurantName?: string; scope: ReviewScope; onSummary?: (summary: ReviewSummaryData | null) => void }) {
   const { t } = useTranslation(), id = useId(), [selectedId, setSelectedId] = useState(0), selectedRef = useRef(0)
@@ -36,7 +37,8 @@ export function CustomerRestaurantReviews({ restaurantId, restaurantName, scope,
   const reactions = useReviewReactions(scope, feed.data)
   const refreshController = useRef<AbortController | null>(null)
   useEffect(() => () => refreshController.current?.abort(), [])
-  async function refresh(signal?: AbortSignal) {
+  async function refresh(signal?: AbortSignal, intent?: ReviewIntent) {
+    if (intent?.kind === 'like' && signal && await reactions.refreshOne(intent.targetId, signal)) return
     refreshController.current?.abort()
     const controller = new AbortController(); refreshController.current = controller
     setRefreshing(true)
@@ -55,7 +57,7 @@ export function CustomerRestaurantReviews({ restaurantId, restaurantName, scope,
     await reactions.load(publicPage, controller.signal)
     } finally { signal?.removeEventListener('abort', cancel); if (refreshController.current === controller && !controller.signal.aborted) setRefreshing(false) }
   }
-  const operation = useReviewOperation(scope, signal => refresh(signal))
+  const operation = useReviewOperation(scope, refresh)
   usePublicReviewRefresh(restaurantId, () => refresh(), operation.busy)
   useEffect(() => { if (!selectedId && visits.data?.items.length) setSelectedId(visits.data.items[0].visitId) }, [visits.data, selectedId])
   useEffect(() => { onSummary?.(!feed.loading && !feed.error ? feed.data?.summary ?? null : null) }, [feed.data, feed.loading, feed.error])

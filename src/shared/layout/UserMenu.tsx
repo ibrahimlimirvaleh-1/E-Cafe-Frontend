@@ -1,8 +1,8 @@
 import { i18n } from '../i18n/i18n'
 import { roleLabel } from '../i18n/roleLabel'
 import { useTranslation } from 'react-i18next'
-import { Building2, Check, ChevronDown, LogOut } from 'lucide-react'
-import { type CSSProperties, useEffect, useRef, useState } from 'react'
+import { Building2, Check, ChevronDown, ChevronRight, LogOut, MessagesSquare, UserRound } from 'lucide-react'
+import { type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
@@ -19,6 +19,7 @@ export function UserMenu() {
   const navigate = useNavigate()
   const menuRef = useRef<HTMLDetailsElement | null>(null)
   const menuPanelRef = useRef<HTMLDivElement | null>(null)
+  const menuId = useId(), requestedFocus = useRef<'first' | 'last' | null>(null)
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false)
   const [menuPosition, setMenuPosition] = useState({ right: 16, top: 72 })
 
@@ -32,7 +33,7 @@ export function UserMenu() {
     const rect = summary.getBoundingClientRect()
     setMenuPosition({
       right: Math.max(12, window.innerWidth - rect.right),
-      top: Math.round(rect.bottom + 10),
+      top: rect.bottom + 9,
     })
   }
 
@@ -52,22 +53,48 @@ export function UserMenu() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setIsProfileMenuOpen(false)
+        menuRef.current?.querySelector('summary')?.focus({ preventScroll: true })
       }
+    }
+
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target as Node
+      if (!menuRef.current?.contains(target) && !menuPanelRef.current?.contains(target)) setIsProfileMenuOpen(false)
     }
 
     updateMenuPosition()
     document.addEventListener('pointerdown', onPointerDown)
     document.addEventListener('keydown', onKeyDown)
+    document.addEventListener('focusin', onFocusIn)
     window.addEventListener('resize', updateMenuPosition)
     window.addEventListener('scroll', updateMenuPosition, true)
 
     return () => {
       document.removeEventListener('pointerdown', onPointerDown)
       document.removeEventListener('keydown', onKeyDown)
+      document.removeEventListener('focusin', onFocusIn)
       window.removeEventListener('resize', updateMenuPosition)
       window.removeEventListener('scroll', updateMenuPosition, true)
     }
   }, [isProfileMenuOpen])
+
+  const focusMenu = (edge: 'first' | 'last') => {
+    const controls = menuPanelRef.current?.querySelectorAll<HTMLElement>('a[href],button:not(:disabled)')
+    if (controls?.length) controls[edge === 'first' ? 0 : controls.length - 1].focus()
+  }
+  useEffect(() => {
+    if (isProfileMenuOpen && requestedFocus.current) { focusMenu(requestedFocus.current); requestedFocus.current = null }
+  }, [isProfileMenuOpen])
+  useEffect(() => { setIsProfileMenuOpen(false) }, [user?.userId, user?.roleId, user?.restaurantId])
+
+  const onMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+    const controls = [...(menuPanelRef.current?.querySelectorAll<HTMLElement>('a[href],button:not(:disabled)') ?? [])]
+    if (!controls.length) return
+    event.preventDefault()
+    const index = controls.indexOf(document.activeElement as HTMLElement)
+    controls[event.key === 'Home' ? 0 : event.key === 'End' ? controls.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + controls.length) % controls.length].focus()
+  }
 
   if (!isAuthenticated || !user) {
     return (
@@ -96,7 +123,9 @@ export function UserMenu() {
   } as CSSProperties
 
   const profileMenu = isProfileMenuOpen ? (
-    <div className="user-profile-menu" ref={menuPanelRef} style={profileMenuStyle}>
+    <div className="user-profile-menu" id={menuId} ref={menuPanelRef} style={profileMenuStyle} onKeyDown={onMenuKeyDown} onBlur={event => {
+      if (!menuPanelRef.current?.contains(event.relatedTarget) && !menuRef.current?.contains(event.relatedTarget)) setIsProfileMenuOpen(false)
+    }}>
       {canSwitchProfile ? <header>
         <span>
           <em>{i18n.t('ui.shared.layout.user_menu.giris_profilleri_aa92c1')}</em>
@@ -140,8 +169,10 @@ export function UserMenu() {
           )
         })}
       </div> : null}
-      <Link className="user-profile-account-link" onClick={() => setIsProfileMenuOpen(false)} to="/account">{i18n.t('ui.shared.layout.user_menu.profil_melumatlarina_bax_08ca8f')}</Link>
-      {isCustomer ? <Link className="user-profile-account-link" onClick={() => setIsProfileMenuOpen(false)} to="/requests">{i18n.t('ui.feedback.myRequests')}</Link> : null}
+      <nav className="user-profile-links" aria-label={i18n.t('ui.shared.layout.user_menu.profil_e267d3')}>
+        <Link className="user-profile-account-link" onClick={event => { if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) setIsProfileMenuOpen(false) }} to="/account"><UserRound size={18} aria-hidden="true" /><span>{i18n.t('ui.shared.layout.user_menu.profil_melumatlarina_bax_08ca8f')}</span><ChevronRight size={13} aria-hidden="true" /></Link>
+        {isCustomer ? <Link className="user-profile-account-link" onClick={event => { if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) setIsProfileMenuOpen(false) }} to="/requests"><MessagesSquare size={18} aria-hidden="true" /><span>{i18n.t('ui.feedback.myRequests')}</span><ChevronRight size={13} aria-hidden="true" /></Link> : null}
+      </nav>
     </div>
   ) : null
 
@@ -152,6 +183,16 @@ export function UserMenu() {
           <summary
             className="user-pill"
             title={i18n.t('ui.shared.layout.user_menu.profil_ve_giris_konteksti_9215b1')}
+            aria-label={`${avatarAlt}, ${profileLabel}`}
+            aria-expanded={isProfileMenuOpen}
+            aria-controls={menuId}
+            onKeyDown={event => {
+              if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+              event.preventDefault()
+              const edge = event.key === 'ArrowDown' ? 'first' : 'last'
+              if (isProfileMenuOpen) focusMenu(edge)
+              else { requestedFocus.current = edge; updateMenuPosition(); setIsProfileMenuOpen(true) }
+            }}
             onClick={(event) => {
               event.preventDefault()
               updateMenuPosition()

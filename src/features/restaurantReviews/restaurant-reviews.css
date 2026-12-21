@@ -53,8 +53,8 @@
 .review-entry-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
 .review-like, .review-like-count { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 8px 11px; color: var(--on-surface-variant); font: inherit; font-size: 12px; }
 .review-like { border: 1px solid var(--outline-variant); border-radius: 6px; background: transparent; cursor: pointer; }
-.review-like[aria-pressed=true] { color: var(--reviews-heart); border-color: currentColor; }
-.review-like:disabled { opacity: .6; cursor: default; }
+.review-like[aria-pressed=true] > svg { fill: var(--reviews-heart); }
+.review-like:is(:disabled, [aria-disabled=true]) { opacity: .6; cursor: default; }
 .review-restaurant-reply { border-inline-start: 2px solid var(--outline-variant); padding: 12px 15px; margin-top: 15px; background: var(--surface-low); font-size: 12px; line-height: 1.75; }
 .review-restaurant-reply strong { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 11px; }
 .review-restaurant-reply p { margin: 5px 0 0; white-space: pre-wrap; }
