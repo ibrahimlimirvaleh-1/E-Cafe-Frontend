@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 296 176" fill="none">
+  <title>ECafe — Axın</title>
+  <defs><mask id="axin-seam" maskUnits="userSpaceOnUse" x="0" y="0" width="296" height="176"><rect width="296" height="176" fill="white"/><path d="M152 29L166 38L135 96L120 104Z" fill="black"/></mask></defs>
+  <g fill="#20252B" mask="url(#axin-seam)">
+    <path fill-rule="evenodd" d="M150 40C132 21 110 10 84 10C41 10 8 44 8 88C8 132 42 167 85 167C123 167 148 143 167 108L189 69C200 49 216 39 234 39C247 39 259 44 268 54L289 33C275 18 255 10 234 10C201 10 175 27 157 58L130 105C118 126 103 138 85 138C62 138 43 122 38 101H91C114 101 132 91 145 71L161 47L150 40ZM37 78C43 54 61 38 84 38C100 38 114 44 125 55L114 69C108 76 100 78 88 78H37Z"/>
+    <path d="M184 94C189 120 209 138 234 138C247 138 259 132 268 122L289 143C275 158 255 167 234 167C203 167 179 153 165 131L184 94Z"/>
+  </g>
+</svg>
