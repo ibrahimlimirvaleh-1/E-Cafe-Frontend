@@ -94,10 +94,10 @@ export function WalkInDialog({ restaurantId, restaurantName, onClose, onCreated 
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (!current() || inFlight.current || (!pending && (!selected || !consent || count === null || count !== validPeople || loading || listError))) return
+    if (!current() || inFlight.current || (!pending && (!selected || count === null || count !== validPeople || loading || listError))) return
     inFlight.current = true
     if (typeof crypto.randomUUID !== 'function') { inFlight.current = false; setFeedback({ message: t('ui.walkIn.openFailed'), details: [], tone: 'danger' }); return }
-    const request = pending || createWalkInIntent(selected!, count!)
+    const request = pending || createWalkInIntent(selected!, count!, consent)
     try { saveWalkInIntent(storageKey, request, selected?.timeZone || savedTimeZone || 'UTC') }
     catch { inFlight.current = false; setFeedback({ message: t('ui.walkIn.storageError'), details: [], tone: 'danger' }); return }
     setPending(request); setBusy(true); setFeedback(null)
@@ -153,7 +153,7 @@ export function WalkInDialog({ restaurantId, restaurantName, onClose, onCreated 
           </div> : null}
           {feedback ? <StatusMessage tone={feedback.tone} details={feedback.details} autoHideMs={false}>{feedback.message}</StatusMessage> : null}
         </div>
-        <footer className="walk-in-footer"><Button type="button" variant="secondary" disabled={busy} onClick={onClose}>{t('ui.common.close')}</Button><Button type="submit" disabled={busy || (!pending && (!consent || !selected || loading || count !== validPeople || count === null))}>{busy ? <LoaderCircle size={17} className="walk-in-spinner" /> : pending ? <RefreshCw size={17} /> : <Table2 size={17} />}{t(busy ? 'ui.walkIn.opening' : pending ? 'ui.walkIn.retry' : 'ui.walkIn.open')}</Button></footer>
+        <footer className="walk-in-footer"><Button type="button" variant="secondary" disabled={busy} onClick={onClose}>{t('ui.common.close')}</Button><Button type="submit" disabled={busy || (!pending && (!selected || loading || count !== validPeople || count === null))}>{busy ? <LoaderCircle size={17} className="walk-in-spinner" /> : pending ? <RefreshCw size={17} /> : <Table2 size={17} />}{t(busy ? 'ui.walkIn.opening' : pending ? 'ui.walkIn.retry' : 'ui.walkIn.open')}</Button></footer>
       </form>
     </section>
   </div>, document.body)

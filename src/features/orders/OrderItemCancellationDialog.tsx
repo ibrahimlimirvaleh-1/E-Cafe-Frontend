@@ -19,7 +19,7 @@ export function OrderItemCancellationDialog({ order, pending, busy, error, onClo
   const controlsRef = useRef({ busy, onClose })
   controlsRef.current = { busy, onClose }
   const items = pending?.body.items ?? Object.entries(selected).map(([id, quantity]) => ({ orderItemId: Number(id), quantity: Number(quantity) }))
-  const valid = Boolean(pending) || reason.trim().length >= 3 && reason.trim().length <= 500 && items.length >= 1 && items.length <= 100 &&
+  const valid = Boolean(pending) || (reason.trim().length === 0 || reason.trim().length >= 3 && reason.trim().length <= 500) && items.length >= 1 && items.length <= 100 &&
     items.every(item => Number.isSafeInteger(item.quantity) && item.quantity > 0 && item.quantity <= remainingOrderQuantity(order.items.find(line => line.id === item.orderItemId)!))
   const preparing = order.statusId === 2003
   useEffect(() => {
@@ -55,7 +55,7 @@ export function OrderItemCancellationDialog({ order, pending, busy, error, onClo
             </div>
           })}
         </fieldset><aside className="item-cancel-summary"><h3>{i18n.t('ui.itemCancel.summary')}</h3><strong>{i18n.t('ui.itemCancel.selectedCount', { count: items.reduce((sum, item) => sum + (Number.isSafeInteger(item.quantity) ? item.quantity : 0), 0) })}</strong><ul>{items.map(item => <li key={item.orderItemId}><span>{order.items.find(line => line.id === item.orderItemId)?.name}</span><b>× {item.quantity || '–'}</b></li>)}</ul><p>{i18n.t('ui.itemCancel.billing')}</p></aside></div>
-        <label className="order-cancel-field" htmlFor="item-cancel-reason">{i18n.t('ui.orderCancel.reasonLabel')}<textarea id="item-cancel-reason" rows={3} minLength={3} maxLength={500} value={reason} disabled={busy || Boolean(pending)} onChange={event => setReason(event.target.value)} /></label>
+        <label className="order-cancel-field" htmlFor="item-cancel-reason">{i18n.t('ui.itemCancel.reasonOptional')}<textarea id="item-cancel-reason" rows={3} minLength={3} maxLength={500} value={reason} disabled={busy || Boolean(pending)} onChange={event => setReason(event.target.value)} /></label>
         {pending ? <p className="item-cancel-uncertain" role="status">{i18n.t('ui.itemCancel.uncertain')}</p> : null}
         {error ? <p className="order-cancel-error" role="alert">{error}</p> : null}
       </div>

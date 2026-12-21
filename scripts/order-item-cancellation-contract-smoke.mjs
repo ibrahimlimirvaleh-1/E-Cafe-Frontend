@@ -17,7 +17,10 @@ const intent = api.buildItemCancellation(order, '  Mistake  ', [{ orderItemId: 9
 check(intent.body, { requestId: id, reason: 'Mistake', items: [{ orderItemId: 91, quantity: 2 }, { orderItemId: 92, quantity: 1 }] })
 for (const quantity of [0, -1, 1.5, 4, NaN, Infinity]) check(api.buildItemCancellation(order, 'Mistake', [{ orderItemId: 91, quantity }], id), null)
 for (const items of [[], [{ orderItemId: 5, quantity: 1 }], [{ orderItemId: 91, quantity: 1 }, { orderItemId: 91, quantity: 1 }], Array.from({ length: 101 }, (_, i) => ({ orderItemId: i + 1, quantity: 1 }))]) check(api.buildItemCancellation(order, 'Mistake', items, id), null)
-for (const reason of ['', 'ab', 'x'.repeat(501)]) check(api.buildItemCancellation(order, reason, intent.body.items, id), null)
+for (const reason of ['ab', 'x'.repeat(501)]) check(api.buildItemCancellation(order, reason, intent.body.items, id), null)
+const blank = api.buildItemCancellation(order, '', intent.body.items, id)
+check(blank.body.reason, '')
+check(api.buildItemCancellation(order, ' \n\t ', intent.body.items, id), blank)
 check(api.buildItemCancellation(order, 'Mistake', intent.body.items, 'bad'), null)
 check(api.remainingOrderQuantity({ quantity: 4 }), 4)
 check(api.remainingOrderQuantity({ quantity: 4, cancelledQuantity: 4 }), 0)
@@ -39,6 +42,9 @@ check((await api.ecafeApi.customerTableSessions.cancelOrderItems(22, 7, intent.b
 check(last.url, '/public/table-sessions/22/orders/7/cancel-items')
 value = { ...order, cancellationRequest: request }
 check((await api.ecafeApi.customerTableSessions.getOrder(22, 7)).cancellationRequest.items, request.items)
+value = { ...order, cancellationRequest: { ...request, reason: '' } }
+check(api.itemCancellationOutcome(await api.ecafeApi.customerTableSessions.getOrder(22, 7), blank), 'requested')
+check(api.itemCancellationOutcome({ ...order, cancellationRequest: { ...request, reason: 'Mistake' } }, blank), null)
 value = { ...order, items: order.items.map(({ cancelledQuantity, ...line }) => line), cancellationRequest: null }
 check((await api.ecafeApi.tableSessions.getOrder('1', 22, 7)).items.map(line => line.cancelledQuantity), [0, 0])
 value = updated
@@ -46,6 +52,7 @@ const kitchen = await api.ecafeApi.kitchen.getCancellationRequest('1', 7)
 check(kitchen.items.map(line => line.cancelledQuantity), [3, 1]); check('unitPrice' in kitchen.items[0], false); check('lineTotal' in kitchen.items[0], false)
 const memory = new Map(); globalThis.sessionStorage = { getItem: key => memory.get(key) ?? null }
 memory.set('intent', JSON.stringify(intent)); check(api.readItemCancellationIntent('intent'), intent)
+memory.set('intent', JSON.stringify(blank)); check(api.readItemCancellationIntent('intent'), blank)
 for (const raw of ['{', 'null', JSON.stringify({ ...intent, body: { ...intent.body, requestId: 'bad' } }), JSON.stringify({ ...intent, baseline: [] })]) { memory.set('intent', raw); check(api.readItemCancellationIntent('intent'), null) }
 delete globalThis.sessionStorage
 const messages = JSON.parse(fs.readFileSync('docs/order-item-cancellation-ui-messages.json', 'utf8'))

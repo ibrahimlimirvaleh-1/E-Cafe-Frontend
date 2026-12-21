@@ -21,7 +21,7 @@ export function remainingOrderQuantity(line: { quantity: number; cancelledQuanti
 
 export function buildItemCancellation(order: ItemCancellationOrder, reason: string, items: CancelOrderItemsRequest['items'], requestId: string): ItemCancellationIntent | null {
   reason = reason.trim()
-  if (!/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(requestId) || reason.length < 3 || reason.length > 500 ||
+  if (!/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(requestId) || reason !== '' && reason.length < 3 || reason.length > 500 ||
     ![order.id, order.restaurantId, order.tableSessionId].every(id => Number.isSafeInteger(id) && id! > 0) || items.length < 1 || items.length > 100 ||
     new Set(items.map(item => item.orderItemId)).size !== items.length || new Set(order.items.map(item => item.id)).size !== order.items.length) return null
   const sorted = items.map(item => ({ orderItemId: item.orderItemId, quantity: item.quantity })).sort((a, b) => a.orderItemId - b.orderItemId)
