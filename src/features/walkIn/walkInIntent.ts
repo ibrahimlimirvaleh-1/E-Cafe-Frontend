@@ -16,8 +16,8 @@ export function parseWalkInIntent(raw: string | null): OpenWalkInRequest | null 
   if (!raw) return null
   try {
     const value = JSON.parse(raw) as OpenWalkInRequest
-    if (!value || !uuid.test(value.requestId) || !Number.isSafeInteger(value.tableId) || value.tableId <= 0 || !Number.isSafeInteger(value.peopleCount) || value.peopleCount <= 0 || value.peopleCount > 100 || value.customerConsent !== true || typeof value.expectedMustVacateAt !== 'string' || !Number.isFinite(Date.parse(value.expectedMustVacateAt)) || !/(Z|[+-]\d{2}:\d{2})$/i.test(value.expectedMustVacateAt)) return null
-    return { requestId: value.requestId, tableId: value.tableId, peopleCount: value.peopleCount, expectedMustVacateAt: value.expectedMustVacateAt, customerConsent: true }
+    if (!value || !uuid.test(value.requestId) || !Number.isSafeInteger(value.tableId) || value.tableId <= 0 || !Number.isSafeInteger(value.peopleCount) || value.peopleCount <= 0 || value.peopleCount > 100 || typeof value.customerConsent !== 'boolean' || typeof value.expectedMustVacateAt !== 'string' || !Number.isFinite(Date.parse(value.expectedMustVacateAt)) || !/(Z|[+-]\d{2}:\d{2})$/i.test(value.expectedMustVacateAt)) return null
+    return { requestId: value.requestId, tableId: value.tableId, peopleCount: value.peopleCount, expectedMustVacateAt: value.expectedMustVacateAt, customerConsent: value.customerConsent }
   } catch { return null }
 }
 
@@ -47,8 +47,8 @@ export function clearWalkInIntent(key: string | null) {
   try { if (key) window.sessionStorage.removeItem(key) } catch { /* Memory state can still finish the current operation. */ }
 }
 
-export function createWalkInIntent(table: WalkInTableOptionResponse, peopleCount: number): OpenWalkInRequest {
-  return { requestId: crypto.randomUUID(), tableId: table.tableId, peopleCount, expectedMustVacateAt: table.mustVacateAt, customerConsent: true }
+export function createWalkInIntent(table: WalkInTableOptionResponse, peopleCount: number, customerConsent: boolean): OpenWalkInRequest {
+  return { requestId: crypto.randomUUID(), tableId: table.tableId, peopleCount, expectedMustVacateAt: table.mustVacateAt, customerConsent }
 }
 
 export function matchesWalkInSession(session: WaiterTableSessionResponse, restaurantId: string, request: OpenWalkInRequest) {

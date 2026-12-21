@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright')
-const origin = 'https://item-cancellation.test', dist = path.resolve('dist'), shots = path.join(dist, 'item-cancellation')
+const origin = 'https://item-cancellation.test', dist = path.resolve('dist'), shots = path.resolve(process.env.ITEM_CANCEL_OUTPUT || path.join(dist, 'item-cancellation'))
 fs.mkdirSync(shots, { recursive: true })
 const messages = JSON.parse(fs.readFileSync('docs/order-item-cancellation-ui-messages.json', 'utf8'))
 const stamp = '2026-12-05T10:00:00Z'
@@ -82,11 +82,11 @@ async function fixture(role = 4, language = 'az', preparing = false) {
   const open = async () => { await row().getByRole('button', { name: messages[language]['ui.itemCancel.action'], exact: true }).click(); await page.locator('.item-cancel-dialog').waitFor() }
   return { context, page, state, order, row, open, language, target }
 }
-async function choose(f, qty = '1') {
+async function choose(f, qty = '1', reason = 'Ordered by mistake') {
   const dialog = f.page.locator('.item-cancel-dialog')
   await dialog.locator('input[type=checkbox]').first().check()
   await dialog.locator('input[type=number]').first().fill(qty)
-  await dialog.locator('textarea').fill('Ordered by mistake')
+  await dialog.locator('textarea').fill(reason)
   return dialog
 }
 async function capture(f, name) {
@@ -99,7 +99,12 @@ async function capture(f, name) {
 }
 try {
   for (const role of [4, 5]) for (const language of ['az', 'en', 'ru']) {
-    const f = await fixture(role, language); await f.open(); const d = await choose(f)
+    const f = await fixture(role, language); await f.open(); const d = await choose(f, '1', '')
+    check(await d.locator('footer button').last().isEnabled(), true, 'blank item reason is optional')
+    check(await d.locator('label[for=item-cancel-reason]').innerText(), messages[language]['ui.itemCancel.reasonOptional'])
+    await d.locator('textarea').fill('ab'); check(await d.locator('footer button').last().isDisabled(), true, 'supplied short reason remains invalid')
+    await d.locator('textarea').fill(' \t '); check(await d.locator('footer button').last().isEnabled(), true, 'whitespace is a blank reason')
+    await d.locator('textarea').fill('')
     check(await d.locator('input[type=checkbox]').nth(2).isDisabled(), true, 'fully cancelled line unavailable')
     check(await d.locator('input[type=number]').first().getAttribute('max'), '2')
     await d.locator('input[type=number]').first().fill('3'); check(await d.locator('footer button').last().isDisabled(), true)
@@ -111,27 +116,30 @@ try {
     }
     await d.locator('footer button').last().click(); await d.waitFor({ state: 'hidden' })
     check(f.state.posts.length, 1); check(f.state.posts[0].items, [{ orderItemId: 101, quantity: 1 }]); check(f.state.mutations, 1)
+    check(f.state.posts[0].reason, '', 'canonical empty reason, no invented explanation')
     check(Object.keys(f.state.posts[0]).sort(), ['items', 'reason', 'requestId']); check(f.state.phase, 2002, 'partial result stays open')
     await f.page.getByText(messages[language]['ui.itemCancel.cancelled'], { exact: true }).waitFor()
     check(f.state.failures, []); await f.context.close()
   }
   for (const role of [4, 5]) {
-    const f = await fixture(role, 'az', true); await f.open(); const d = await choose(f)
+    const f = await fixture(role, 'az', true); await f.open(); const d = await choose(f, '1', '')
     await d.getByText(messages.az['ui.itemCancel.preparing'], { exact: true }).waitFor()
     await d.locator('footer button').last().click(); await d.waitFor({ state: 'hidden' })
     check(f.state.cancelled, [1, 0, 1], 'pending approval does not mutate order'); check(f.state.request.items, [{ orderItemId: 101, quantity: 1, name: 'Tea' }])
+    check(f.state.request.reason, '', 'preparing approval accepts a blank requester reason')
     await f.page.getByText(messages.az['ui.itemCancel.requested'], { exact: true }).waitFor(); check(await f.row().locator('.cancellation-request-selection li').count(), 1)
+    check(await f.row().locator('.cancellation-request-info > p').count(), 0, 'no empty reason caption in the approval summary')
     check(f.state.failures, []); await f.context.close()
   }
   for (const mode of ['unknown', 'malformed']) {
-    const f = await fixture(); f.state.mode = mode; await f.open(); let d = await choose(f)
+    const f = await fixture(); f.state.mode = mode; await f.open(); const reason = mode === 'unknown' ? '' : 'Ordered by mistake'; let d = await choose(f, '1', reason)
     await d.locator('footer button').last().click(); await until(() => f.state.posts.length === 1)
     await d.locator('.order-cancel-error').waitFor(); check(await d.locator('textarea').isDisabled(), true)
     check(await d.locator('input[type=number]').first().isDisabled(), true)
     check(f.state.mutations, 1)
     await d.locator('header button').click(); await f.page.reload()
     await f.page.locator('.item-cancel-resume button').click(); d = f.page.locator('.item-cancel-dialog'); await d.waitFor()
-    check(await d.locator('textarea').inputValue(), 'Ordered by mistake')
+    check(await d.locator('textarea').inputValue(), reason)
     f.state.mode = 'ok'; await d.locator('footer button').last().click(); await d.waitFor({ state: 'hidden' })
     check(f.state.posts.length, 2); check(f.state.posts[1], f.state.posts[0], 'uncertain replay keeps exact UUID/reason/selection'); check(f.state.mutations, 1)
     check(f.state.failures, []); await f.context.close()
@@ -142,6 +150,15 @@ try {
     check(f.state.mutations, 0); check(await f.page.locator('.item-cancel-resume').count(), 0)
     check(await f.page.getByText(messages.az['ui.itemCancel.cancelled'], { exact: true }).count(), 0, 'failure never appears green')
     check(f.state.failures, []); await f.context.close()
+  }
+  for (const role of [4, 5]) for (const preparing of [false, true]) {
+    const f = await fixture(role, 'az', preparing); await f.open(); const d = await choose(f, '2', '')
+    await d.locator('input[type=checkbox]').nth(1).check(); await d.locator('input[type=number]').nth(1).fill('2')
+    await d.locator('footer button').last().click(); await d.waitFor({ state: 'hidden' })
+    check(f.state.posts[0].items, [{ orderItemId: 101, quantity: 2 }, { orderItemId: 102, quantity: 2 }], 'all remaining quantities still use the selected-items operation')
+    check(f.state.posts[0].reason, '')
+    check(f.state.cancelled, preparing ? [1, 0, 1] : [3, 2, 1], 'preparing still waits for approval; direct applies exact remaining quantities')
+    check(f.state.mutations, 1); check(f.state.failures, []); await f.context.close()
   }
   for (const role of [4, 5]) for (const status of [2004, 2005, 2006, 2007]) {
     const f = await fixture(role); f.state.phase = status; await f.page.reload()
@@ -158,20 +175,26 @@ try {
   }
   for (const approved of [true, false]) {
     const f = await fixture(6, 'az', true)
-    f.state.request = { id: 61, statusId: 2, reason: 'Ordered by mistake', requestedAt: stamp, items: [{ orderItemId: 102, quantity: 1, name: 'Tea · without sugar' }] }
+    f.state.request = { id: 61, statusId: 2, reason: approved ? '' : 'Ordered by mistake', requestedAt: stamp, items: [{ orderItemId: 102, quantity: 1, name: 'Tea · without sugar' }] }
     await f.page.reload(); await f.row().getByRole('button', { name: 'Sorğunu nəzərdən keçir' }).click()
     const d = f.page.locator('.cancellation-request-dialog'); await d.waitFor()
     check(await d.locator('.cancellation-request-selection li').allTextContents(), ['1 × Tea · without sugar'])
     check(await d.locator('.cancellation-request-products').count(), 0, 'not a whole-order decision')
     check((await d.textContent()).includes('AZN'), false, 'kitchen has no prices')
+    check(await d.locator('.cancellation-request-summary').count(), approved ? 0 : 1, 'requester reason summary is shown only when supplied')
     await f.page.screenshot({ path: path.join(shots, 'kitchen-selected-subset-390.png') }); screenshots++
     await d.getByRole('button', { name: approved ? 'Ləğvi təsdiqlə' : 'Sorğunu rədd et' }).first().click()
-    await d.locator('#cancellation-request-reason').fill('Decision fixture')
     if (approved) await d.getByRole('radio').first().check()
+    await d.locator('footer button').last().click(); await d.locator('.order-cancel-error').waitFor()
+    check(f.state.decision, undefined, 'blank kitchen decision reason still cannot send a request')
+    await d.locator('#cancellation-request-reason').fill('ab'); await d.locator('footer button').last().click(); await d.locator('.order-cancel-error').waitFor()
+    check(f.state.decision, undefined, 'supplied short kitchen decision reason remains invalid')
+    await d.locator('#cancellation-request-reason').fill('Decision fixture')
     await d.locator('footer button').last().click(); await d.waitFor({ state: 'hidden' })
     check(f.state.decision, approved ? { approved: true, reason: 'Decision fixture', stockReturnMode: 1 } : { approved: false, reason: 'Decision fixture' })
     check(f.state.cancelled, approved ? [1, 1, 1] : [1, 0, 1], 'decision changes only the selected line and quantity')
     check(f.state.failures, []); await f.context.close()
   }
+  fs.writeFileSync(path.join(shots, 'results.json'), JSON.stringify({ checks: cases, screenshots, passed: true, actualChrome: true, mockApi: true, combinedBackendE2E: false }, null, 2))
   console.log(`PASS ${cases} item cancellation browser checks; ${screenshots} screenshots; mocked HTTP/WebSocket only`)
 } finally { await browser.close() }

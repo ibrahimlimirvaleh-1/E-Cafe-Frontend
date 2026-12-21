@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright')
-const origin='https://walk-in.test',dist=path.resolve('dist'),shots=path.join(dist,'walk-in')
+const origin='https://walk-in.test',dist=path.resolve('dist'),shots=path.resolve(process.env.WALK_IN_OUTPUT || path.join(dist,'walk-in'))
 fs.mkdirSync(shots,{recursive:true})
 const stamp='2026-12-05T10:00:00Z',deadline='2026-12-06T18:00:00Z'
 const messages=JSON.parse(fs.readFileSync('docs/walk-in-ui-messages.json','utf8'))
@@ -91,7 +91,7 @@ async function fixture(role=4,language='az'){
  return{page,context,state}
 }
 async function start(page,language='az'){await page.goto(`${origin}/waiter?view=tables`);await page.getByRole('button',{name:messages[language]['ui.walkIn.open'],exact:true}).click();await page.getByRole('radio').first().waitFor();return page.getByRole('dialog')}
-async function choose(dialog){await dialog.getByRole('radio').first().check();await dialog.locator('[name=walkInConsent]').check()}
+async function choose(dialog,consent=true){await dialog.getByRole('radio').first().check();await dialog.locator('[name=walkInConsent]').setChecked(consent)}
 async function safeLayout(page){
  check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
  const box=await page.getByRole('dialog').boundingBox();check(box.x>=0&&box.x+box.width<=page.viewportSize().width+1&&box.y>=0&&box.y+box.height<=page.viewportSize().height+1,true)
@@ -102,17 +102,19 @@ try{
  let dialog=await start(page)
  const submit=dialog.getByRole('button',{name:'Masa aç',exact:true})
  check(await submit.isDisabled(),true)
- await dialog.getByRole('radio').first().check();check(await submit.isDisabled(),true)
+ await dialog.getByRole('radio').first().check();check(await submit.isEnabled(),true,'selected table may open without acknowledgment')
+ check(await dialog.locator('[name=walkInConsent]').isChecked(),false,'not auto-checked')
  await dialog.locator('[name=walkInConsent]').check();check(await submit.isEnabled(),true)
  await dialog.getByRole('button',{name:/Növbəti səhifə/}).click();await dialog.getByText('Çoxuzunadlımasanınmobilgörünüşü').waitFor()
  check(await dialog.locator('[name=walkInConsent]').count(),0,'selection reset on page change')
- await dialog.getByRole('button',{name:/Əvvəlki səhifə/}).click();await dialog.getByRole('radio',{name:/Masa-2/}).waitFor();await choose(dialog)
+ await dialog.getByRole('button',{name:/Əvvəlki səhifə/}).click();await dialog.getByRole('radio',{name:/Masa-2/}).waitFor();await choose(dialog,false)
  state.openMode='terms';await submit.click();await dialog.getByText(messages.az['ui.walkIn.termsChanged']).waitFor();await dialog.getByRole('radio').first().waitFor()
  check(state.opens.length,1);check(await submit.isDisabled(),true)
  await choose(dialog);state.openMode='success';state.openDelay=150
  await submit.evaluate(button=>{button.click();button.click()})
  await page.waitForURL(/sessions\/22\/orders\?tab=new/)
  check(state.opens.length,2);check(state.opens[0].body.requestId===state.opens[1].body.requestId,false,'new terms require new request')
+ check(state.opens.map(row=>row.body.customerConsent),[false,true],'actual optional acknowledgment is sent, not invented')
  check(state.opens[1].body.expectedMustVacateAt,state.deadline)
  check(Object.keys(state.opens[1].body).sort(),['requestId','tableId','peopleCount','expectedMustVacateAt','customerConsent'].sort())
  await page.getByRole('button',{name:'Tea əlavə et'}).click();await page.getByRole('button',{name:'Sifarişi yarat',exact:true}).click()
@@ -131,7 +133,7 @@ try{
 
  for(const mode of ['network','rollback']){
   const {page,context,state}=await fixture();state.openMode=mode;state.timeZone='America/New_York'
-  const dialog=await start(page);await choose(dialog);await dialog.getByRole('button',{name:'Masa aç',exact:true}).click()
+  const dialog=await start(page);await choose(dialog,mode==='network');await dialog.getByRole('button',{name:'Masa aç',exact:true}).click()
   await dialog.getByRole('button',{name:messages.az['ui.walkIn.retry'],exact:true}).waitFor()
   check(state.opens.length,1);check(await dialog.locator('[name=walkInPeople]').isDisabled(),true)
   await page.reload();await page.getByRole('button',{name:'Masa aç',exact:true}).click()
@@ -144,6 +146,7 @@ try{
   if(mode==='network')await page.getByText(messages.az['ui.walkIn.alreadyClosed'],{exact:true}).waitFor()
   else await page.waitForURL(/sessions\/22\/orders\?tab=new/)
   check(state.opens.length,2);check(state.opens[0].raw,state.opens[1].raw,'retry keeps exact UUID and payload')
+  check(state.opens[1].body.customerConsent,mode==='network','both legacy true and new false survive reload/retry')
   if(mode==='network'){
    check(new URL(page.url()).pathname,'/waiter','closed replay must not enter new-order screen')
    check(await page.locator('.form-message-info').count(),1)
@@ -302,7 +305,7 @@ try{
   check(state.errors,[]);await context.close()
  }
  for(const language of ['az','en','ru']){
-  const {page,context,state}=await fixture(4,language),dialog=await start(page,language);await choose(dialog)
+  const {page,context,state}=await fixture(4,language),dialog=await start(page,language);await choose(dialog,false)
   for(const [width,height] of [[1440,900],[390,900],[320,900],[844,390]])for(const theme of ['light','dark']){
    await page.setViewportSize({width,height});await page.addStyleTag({content:'*,*::before,*::after{transition:none!important;animation:none!important}'})
    await page.evaluate(value=>document.documentElement.dataset.theme=value,theme)
@@ -312,5 +315,7 @@ try{
   }
   await page.keyboard.press('Escape');check(state.errors,[]);await context.close()
  }
- console.log(`PASS ${cases} walk-in browser assertions: consent/pagination/terms, exact replay across reload, role/global-claim boundaries, native two-tab logout/new-login race, bill guards/closure retry, full order/payment flow, 3 languages x 4 viewports x 2 themes`)
+ const screenshots=fs.readdirSync(shots).filter(file=>file.endsWith('.png')).length
+ fs.writeFileSync(path.join(shots,'results.json'),JSON.stringify({checks:cases,screenshots,passed:true,mockApi:true,actualChrome:true,combinedBackendE2E:false},null,2))
+ console.log(`PASS ${cases} walk-in browser assertions: optional acknowledgment/pagination/terms, exact true/false replay across reload, role/global-claim boundaries, native two-tab logout/new-login race, bill guards/closure retry, full order/payment flow, 3 languages x 4 viewports x 2 themes`)
 }finally{await browser.close()}

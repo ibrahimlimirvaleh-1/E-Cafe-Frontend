@@ -7,7 +7,7 @@ import './cancellation-request.css'
 export function CancellationRequestInfo({ request, timeZone }: { request: OrderCancellationRequestResponse; timeZone?: string }) {
   return <div className="cancellation-request-info" role="status">
     <div className="cancellation-request-info-heading"><strong>{cancellationRequestLabel(request)}</strong><time>{formatReservationDateTime(request.requestedAt, timeZone)}</time></div>
-    <p><span>{i18n.t('ui.cancellationRequest.requestReason')}</span>{request.reason}</p>
+    {request.reason ? <p><span>{i18n.t('ui.cancellationRequest.requestReason')}</span>{request.reason}</p> : null}
     {request.items ? <div className="cancellation-request-selection"><strong>{i18n.t('ui.itemCancel.selectedProducts')}</strong><ul>{request.items.map(item => <li key={item.orderItemId}>{item.quantity} × {item.name}</li>)}</ul></div> : null}
     {request.decisionReason ? <p><span>{i18n.t('ui.cancellationRequest.decisionReason')}</span>{request.decisionReason}</p> : null}
     {request.forwardedAt ? <small>{i18n.t('ui.cancellationRequest.forwardedAt')} {formatReservationDateTime(request.forwardedAt, timeZone)}</small> : null}
