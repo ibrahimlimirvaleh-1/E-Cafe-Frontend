@@ -24,6 +24,7 @@
 .feedback-link { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--on-surface); text-decoration: none; }
 .feedback-link:hover { background: var(--surface-low); }
 .feedback-muted { color: var(--on-surface-variant); font-size: 12px; }
+.feedback-refresh-status { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .feedback-attachment { display: grid; justify-items: start; gap: 8px; min-width: 0; }
 .feedback-attachment-preview { display: flex; align-items: center; gap: 10px; max-width: 100%; min-width: 0; }
 .feedback-attachment-preview img { width: 72px; height: 64px; object-fit: contain; background: var(--surface-low); border-radius: 4px; }
@@ -34,7 +35,6 @@
 .feedback-field label { font-weight: 600; font-size: 13px; }
 .feedback :is(input:not([type=checkbox]),textarea,select) { box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; padding: 10px 12px; border: 1px solid var(--outline-variant); border-radius: 6px; background: var(--surface-lowest); color: var(--on-surface); font: inherit; }
 .feedback textarea { resize: vertical; line-height: 1.6; }
-.feedback-search { display: grid; grid-template-columns: minmax(0,1fr) 44px; gap: 6px; }
 .feedback-recipient { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .feedback-records summary { min-height: 44px; padding: 10px 0; cursor: pointer; font-size: 13px; }
 .feedback-records > .feedback-field { padding-top: 10px; }

@@ -41,10 +41,15 @@ export function feedbackFixture(role = 5, language = 'en') {
       const unread = row => audience === 'oversight' ? 0 : row.entries.filter(entry => (audience === 'customer' ? entry.authorKind !== 'customer' : entry.authorKind === 'customer') && entry.sequence > (readMarks.get(`${reader}:${row.id}`) ?? 0)).length
       const info = row => ({ ...Object.fromEntries(Object.entries(row).filter(([key]) => key !== 'entries')), lastSequence: row.entries.at(-1).sequence, unreadCount: unread(row), capabilities: { canReply: audience !== 'oversight' && row.status !== 'resolved', canResolve: ['manager', 'support'].includes(audience) && row.status !== 'resolved', canReopen: audience === 'customer' && row.status === 'resolved', canMarkRead: audience !== 'oversight' } })
       if (suffix === '/capabilities') return state.capabilitiesFailure ? problem('AccessDenied', 403) : json({ audience, restaurantId: rid, canCreate: audience === 'customer', canRead: true, maximumRequestBytes: state.requestBytes, pageSize: 20, image: state.imageEnabled ? policy : null })
-      if (suffix === '/restaurants') return json({ items: [1, 2].map(id => ({ id, name: `Fixture restaurant ${id}` })).filter(row => !parsed.searchParams.get('search') || row.name.includes(parsed.searchParams.get('search'))), hasMore: false, nextAfterId: null })
+      if (suffix === '/restaurants') {
+        const all = Array.from({ length: state.restaurantCount ?? 2 }, (_, index) => ({ id: index + 1, name: `Fixture restaurant ${index + 1}` })).filter(row => row.id > Number(parsed.searchParams.get('afterId') || 0) && (!parsed.searchParams.get('search') || row.name.includes(parsed.searchParams.get('search'))))
+        const items = all.slice(0, 20), hasMore = all.length > items.length
+        return json({ items, hasMore, nextAfterId: hasMore ? items.at(-1).id : null })
+      }
       if (suffix === '/records') return json({ items: [{ kind: parsed.searchParams.get('kind'), id: 31, restaurantId: Number(parsed.searchParams.get('restaurantId') || 1), createdAtUtc: fixtureTime }], hasMore: false, nextBeforeId: null })
       if (suffix.startsWith('/operations/')) { const receipt = state.receipts.get(suffix.split('/').at(-1)); return receipt && receipt.scope === audience && receipt.scopeRestaurantId === rid ? json(receipt) : problem('FeedbackRequestNotFound', 404) }
       if (!suffix && method === 'GET') {
+        if (state.failList) return problem('AccessDenied', 403)
         const all = state.threads.filter(row => readable(row) && (!parsed.searchParams.get('status') || row.status === parsed.searchParams.get('status')) && (!parsed.searchParams.get('restaurantId') || row.restaurantId === Number(parsed.searchParams.get('restaurantId'))) && (parsed.searchParams.get('unreadOnly') !== 'true' || unread(row) > 0)).sort((a, b) => b.id - a.id)
         const offset = Number(parsed.searchParams.get('cursor')?.replace('fixture:', '') || 0), rows = all.slice(offset, offset + 20), hasMore = offset + rows.length < all.length
         return json({ items: rows.map(row => ({ ...info(row), preview: row.entries.at(-1).body })), hasMore, nextCursor: hasMore ? `fixture:${offset + rows.length}` : null })
@@ -53,6 +58,7 @@ export function feedbackFixture(role = 5, language = 'en') {
       if (match && (!thread || !readable(thread))) return problem('FeedbackNotFound', 404)
       if (match && !action && method === 'GET') return state.failDetail ? problem('AccessDenied', 403) : json(info(thread))
       if (action === '/entries' && method === 'GET') {
+        if (state.failEntries) return problem('AccessDenied', state.failEntries)
         const remaining = thread.entries.filter(entry => entry.sequence > Number(parsed.searchParams.get('afterSequence') || 0)), rows = remaining.slice(0, 20), hasMore = remaining.length > rows.length
         return json({ items: rows.map(({ image, ...entry }) => ({ ...entry, isMine: audience === 'customer' ? entry.authorKind === 'customer' : entry.authorKind === audience, imageUrl: image ? `${root}/${thread.id}/entries/${entry.id}/image` : null })), hasMore, nextAfterSequence: hasMore ? rows.at(-1).sequence : null })
       }
