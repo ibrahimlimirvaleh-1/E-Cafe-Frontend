@@ -1,0 +1,1 @@
+export type PanoramaReceipt = { requestId: string; kind: 'setting' | 'save' | 'delete'; restaurantId: number; tableId: number | null; version: number; enabled: boolean | null; hasPanorama: boolean | null }

@@ -1,0 +1,37 @@
+.table-panorama-entry { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; border: 1px solid var(--outline-variant); border-radius: 8px; padding: 8px 12px; color: var(--on-surface); background: var(--surface-lowest); font: inherit; font-size: 12px; cursor: pointer; }
+.table-panorama-photo { position: relative; width: 100%; aspect-ratio: 16 / 9; min-height: 130px; display: grid; place-items: center; overflow: hidden; background: var(--surface-low); }
+.table-panorama-photo img { width: 100%; height: 100%; object-fit: cover; position: absolute; inset: 0; }
+.table-panorama-photo .table-panorama-entry { position: absolute; right: 10px; bottom: 10px; }
+.reservation-table-card .reservation-table-card-action { width: 100%; border: 0; padding: 8px 0; min-height: 44px; background: transparent; font: inherit; cursor: pointer; text-align: left; }
+article.reservation-table-card { cursor: default; }
+article.reservation-table-card:hover { transform: none; }
+.reservation-table-card-action:focus-visible { outline: 2px solid var(--brand-accent); outline-offset: 2px; }
+.table-panorama-dialog { width: min(1080px, calc(100vw - 24px)); max-width: none; max-height: calc(100svh - 24px); padding: 0; border: 1px solid var(--outline-variant); border-radius: 12px; color: var(--on-surface); background: var(--surface-lowest); overflow: auto; }
+.table-panorama-dialog::backdrop { background: rgb(0 0 0 / 65%); }
+.panorama-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; }
+.panorama-heading > div:first-child { min-width: 0; }
+.panorama-heading h2 { margin: 0; font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; }
+.panorama-heading p { margin: 4px 0 0; color: var(--on-surface-variant); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.panorama-heading > div:last-child { display: flex; flex-shrink: 0; gap: 4px; }
+.panorama-icon { display: inline-grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 8px; color: var(--on-surface); background: transparent; cursor: pointer; }
+.panorama-stage { position: relative; height: min(62svh, 560px); min-height: 240px; overflow: hidden; background: #151716; }
+.panorama-renderer { width: 100%; height: 100%; touch-action: none; }
+.panorama-renderer .pnlm-load-box, .panorama-renderer .pnlm-error-msg, .panorama-renderer .pnlm-about-msg { display: none !important; }
+.panorama-state { display: flex; position: absolute; inset: 0; align-items: center; justify-content: center; flex-direction: column; gap: 12px; padding: 24px; color: #f5f7f5; background: #151716; text-align: center; }
+.panorama-state h3, .panorama-state p { margin: 0; overflow-wrap: anywhere; line-height: 1.7; }
+.panorama-state h3 { font-size: 18px; }
+.panorama-state p { max-width: 440px; font-size: 14px; }
+.panorama-state > div { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.panorama-toolbar { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; padding: 14px 16px; }
+.panorama-controls { display: inline-flex; align-items: center; flex-shrink: 0; gap: 4px; padding: 4px; border: 1px solid var(--outline-variant); border-radius: 12px; background: var(--surface-lowest); }
+.panorama-controls button { display: grid; place-items: center; flex-shrink: 0; width: 36px; height: 36px; border: 0; border-radius: 8px; padding: 0; color: var(--on-surface); background: transparent; cursor: pointer; }
+.panorama-control-separator { width: 1px; height: 20px; background: var(--outline-variant); }
+.panorama-zoom { gap: 2px; }
+.panorama-controls button:hover:not(:disabled), .panorama-icon:hover:not(:disabled) { color: var(--brand-accent); background: var(--surface-low); }
+.panorama-controls button:disabled, .panorama-icon:disabled { opacity: .45; cursor: default; }
+.table-panorama-dialog :is(button, [tabindex]):focus-visible, .table-panorama-entry:focus-visible { outline: 2px solid var(--brand-accent); outline-offset: 2px; }
+.panorama-renderer:focus-visible { outline-offset: -4px; }
+.panorama-spinner { animation: panorama-spin 1s linear infinite; }
+@keyframes panorama-spin { to { transform: rotate(360deg); } }
+@media (pointer: coarse), (max-width: 600px) { .panorama-controls button { width: 44px; height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .panorama-spinner { animation: none; } }

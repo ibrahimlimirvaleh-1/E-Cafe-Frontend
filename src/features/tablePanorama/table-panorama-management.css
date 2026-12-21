@@ -1,0 +1,26 @@
+.panorama-management { padding: 24px 0; border-top: 1px solid var(--outline-variant); margin-top: 24px; }
+.panorama-management header, .panorama-setting, .panorama-table-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
+.panorama-management h2 { font-size: 22px; margin: 0; }
+.panorama-management h3 { font-size: 15px; margin: 0; overflow-wrap: anywhere; }
+.panorama-management h3 small { color: var(--on-surface-variant); font-size: 12px; font-weight: 400; }
+.panorama-management p { font-size: 13px; line-height: 1.65; color: var(--on-surface-variant); margin: 6px 0; overflow-wrap: anywhere; }
+.panorama-setting { padding: 20px 0; border-bottom: 1px solid var(--outline-variant); }
+.panorama-setting > div { flex: 1 1 240px; }
+.panorama-switch { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.panorama-switch input { width: 38px; height: 22px; accent-color: var(--brand-accent); }
+.panorama-table-row { padding: 16px 0; border-bottom: 1px solid var(--outline-variant); }
+.panorama-table-row > div:first-child { flex: 1 1 180px; min-width: 0; }
+.panorama-row-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.panorama-row-actions .ui-button { min-height: 44px; }
+.panorama-file-editor { flex: 1 0 100%; padding: 12px 0; }
+.panorama-file-editor label { display: grid; gap: 8px; font-size: 14px; font-weight: 600; }
+.panorama-file-editor input { width: 100%; min-height: 44px; font: inherit; font-size: 13px; }
+.panorama-file-editor .panorama-row-actions { margin-top: 12px; }
+.panorama-operation { padding: 12px 0; }
+.panorama-operation button { margin: 4px 8px 4px 0; }
+.panorama-confirmation { width: min(460px, calc(100vw - 28px)); padding: 20px; border: 1px solid var(--outline-variant); border-radius: 8px; background: var(--surface-lowest); color: var(--on-surface); }
+.panorama-confirmation::backdrop { background: rgb(0 0 0 / 60%); }
+.panorama-confirmation h3 { margin-top: 0; font-size: 18px; }
+.panorama-confirmation p { font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.panorama-confirmation footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.panorama-management :is(button,input):focus-visible, .panorama-confirmation button:focus-visible { outline: 2px solid var(--brand-accent); outline-offset: 2px; }

@@ -1,0 +1,1 @@
+export type PanoramaIntent = { requestId: string; expectedVersion: number } & ({ kind: 'setting'; enabled: boolean } | { kind: 'save'; tableId: number; imageFileId: number } | { kind: 'delete'; tableId: number })
