@@ -110,7 +110,7 @@ try {
   {
     const f = await fixture(); await draft(f); f.state.loss = 'before'; await save(f); await f.page.getByRole('button', { name: f.tr('check'), exact: true }).waitFor()
     await f.page.evaluate(time => { history.pushState({}, '', '/restaurants/1/tables?' + new URLSearchParams({ reservedAt: time, peopleCount: '2' })); dispatchEvent(new PopStateEvent('popstate')) }, time)
-    await f.page.locator('.reservation-table-card').click(); await f.page.getByRole('button', { name: catalogs.az['ui.preselection.reserveAction'], exact: true }).click()
+    await f.page.locator('.reservation-table-card-action').click(); await f.page.getByRole('button', { name: catalogs.az['ui.preselection.reserveAction'], exact: true }).click()
     await f.page.waitForURL('**/restaurants/1/menu?*'); await f.page.getByRole('button', { name: f.tr('check'), exact: true }).waitFor(); check(f.state.posts.length, 1, 'An uncertain selection cannot be bypassed by ordinary reservation'); await f.close()
   }
   for (const reject of ['PreselectionDisabled', 'PreselectionRequestConflict']) {

@@ -1,0 +1,230 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+import { panoramaFixture } from './table-panorama-fixture.mjs'
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright')
+const { PNG } = createRequire(import.meta.url)(process.env.PNG_MODULE || 'pngjs')
+const origin = 'http://127.0.0.1:59983', dist = path.resolve('dist'), output = path.resolve(process.env.PANORAMA_OUTPUT || 'dist/panorama-browser')
+fs.mkdirSync(output, { recursive: true })
+const catalog = JSON.parse(fs.readFileSync('docs/table-panorama-ui-messages.json', 'utf8'))
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined, args: ['--enable-webgl', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+let checks = 0, shots = 0, active
+function check(value, message) { assert.ok(value, message); checks++ }
+async function setup({ role = 5, language = 'en', width = 1440, theme = 'light', prepare = () => {} } = {}) {
+  const fixture = panoramaFixture(role, language); prepare(fixture.state)
+  const context = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 1000 }, hasTouch: width < 600, colorScheme: theme, reducedMotion: 'reduce' })
+  await context.addInitScript(({ language, theme, role }) => {
+    localStorage.setItem('ecafe.language', language); localStorage.setItem('ecafe.theme', theme)
+    if (role && ![1, 5].includes(role)) localStorage.setItem('ecafe.activeProfile.42', `1:${role}`)
+    window.__panoramaMarker = Math.random(); window.__submits = 0; document.addEventListener('submit', () => window.__submits++)
+    const create = URL.createObjectURL.bind(URL), revoke = URL.revokeObjectURL.bind(URL); window.__blobURLs = new Set()
+    URL.createObjectURL = blob => { const url = create(blob); window.__blobURLs.add(url); return url }
+    URL.revokeObjectURL = url => { window.__blobURLs.delete(url); revoke(url) }
+  }, { language, theme, role })
+  const page = await context.newPage(), errors = [], requests = [], holds = []
+  page.on('pageerror', error => errors.push(error.message)); page.on('request', request => requests.push(request.url()))
+  await page.routeWebSocket('**/hubs/user-events*', socket => socket.onMessage(message => { if (String(message).includes('"protocol"')) socket.send('{}\x1e') }))
+  await page.route('**/*', async route => {
+    const req = route.request(), url = new URL(req.url())
+    if (url.origin !== origin) return route.abort()
+    if (url.pathname === '/hubs/user-events/negotiate') return route.fulfill({ json: { negotiateVersion: 1, connectionId: 'pano', connectionToken: 'pano', availableTransports: [{ transport: 'WebSockets', transferFormats: ['Text', 'Binary'] }] } })
+    const response = await fixture.respond({ url: url.href, method: req.method(), headers: req.headers(), body: req.postData() || '' })
+    const held = holds.find(h => !h.used && h.match(url.pathname, req.method())); if (held) { held.used = true; held.startedResolve(); await held.release }
+    if (response?.abort) return route.abort()
+    if (response) return route.fulfill(response)
+    const file = path.resolve(dist, path.extname(url.pathname) ? url.pathname.slice(1) : 'index.html')
+    if (!file.startsWith(dist + path.sep) || !fs.existsSync(file)) return route.fulfill({ status: 404, body: '' })
+    return route.fulfill({ body: fs.readFileSync(file), contentType: { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' }[path.extname(file)] || 'application/octet-stream' })
+  })
+  const c = { ...fixture, context, page, requests, t: key => catalog[language]['ui.tablePanorama.' + key], async open(route = '/restaurants/1') { await page.goto(origin + route) },
+    hold(match) { let startedResolve, releaseResolve; const item = { match, used: false, started: new Promise(r => { startedResolve = r }), release: new Promise(r => { releaseResolve = r }), startedResolve: () => startedResolve(), releaseResolve: () => releaseResolve() }; holds.push(item); return item },
+    async go(route) { await page.evaluate(route => { history.pushState({ key: String(Math.random()) }, '', route); dispatchEvent(new PopStateEvent('popstate')) }, route) },
+    async shot(name) { await page.screenshot({ path: path.join(output, name + '.png'), fullPage: true }); shots++ },
+    async close() { check(errors.length === 0, 'No uncaught page errors: ' + errors.join(';')); await context.close() },
+  }
+  active = c; return c
+}
+const heavy = c => c.requests.filter(p => /pannellum|PanoramaCanvas|\/panorama\/\d+$|\/table-panoramas\/\d+\/\d+\/image$/.test(p))
+const writes = c => c.state.requests.filter(r => ['PUT', 'DELETE', 'POST'].includes(r.method) && (r.path.includes('table-panoramas') || r.path.endsWith('/file/upload')))
+const pending = c => c.page.evaluate(() => Object.keys(sessionStorage).filter(k => k.startsWith('ecafe.panorama.v1:')).map(k => sessionStorage.getItem(k)))
+async function pane(c) { await c.page.locator('.panorama-management .panorama-setting').waitFor() }
+async function entry(c) { await c.page.locator('.table-panorama-entry').first().waitFor(); return c.page.locator('.table-panorama-entry').first() }
+async function view(c) { await (await entry(c)).click(); await c.page.locator('.panorama-directions button:not(:disabled)').first().waitFor(); await c.page.locator('.panorama-renderer canvas').waitFor() }
+async function saved(c) {
+  const deadline = Date.now() + 10000, previous = c.lastReceiptCount || 0
+  while (c.state.receipts.size <= previous || (await pending(c)).length) { assert.ok(Date.now() < deadline, 'New operation did not settle'); await new Promise(resolve => setTimeout(resolve, 20)) }
+  c.lastReceiptCount = c.state.receipts.size
+  await c.page.getByText(c.t('saved'), { exact: true }).waitFor(); check((await pending(c)).length === 0, 'Confirmed operation clears only its saved recovery intent')
+}
+
+async function refreshSameSession(c) {
+  await c.page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  const profiles = () => c.state.requests.filter(r => r.path === '/api/v1/profile')
+  const before = profiles().at(-1)?.headers.authorization
+  const refreshed = c.page.waitForResponse(r => r.url().endsWith('/api/v1/user/refresh') && r.status() === 200)
+  const reread = c.page.waitForResponse(r => r.url().endsWith('/api/v1/profile') && r.status() === 200)
+  c.state.profile401 = true
+  await c.page.evaluate(() => dispatchEvent(new Event('focus')))
+  await Promise.all([refreshed, reread])
+  await c.page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  const after = profiles().at(-1)?.headers.authorization
+  check(typeof before === 'string' && typeof after === 'string' && before !== after, 'Ordinary refresh really replaces the synthetic credential')
+  const claims = value => { const p = JSON.parse(Buffer.from(value.split('.')[1], 'base64url')); return [p.userId, p.roleId, p.sessionId, p.sessionVersion] }
+  assert.deepEqual(claims(before), claims(after)); checks++
+}
+try {
+
+  {
+    const c = await setup(); await c.open(); await entry(c); await refreshSameSession(c)
+    await (await entry(c)).click(); await c.page.locator('.panorama-directions button:not(:disabled)').first().waitFor({ timeout: 6000 })
+    check(await c.page.locator('canvas').count() === 1 && writes(c).length === 0, 'Same-session refresh keeps public entry and real viewer usable')
+    await c.page.keyboard.press('Escape'); await c.close()
+  }
+  {
+    const c = await setup({ role: 1 }); await c.open('/admin/tables?restaurantId=1'); await pane(c); await refreshSameSession(c)
+    await c.page.getByRole('switch', { name: c.t('setting'), exact: true }).click(); await c.page.getByRole('button', { name: c.t('confirm'), exact: true }).click(); await saved(c)
+    check(!c.state.enabled && writes(c).length === 1, 'Same-session refresh keeps explicit admin mutation usable without reload'); await c.close()
+  }
+  {
+    const c = await setup(); const held = c.hold((p, m) => m === 'GET' && /\/panorama\/1$/.test(p)); await c.open(); await (await entry(c)).click(); await held.started
+    await refreshSameSession(c); held.releaseResolve(); await c.page.locator('.panorama-directions button:not(:disabled)').first().waitFor({ timeout: 6000 })
+    check(await c.page.locator('canvas').count() === 1, 'Image started before same-session refresh still completes in its actual scope'); await c.page.keyboard.press('Escape'); await c.close()
+  }
+  {
+    const c = await setup({ role: 1 }); const held = c.hold((p, m) => m === 'GET' && p === '/api/v1/admin/restaurants/1/table-panoramas'); await c.open('/admin/tables?restaurantId=1'); await held.started
+    await refreshSameSession(c); held.releaseResolve(); await pane(c)
+    check(!await c.page.getByRole('switch', { name: c.t('setting'), exact: true }).isDisabled(), 'Held initial context exits loading after same-session refresh'); await c.close()
+  }
+  {
+    const c = await setup({ role: 1 }); await c.open('/admin/tables?restaurantId=1'); await pane(c); const held = c.hold((p, m) => m === 'PUT' && p.endsWith('/setting'))
+    await c.page.getByRole('switch', { name: c.t('setting'), exact: true }).click(); await c.page.getByRole('button', { name: c.t('confirm'), exact: true }).click(); await held.started
+    const original = (await pending(c))[0]; await refreshSameSession(c); check((await pending(c))[0] === original, 'Credential refresh never replaces pending UUID/body')
+    held.releaseResolve(); await saved(c); check(writes(c).length === 1 && c.state.receipts.size === 1, 'Held mutation settles once across same-session refresh'); await c.close()
+  }
+  {
+    const c = await setup({ role: 1 }); await c.open('/admin/tables?restaurantId=1'); await pane(c); c.state.drop = 'after'
+    await c.page.getByRole('switch', { name: c.t('setting'), exact: true }).click(); await c.page.getByRole('button', { name: c.t('confirm'), exact: true }).click(); await c.page.getByRole('button', { name: c.t('checkResult'), exact: true }).waitFor()
+    const original = (await pending(c))[0]; await refreshSameSession(c); check((await pending(c))[0] === original, 'Unknown intent stays byte-identical after credential refresh')
+    await c.page.getByRole('button', { name: c.t('checkResult'), exact: true }).click(); await saved(c)
+    check(writes(c).length === 1 && c.state.requests.some(r => r.path.endsWith('/operations/' + JSON.parse(original).requestId)), 'Unknown recovery uses original receipt and never posts again'); await c.close()
+  }
+  for (const options of [{ role: 0, language: 'en', width: 1440 }, { role: 5, language: 'az', width: 390, theme: 'dark' }, { role: 5, language: 'ru', width: 320 }]) {
+    const c = await setup(options); await c.open(); const button = await entry(c)
+    check(heavy(c).length === 0, 'No speculative library, core chunk or panorama read before entry'); await button.hover(); check(heavy(c).length === 0, 'Hover does not preload')
+    const marker = await c.page.evaluate(() => window.__panoramaMarker), url = c.page.url()
+    await view(c)
+    check(await c.page.locator('.panorama-renderer canvas').count() === 1, 'One actual WebGL canvas')
+    const renderer = c.page.locator('.panorama-renderer'), before = await renderer.screenshot()
+    const pixels = PNG.sync.read(before).data, colors = new Set(); let lit = 0
+    for (let i = 0; i < pixels.length; i += 64) { const rgb = (pixels[i] << 16) | (pixels[i + 1] << 8) | pixels[i + 2]; colors.add(rgb); if (pixels[i] + pixels[i + 1] + pixels[i + 2] > 90) lit++ }
+    check(colors.size > 200 && lit > 200, 'Canvas screenshot has nonblank photographic pixel variation')
+    const rect = await c.page.locator('.table-panorama-dialog').boundingBox(); check(rect.y >= 0 && rect.y + rect.height <= (options.width < 600 ? 844 : 1000) + 1, 'Modal fits the visible viewport')
+    await c.page.getByRole('button', { name: c.t('right'), exact: true }).click(); const after = await renderer.screenshot()
+    check(!before.equals(after), 'Direction button changes rendered panorama pixels')
+    await renderer.focus(); await c.page.keyboard.press('ArrowUp'); const pitch = await renderer.screenshot(); check(!pitch.equals(after), 'Keyboard changes real panorama pixels')
+    await c.page.getByRole('button', { name: c.t('zoomIn'), exact: true }).click(); check(!(await renderer.screenshot()).equals(pitch), 'Zoom changes real panorama pixels')
+    const dragBefore = await renderer.screenshot(), box = await renderer.boundingBox(); await c.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await c.page.mouse.down(); await c.page.mouse.move(box.x + box.width / 2 + 75, box.y + box.height / 2, { steps: 8 }); await c.page.mouse.up(); check(!(await renderer.screenshot()).equals(dragBefore), 'Mouse drag changes real panorama pixels')
+    if (options.width < 600) {
+      const touchBefore = await renderer.screenshot(), cdp = await c.context.newCDPSession(c.page), x = box.x + box.width / 2, y = box.y + box.height / 2
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - 65, y }] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await cdp.detach()
+      check(!(await renderer.screenshot()).equals(touchBefore), 'Emulated native touch drag changes panorama pixels')
+    }
+    const layout = await c.page.evaluate(() => ({ overflow: document.documentElement.scrollWidth > innerWidth, groups: [...document.querySelectorAll('.panorama-controls')].map(e => { const r = e.getBoundingClientRect(); return { width: r.width, y: r.y } }), buttons: [...document.querySelectorAll('.panorama-controls button')].map(e => { const r = e.getBoundingClientRect(); return { width: r.width, height: r.height, border: getComputedStyle(e).borderWidth } }), urls: window.__blobURLs.size }))
+    check(!layout.overflow && layout.buttons.length === 6 && layout.buttons.every(b => b.border === '0px'), 'Six borderless controls without viewport overflow')
+    if (options.width < 600) { check(layout.buttons.every(b => b.width === 44 && b.height === 44), 'All mobile controls 44px'); check(layout.groups[0].width === 203 && layout.groups[1].width === 100, 'Approved capsule group widths'); check(options.width === 320 ? layout.groups[0].y < layout.groups[1].y : layout.groups[0].y === layout.groups[1].y, 'Whole groups wrap only on narrow screen') }
+    check(layout.urls === 1 && writes(c).length === 0, 'One private Blob URL, no reservation/admin writes')
+    for (let i = 0; i < 10; i++) await c.page.keyboard.press('Tab')
+    check(await c.page.evaluate(() => Boolean(document.activeElement?.closest('.table-panorama-dialog'))), 'Native modal keeps keyboard focus inside')
+    await c.shot(`viewer-${options.width}-${options.language}-${options.theme || 'light'}`)
+    await c.page.keyboard.press('Escape'); await c.page.locator('.table-panorama-dialog').waitFor({ state: 'detached' })
+    check(await c.page.evaluate(() => window.__blobURLs.size) === 0, 'Close releases Blob URL'); check(await button.evaluate(e => e === document.activeElement), 'Focus returns to exact entry')
+    check(c.page.url() === url && await c.page.evaluate(() => window.__panoramaMarker === undefined ? false : window.__submits === 0 && window.__panoramaMarker === Number(window.__panoramaMarker)), 'No navigation or form submit')
+    check(await c.page.evaluate(value => window.__panoramaMarker === value, marker), 'Same document context')
+    await c.close()
+  }
+  for (const prepare of [s => { s.enabled = false }, s => { s.media.clear() }, s => { s.denied = true }]) {
+    const c = await setup({ prepare }); await c.open(); await c.page.locator('.restaurant-profile-table-top').first().waitFor(); check(await c.page.locator('.table-panorama-entry').count() === 0, 'Disabled/absent/failed metadata has no dead CTA'); check(heavy(c).length === 0, 'No heavy requests for unavailable feature'); await c.close()
+  }
+  {
+    const c = await setup({ prepare: s => { s.failImage = true } }); await c.open(); await (await entry(c)).click(); await c.page.getByText(c.t('loadFailed'), { exact: true }).waitFor(); check(writes(c).length === 0, 'Image failure does not write'); c.state.failImage = false; await c.page.getByRole('button', { name: c.t('retry'), exact: true }).click(); await c.page.locator('.panorama-directions button:not(:disabled)').first().waitFor(); await c.page.getByRole('button', { name: c.t('close'), exact: true }).click(); await c.close()
+  }
+  {
+    const c = await setup(); await c.open('/restaurants/1/tables?reservedAt=2027-01-10T14%3A00%3A00Z&peopleCount=2'); await c.page.locator('.reservation-table-card').first().waitFor()
+    check(await c.page.locator('button button').count() === 0, 'Reservation cards contain no nested buttons'); const url = c.page.url(), initial = writes(c).length
+    await view(c); await c.page.keyboard.press('Escape'); check(c.page.url() === url && writes(c).length === initial, '360 view preserves date/guest URL and sends no booking write')
+    check(await c.page.locator('.reservation-preorder-dialog').count() === 0, 'View never opens product selection'); await c.page.locator('.reservation-table-card-action').first().click(); await c.page.locator('.reservation-preorder-dialog').waitFor(); check(true, 'Separate selection button still opens existing preselection'); await c.close()
+  }
+  {
+    const c = await setup(); const held = c.hold((p, m) => m === 'GET' && /\/panorama\/1$/.test(p)); await c.open(); await (await entry(c)).click(); await held.started; await c.go('/restaurants/2'); held.releaseResolve(); await c.page.getByRole('heading', { name: 'Synthetic restaurant', exact: true }).waitFor(); check(await c.page.locator('.table-panorama-dialog').count() === 0, 'Context change closes loading viewer'); check(await c.page.evaluate(() => window.__blobURLs.size) === 0, 'Late old context does not create Blob URL'); await c.close()
+  }
+  {
+    const c = await setup({ role: 1 }); await c.open('/admin/tables?restaurantId=1'); await pane(c); check(await c.page.getByRole('switch', { name: c.t('setting'), exact: true }).isChecked(), 'Admin sees authoritative setting')
+    await c.page.getByRole('switch', { name: c.t('setting'), exact: true }).click(); await c.page.getByRole('button', { name: c.t('confirm'), exact: true }).click(); await saved(c); check(!c.state.enabled && c.state.media.has(1), 'Disable keeps per-table media')
+    await view(c); await c.page.keyboard.press('Escape'); check(c.state.enabled === false, 'Admin can preview stored disabled panorama')
+    await c.page.getByRole('switch', { name: c.t('setting'), exact: true }).click(); await saved(c); check(c.state.enabled && c.state.media.size === 1, 'Reenable restores same files')
+    const row = c.page.locator('.panorama-table-row').filter({ hasText: 'Window table 2' }); await row.getByRole('button', { name: c.t('add'), exact: true }).click(); await row.locator('input[type=file]').setInputFiles('scripts/fixtures/table-panorama/restaurant-panorama.jpg'); await row.getByRole('button', { name: c.t('save'), exact: true }).waitFor({ state: 'visible' }); await c.page.waitForFunction(() => !document.querySelectorAll('.panorama-file-editor button')[1]?.disabled)
+    await row.getByRole('button', { name: c.t('save'), exact: true }).click(); await saved(c); check(c.state.media.has(2) && c.state.media.get(1) === 1, 'Save attaches only selected table, other table intact')
+    const upload = writes(c).find(r => r.path.endsWith('/file/upload')); check(upload?.body.includes('FileTypeId') && upload.body.includes('9'), 'Existing singular file upload uses actual type9')
+    await row.getByRole('button', { name: c.t('delete'), exact: true }).click(); await c.page.getByRole('button', { name: c.t('confirm'), exact: true }).click(); await saved(c); check(!c.state.media.has(2) && c.state.media.has(1), 'Explicit delete only affects selected table')
+    await c.shot('admin-1440'); await c.close()
+  }
+  {
+    const c = await setup({ role: 1, prepare: s => { s.empty = true; s.enabled = false } }); await c.open('/admin/tables?restaurantId=1'); await pane(c); await c.page.getByRole('switch', { name: c.t('setting'), exact: true }).click(); await saved(c); check(c.state.enabled, 'Empty restaurant can be enabled without fabricated files'); await c.close()
+  }
+  {
+    const c = await setup({ role: 3, width: 390, theme: 'dark', prepare: s => { s.enabled = false } }); await c.open('/admin/tables?restaurantId=1'); await pane(c); check(await c.page.locator('.panorama-management input, .panorama-file-editor, .panorama-management button[title="Delete panorama"]').count() === 0, 'Own manager has no new write controls in DOM'); await view(c); await c.page.keyboard.press('Escape'); check(writes(c).length === 0, 'Manager preview only'); await c.shot('manager-390-dark'); await c.close()
+  }
+  {
+    const c = await setup({ role: 2 }); await c.open('/admin/tables?restaurantId=1'); await c.page.locator('.admin-page').waitFor(); check(await c.page.locator('.panorama-management').count() === 0, 'Owner receives no new panorama grant'); check(!c.state.requests.some(r => r.path.includes('table-panoramas')), 'Owner makes no private panorama read'); await c.close()
+  }
+  for (const [language, theme, width] of [['az', 'dark', 320], ['ru', 'light', 390]]) {
+    const c = await setup({ role: 1, language, theme, width, prepare: s => { s.longName = 'Uzun masa adı — Большой стол у панорамного окна' } }); await c.open('/admin/tables?restaurantId=1'); await pane(c)
+    const paneRect = await c.page.locator('.panorama-management').boundingBox(); check(paneRect.width <= width, 'Management pane fits mobile width')
+    check(await c.page.locator('.panorama-management').evaluate(e => e.scrollWidth <= e.clientWidth), 'Long translated context has no horizontal overflow'); await c.shot(`admin-${width}-${language}-${theme}`); await c.close()
+  }
+  {
+    const c = await setup({ role: 1 }); await c.open('/admin/tables?restaurantId=1'); await pane(c)
+    const row = c.page.locator('.panorama-table-row').filter({ hasText: 'Window table 2' }); await row.getByRole('button', { name: c.t('add'), exact: true }).click()
+    await row.locator('input[type=file]').setInputFiles({ name: 'bad.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg/>') }); await row.getByText(c.t('invalidFile'), { exact: true }).waitFor(); check(await row.getByRole('button', { name: c.t('save'), exact: true }).isDisabled(), 'Unsupported selected file cannot save'); check(writes(c).length === 0, 'Invalid local file sends no upload or table write')
+    c.state.uploadFailure = true; await row.locator('input[type=file]').setInputFiles('scripts/fixtures/table-panorama/restaurant-panorama.jpg'); await row.getByRole('button', { name: c.t('save'), exact: true }).click(); await row.getByText(c.t('uploadUnknown'), { exact: true }).waitFor()
+    check(writes(c).length === 1 && writes(c)[0].path === '/api/v1/file/upload', 'Unknown upload never sends table PUT'); check((await pending(c)).length === 0 && !c.state.media.has(2), 'Unknown artifact is not a table mutation'); check(await row.locator('input[type=file]').evaluate(e => e.files.length === 1), 'Upload failure preserves selected local file'); await c.close()
+  }
+  {
+    const c = await setup({ role: 1 }); await c.open('/admin/tables?restaurantId=1'); await pane(c); c.state.fail = 'TablePanoramaChanged'
+    await c.page.getByRole('switch', { name: c.t('setting'), exact: true }).click(); await c.page.getByRole('button', { name: c.t('confirm'), exact: true }).click(); await c.page.getByRole('button', { name: c.t('checkResult'), exact: true }).waitFor(); const original = (await pending(c))[0]
+    c.state.denied = true; await c.page.getByRole('button', { name: c.t('checkResult'), exact: true }).click(); await c.page.getByRole('button', { name: c.t('checkResult'), exact: true }).waitFor(); check((await pending(c))[0] === original && writes(c).length === 1, 'Denied receipt lookup preserves exact intent without extra writes')
+    c.state.denied = false; await c.page.getByRole('button', { name: c.t('checkResult'), exact: true }).click(); await c.page.getByRole('button', { name: c.t('reviewDraft'), exact: true }).waitFor(); check((await pending(c))[0] === original, 'Definite missing receipt does not silently discard draft')
+    await c.page.getByRole('button', { name: c.t('reviewDraft'), exact: true }).click(); check((await pending(c)).length === 0 && c.state.enabled, 'Explicit review releases only missing intent; rejected toggle did not apply'); await c.close()
+  }
+  {
+    const c = await setup({ role: 1 }); await c.open('/admin/tables?restaurantId=1'); await pane(c); const held = c.hold((p, m) => p.endsWith('/setting') && m === 'PUT')
+    await c.page.getByRole('switch', { name: c.t('setting'), exact: true }).click(); await c.page.getByRole('button', { name: c.t('confirm'), exact: true }).dblclick(); await held.started; const original = (await pending(c))[0]
+    await c.go('/restaurants/2'); held.releaseResolve(); await c.page.getByRole('heading', { name: 'Synthetic restaurant', exact: true }).waitFor(); check(writes(c).length === 1 && (await pending(c))[0] === original, 'Double click sends once; late old scope cannot clear intent'); check(await c.page.locator('.panorama-management').count() === 0, 'No old private context in public route'); await c.close()
+  }
+  {
+    const c = await setup(); await c.open(); await view(c); c.state.enabled = false; await c.page.evaluate(() => dispatchEvent(new Event('focus'))); await c.page.locator('.table-panorama-dialog').waitFor({ state: 'detached' }); check(await c.page.locator('.table-panorama-entry').count() === 0 && await c.page.evaluate(() => window.__blobURLs.size) === 0, 'Public flag refresh removes entry, closes viewer and releases media'); await c.close()
+  }
+  {
+    const c = await setup({ role: 1 }); await c.open('/admin/tables?restaurantId=1'); await pane(c)
+    await c.page.evaluate(() => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function(key, value) { if (key.startsWith('ecafe.panorama.v1:')) throw Error('Synthetic storage failure'); return set.call(this, key, value) } })
+    await c.page.getByRole('switch', { name: c.t('setting'), exact: true }).click(); await c.page.getByRole('button', { name: c.t('confirm'), exact: true }).click(); await c.page.getByText(c.t('storageUnavailable'), { exact: true }).waitFor(); check(writes(c).length === 0, 'Unavailable recovery storage blocks write before transport'); await c.close()
+  }
+  {
+    const c = await setup({ role: 1 }); await c.open('/admin/tables?restaurantId=1'); await pane(c); const held = c.hold((p, m) => p.endsWith('/setting') && m === 'PUT')
+    await c.page.getByRole('switch', { name: c.t('setting'), exact: true }).click(); await c.page.getByRole('button', { name: c.t('confirm'), exact: true }).click(); await held.started
+    const newer = await c.page.evaluate(() => { const key = Object.keys(sessionStorage).find(k => k.startsWith('ecafe.panorama.v1:')), value = JSON.parse(sessionStorage.getItem(key)); value.requestId = crypto.randomUUID(); value.enabled = true; sessionStorage.setItem(key, JSON.stringify(value)); return JSON.stringify(value) })
+    held.releaseResolve(); await c.page.getByText(c.t('storageUnavailable'), { exact: true }).waitFor(); check((await pending(c))[0] === newer && writes(c).length === 1, 'Late receipt cannot clear or send a newer stored intent'); await c.close()
+  }
+  for (const drop of ['before', 'after']) {
+    const c = await setup({ role: 1 }); await c.open('/admin/tables?restaurantId=1'); await pane(c); c.state.drop = drop
+    await c.page.getByRole('switch', { name: c.t('setting'), exact: true }).click(); await c.page.getByRole('button', { name: c.t('confirm'), exact: true }).click(); await c.page.getByRole('button', { name: c.t('checkResult'), exact: true }).waitFor(); const original = (await pending(c))[0]; check(Boolean(original), 'Unknown operation stored before transport')
+    await c.page.reload(); await pane(c); check((await pending(c))[0] === original, 'Reload preserves exact UUID/body'); check(writes(c).length === 1, 'Reload never automatically retries write')
+    await c.page.getByRole('button', { name: c.t('checkResult'), exact: true }).click()
+    if (drop === 'before') { await c.page.getByRole('button', { name: c.t('retrySame'), exact: true }).waitFor(); await c.page.getByRole('button', { name: c.t('retrySame'), exact: true }).click() }
+    await saved(c); check(c.state.settingVersion === 2 && c.state.receipts.size === 1, 'Recovery applies once')
+    const bodies = writes(c).map(r => JSON.parse(r.body)); check(bodies.every(b => b.requestId === JSON.parse(original).requestId && b.expectedVersion === 1), 'Recovery never changes UUID or expected version'); await c.close()
+  }
+  console.log(`PASS ${checks} built-app mocked API checks, ${shots} screenshots, actual Chrome/Pannellum WebGL. No real API/DB/device/provider claim.`)
+} catch (error) { if (active) { await active.page.screenshot({ path: path.join(output, 'failure.png'), fullPage: true }).catch(() => {}); console.error((await active.page.locator('body').innerText()).slice(-7000)) }; throw error }
+finally { await browser.close() }

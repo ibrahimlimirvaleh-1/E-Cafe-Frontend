@@ -20,6 +20,7 @@ import { PageHeader } from '../../shared/ui/PageHeader'
 import { RestaurantContextCard } from '../../shared/ui/RestaurantContextCard'
 import { RestaurantSelectField } from '../../shared/ui/RestaurantSelectField'
 import { StatusMessage } from '../../shared/ui/StatusMessage'
+import { TablePanoramaManagement } from '../../features/tablePanorama/TablePanoramaManagement'
 
 type TablesPageMode = 'list' | 'create' | 'edit'
 type CopyTableRow = { tableNo: string; name: string }
@@ -319,6 +320,7 @@ export function TablesManagementPage({ mode = 'list' }: { mode?: TablesPageMode 
         )}
       </section>
 
+      {mode === 'list' && restaurantId ? <TablePanoramaManagement restaurantId={restaurantId} /> : null}
       {copyTargetTable ? (
         <div className="modal-backdrop" role="presentation" onClick={closeCopyModal}>
           <section className="copy-table-modal" role="dialog" aria-modal="true" aria-label={i18n.t('ui.pages.admin.tables_management_page.masani_kopyala_f7c44d')} onClick={(event) => event.stopPropagation()}>

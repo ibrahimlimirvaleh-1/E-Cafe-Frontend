@@ -1,0 +1,1 @@
+export type PanoramaTable = { tableId: number; tableNo: number; name: string | null; isActive: boolean; version: number; hasPanorama: boolean; imageUrl: string | null; width: number | null; height: number | null }

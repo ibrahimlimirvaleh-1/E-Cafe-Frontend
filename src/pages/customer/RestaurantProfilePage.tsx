@@ -19,6 +19,8 @@ import { CampaignProfileTeaser } from '../../features/restaurantCampaigns/Campai
 import { lazyRoute } from '../../shared/routing/lazyRoute'
 import type { ReviewSummaryData } from '../../features/restaurantReviews/types/ReviewSummaryData'
 import { useFeedbackRestaurantContext } from '../../features/customerFeedback/useFeedbackRestaurantContext'
+import { usePublicPanoramas } from '../../features/tablePanorama/usePublicPanoramas'
+import { TablePanoramaPhoto } from '../../features/tablePanorama/TablePanoramaPhoto'
 
 const RestaurantReviewsSection = lazyRoute(() => import('../../features/restaurantReviews/RestaurantReviewsSection').then(module => ({ default: module.RestaurantReviewsSection })))
 type ProfilePanel = 'tables' | 'menu' | 'reviews'
@@ -49,6 +51,7 @@ function RestaurantProfileContent({ restaurantId, reservationDate, activePanel, 
   const retryRead = (key: 'profile' | 'tables' | 'menu') => setReload(old => ({ ...old, [key]: old[key] + 1 }))
   const profileRead = useAsyncData<Restaurant | null>(signal => ecafeApi.restaurants.detailStrict(restaurantId, signal), null, [reload.profile])
   const restaurant = profileRead.data
+  const panoramaTarget = usePublicPanoramas(restaurantId, activePanel === 'tables')
   useFeedbackRestaurantContext(restaurant?.id === restaurantId ? restaurant.id : undefined, restaurant?.id === restaurantId ? restaurant.name : undefined)
   const rating = reviewSummary === undefined ? restaurant?.rating ?? null : reviewSummary?.average ?? null
   const ratingCount = reviewSummary === undefined ? restaurant?.ratingCount ?? null : reviewSummary?.count ?? null
@@ -137,6 +140,7 @@ function RestaurantProfileContent({ restaurantId, reservationDate, activePanel, 
             <div className="choice-grid public-profile-grid">
               {tables.map((table) => (
                 <article className="choice-card" key={table.id}>
+                  <TablePanoramaPhoto src={table.image} name={table.name || `${tableLabel} ${table.number}`} target={panoramaTarget(table.id, restaurant.name, table.name || `${tableLabel} ${table.number}`)} />
                   <div className="restaurant-profile-table-top"><Table2 size={28} strokeWidth={1.5} aria-hidden="true" /><small className={`restaurant-profile-table-status${table.status === 'Available' ? ' is-available' : ''}`}>{i18n.t(`ui.adminFlow.tableStatus.${table.status}`, { defaultValue: table.status })}</small></div>
                   <strong>{table.name || `${tableLabel} ${table.number}`}</strong>
                   <span><UsersRound size={14} aria-hidden="true" />{i18n.t('ui.count.guests', { count: table.capacity })}</span>

@@ -97,7 +97,7 @@ async function run(browser, width, overlap = false) {
     assert.equal(await page.locator('.reservation-availability-message').count(), 0)
     await page.locator('button[type="submit"]').click()
     await page.waitForURL(/\/tables\?/)
-    await page.locator('.reservation-table-card').first().click()
+    await page.locator('.reservation-table-card-action').first().click()
     await page.getByRole('dialog').waitFor()
     staleTable = true
     await page.locator('.reservation-preorder-option-primary').click()
