@@ -3695,5 +3695,10 @@
   "ui.tablePanorama.policyUnavailable": "Fayl yükləmə qaydaları hazırda əlçatan deyil.",
   "ui.tablePanorama.invalidFile": "Hazır 2:1 JPEG, PNG və ya WebP panorama və göstərilən fayl hədləri tələb olunur.",
   "ui.tablePanorama.filePolicy": "JPEG / PNG / WebP · 2:1 · ən çox {{size}} MiB · ölçü həddi {{dimension}} px",
-  "ui.tablePanorama.uploadUnknown": "Fayl yükləməsi təsdiqlənmədi. Masaya yeni görüntü bağlanmayıb. Yenidən göndərmək əlavə müvəqqəti fayl yarada bilər."
+  "ui.tablePanorama.uploadUnknown": "Fayl yükləməsi təsdiqlənmədi. Masaya yeni görüntü bağlanmayıb. Yenidən göndərmək əlavə müvəqqəti fayl yarada bilər.",
+  "ui.catalogFilters.rating": "Reytinq",
+  "ui.catalogFilters.ratingMinimum": "{{rating}} və yuxarı",
+  "ui.catalogFilters.today": "Bu gün",
+  "ui.catalogFilters.notApplied": "Tətbiq edilməyib",
+  "ui.catalogFilters.closeFilters": "Filtrləri bağla"
 }

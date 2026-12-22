@@ -1,0 +1,23 @@
+{
+  "az": {
+    "ui.catalogFilters.rating": "Reytinq",
+    "ui.catalogFilters.ratingMinimum": "{{rating}} və yuxarı",
+    "ui.catalogFilters.today": "Bu gün",
+    "ui.catalogFilters.notApplied": "Tətbiq edilməyib",
+    "ui.catalogFilters.closeFilters": "Filtrləri bağla"
+  },
+  "en": {
+    "ui.catalogFilters.rating": "Rating",
+    "ui.catalogFilters.ratingMinimum": "{{rating}} and above",
+    "ui.catalogFilters.today": "Today",
+    "ui.catalogFilters.notApplied": "Not applied",
+    "ui.catalogFilters.closeFilters": "Close filters"
+  },
+  "ru": {
+    "ui.catalogFilters.rating": "Рейтинг",
+    "ui.catalogFilters.ratingMinimum": "От {{rating}}",
+    "ui.catalogFilters.today": "Сегодня",
+    "ui.catalogFilters.notApplied": "Не применено",
+    "ui.catalogFilters.closeFilters": "Закрыть фильтры"
+  }
+}

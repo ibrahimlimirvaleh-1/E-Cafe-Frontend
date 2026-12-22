@@ -3695,5 +3695,10 @@
   "ui.tablePanorama.policyUnavailable": "Правила загрузки файлов сейчас недоступны.",
   "ui.tablePanorama.invalidFile": "Нужна готовая панорама JPEG, PNG или WebP с пропорциями 2:1 в указанных пределах файла.",
   "ui.tablePanorama.filePolicy": "JPEG / PNG / WebP · 2:1 · до {{size}} МиБ · предел размера {{dimension}} px",
-  "ui.tablePanorama.uploadUnknown": "Загрузка файла не подтверждена. Новая панорама к столу не привязана. Повторная отправка может создать дополнительный временный файл."
+  "ui.tablePanorama.uploadUnknown": "Загрузка файла не подтверждена. Новая панорама к столу не привязана. Повторная отправка может создать дополнительный временный файл.",
+  "ui.catalogFilters.rating": "Рейтинг",
+  "ui.catalogFilters.ratingMinimum": "От {{rating}}",
+  "ui.catalogFilters.today": "Сегодня",
+  "ui.catalogFilters.notApplied": "Не применено",
+  "ui.catalogFilters.closeFilters": "Закрыть фильтры"
 }

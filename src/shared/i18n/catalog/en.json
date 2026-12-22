@@ -3695,5 +3695,10 @@
   "ui.tablePanorama.policyUnavailable": "File upload rules are currently unavailable.",
   "ui.tablePanorama.invalidFile": "A prepared 2:1 JPEG, PNG or WebP panorama within the displayed file limits is required.",
   "ui.tablePanorama.filePolicy": "JPEG / PNG / WebP · 2:1 · up to {{size}} MiB · dimension limit {{dimension}} px",
-  "ui.tablePanorama.uploadUnknown": "The file upload was not confirmed. No new panorama has been attached to the table. Sending again may create an additional temporary file."
+  "ui.tablePanorama.uploadUnknown": "The file upload was not confirmed. No new panorama has been attached to the table. Sending again may create an additional temporary file.",
+  "ui.catalogFilters.rating": "Rating",
+  "ui.catalogFilters.ratingMinimum": "{{rating}} and above",
+  "ui.catalogFilters.today": "Today",
+  "ui.catalogFilters.notApplied": "Not applied",
+  "ui.catalogFilters.closeFilters": "Close filters"
 }

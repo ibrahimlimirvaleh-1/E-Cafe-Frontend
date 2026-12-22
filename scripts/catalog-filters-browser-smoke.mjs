@@ -2,15 +2,15 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
-import { catalogGroups, catalogFixturePage } from './catalog-filters-fixtures.mjs'
+import { catalogGroups, catalogRestaurants, catalogFixturePage } from './catalog-filters-fixtures.mjs'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe' })
-const origin = 'http://127.0.0.1:59991', dist = path.resolve('dist'), shots = path.join(dist, 'catalog-filters-143')
+const origin = 'http://127.0.0.1:59991', dist = path.resolve('dist'), shots = path.resolve(process.env.CATALOG_OUTPUT || 'dist/catalog-rating-filters')
 fs.mkdirSync(shots, { recursive: true })
 const catalogs = Object.fromEntries(['az', 'en', 'ru'].map(l => [l, JSON.parse(fs.readFileSync('src/shared/i18n/catalog/' + l + '.json'))]))
 let checks = 0, screenshots = 0
 const check = (a, b, why) => { assert.deepEqual(a, b, why); checks++ }, defer = () => { let resolve; const promise = new Promise(r => resolve = r); return { promise, resolve } }
-async function fixture({ language = 'az', width = 1440, groupFailure = false, emptyGroups = false, customer = false } = {}) {
+async function fixture({ language = 'az', width = 1440, groupFailure = false, emptyGroups = false, customer = false, route = '/' } = {}) {
   const state = { requests: [], refreshes: 0, groups: 0, groupFailure, emptyGroups, failure: false, publicStatus: 0, hold: null, transform: null, truncate: false, errors: [] }
   const context = await browser.newContext({ viewport: { width, height: 1000 }, reducedMotion: 'reduce' })
   await context.addInitScript(l => localStorage.setItem('ecafe.language', l), language)
@@ -42,19 +42,23 @@ async function fixture({ language = 'az', width = 1440, groupFailure = false, em
     if (p.startsWith('/api/') || p.startsWith('/hubs')) return json(null, 404)
     if (p === '/missing.png') return r.fulfill({ status: 404 })
     let file
-    if (p.startsWith('/__catalog_photos__/')) file = process.env.CATALOG_PREVIEW_PHOTOS_DIR && path.join(process.env.CATALOG_PREVIEW_PHOTOS_DIR, path.basename(p))
+    if (p.startsWith('/__catalog_photos__/')) file = path.join(process.env.CATALOG_PREVIEW_PHOTOS_DIR || path.resolve('scripts/fixtures/catalog-rating'), path.basename(p))
     else file = path.resolve(dist, path.extname(p) ? p.slice(1) : 'index.html')
     if (!file || !fs.existsSync(file)) file = path.join(dist, 'ecafe-icon.png')
-    return r.fulfill({ body: fs.readFileSync(file), contentType: { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml' }[path.extname(file)] || 'application/octet-stream' })
+    return r.fulfill({ body: fs.readFileSync(file), contentType: { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' }[path.extname(file)] || 'application/octet-stream' })
   })
-  const page = await context.newPage(); page.setDefaultTimeout(10000); page.on('pageerror', e => state.errors.push(e.message)); await page.goto(origin)
+  const page = await context.newPage(); page.setDefaultTimeout(10000); page.on('pageerror', e => state.errors.push(e.message)); state.network = []; page.on('request', r => state.network.push(r.url())); await page.goto(origin + route)
   const tr = key => catalogs[language]['ui.catalogFilters.' + key]
   await page.locator('.restaurant-card').first().waitFor()
-  await page.waitForFunction(() => document.querySelector('#catalog-group') && !document.querySelector('#catalog-group').disabled)
+  if (width > 760) await page.waitForFunction(() => document.querySelector('#catalog-group') && !document.querySelector('#catalog-group').disabled)
   return { page, state, context, tr, async close() { await context.close(); check(state.errors, []) } }
 }
-async function apply(f) { const before = f.state.requests.length; await f.page.getByRole('button', { name: f.tr('apply'), exact: true }).click(); await f.page.waitForFunction(() => document.querySelector('.restaurant-grid')?.getAttribute('aria-busy') === 'false'); check(f.state.requests.length > before, true) }
-async function openFilters(f) { if (!await f.page.locator('.catalog-filter-panel').evaluate(el => el.open)) await f.page.locator('.catalog-filter-panel summary').click() }
+async function apply(f) { await openFilters(f); const before = f.state.requests.length; await f.page.getByRole('button', { name: f.tr('apply'), exact: true }).click(); await f.page.waitForFunction(() => document.querySelector('.restaurant-grid')?.getAttribute('aria-busy') === 'false'); check(f.state.requests.length > before, true) }
+async function openFilters(f) {
+  if (f.page.viewportSize().width > 760) { await f.page.locator('.catalog-filter-panel').waitFor(); return }
+  await f.page.locator('.catalog-mobile-trigger').waitFor()
+  if (!await f.page.locator('dialog[open]').count()) await f.page.locator('.catalog-mobile-trigger').click()
+}
 async function capture(f, name) {
   await f.page.screenshot({ path: path.join(shots, name + '.png'), fullPage: true }); screenshots++
   check(await f.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, 'No horizontal overflow')
@@ -111,8 +115,26 @@ try {
     await f.page.locator('#catalog-maximum').fill('12,001'); await apply(f); check(new URLSearchParams(f.state.requests.at(-1)).get('MaxDepositAmount'), '12.001')
     await f.page.locator('#catalog-maximum').fill('0'); await apply(f); check(await f.page.locator('.restaurant-card').count(), 9)
     await f.page.locator('#catalog-maximum').fill(''); await apply(f); check(new URLSearchParams(f.state.requests.at(-1)).has('MaxDepositAmount'), false)
-    await f.page.locator('#catalog-date').fill('2026-12-20'); await f.page.getByRole('button', { name: f.tr('searchAction'), exact: true }).click(); await f.page.waitForFunction(() => document.querySelectorAll('.catalog-deposit-date').length > 0 && [...document.querySelectorAll('.catalog-deposit-date')].every(e => e.getAttribute('datetime') === '2026-12-20'))
-    check(new URLSearchParams(f.state.requests.at(-1)).get('ReservationDate'), '2026-12-20')
+    check(await f.page.locator('input[type=date]').count(), 0, 'Catalog date control is removed')
+    await f.page.locator('.pagination-size-select').selectOption('10'); await f.page.locator('.restaurant-card').nth(9).waitFor()
+    const beforeRating = f.state.requests.length
+    await f.page.locator('input[name=catalog-minimum-rating][value="4.5"]').check()
+    check(f.state.requests.length, beforeRating, 'Rating choice remains draft')
+    await apply(f); check(new URLSearchParams(f.state.requests.at(-1)).get('MinimumRating'), '4.5')
+    check(await f.page.locator('.restaurant-card').count(), 10)
+    check((await f.page.locator('.catalog-filter-count').innerText()).includes('20'), true, 'Server-filtered global count, not current page count')
+    const names = await f.page.locator('.restaurant-card h2').allInnerTexts()
+    check(names.includes(catalogRestaurants[0].name), false, 'Raw 4.49 is excluded despite display 4.5')
+    check(names.includes(catalogRestaurants[1].name), true, 'Exact minimum 4.5 is included')
+    check(names.includes(catalogRestaurants[2].name), false, 'Unrated excluded only under a minimum')
+    await f.page.locator('.catalog-filter-results .pagination-arrow').last().click(); await f.page.locator('.pagination-page[aria-current=page]').filter({ hasText: /^2$/ }).waitFor()
+    check(await f.page.locator('.restaurant-card').count(), 10); check(new URLSearchParams(f.state.requests.at(-1)).get('MinimumRating'), '4.5')
+    await f.page.locator('input[name=catalog-minimum-rating][value="4"]').check(); await apply(f)
+    check(new URLSearchParams(f.state.requests.at(-1)).get('PageNumber'), '1', 'Changing rating and applying resets page')
+    check((await f.page.locator('.catalog-filter-count').innerText()).includes('22'), true)
+    await f.page.locator('input[name=catalog-minimum-rating][value="3"]').check(); await apply(f)
+    check((await f.page.locator('.catalog-filter-count').innerText()).includes('23'), true)
+    check((await f.page.locator('.restaurant-card h2').allInnerTexts()).includes(catalogRestaurants[4].name), false, 'Raw 2.99 does not enter minimum 3.0')
     await f.page.locator('.catalog-filter-fields .catalog-clear').click(); await f.page.locator('.restaurant-card').first().waitFor()
     for (const width of [320, 390, 1440]) for (const theme of ['light', 'dark']) {
       await f.page.setViewportSize({ width, height: 1000 }); await f.page.evaluate(t => document.documentElement.dataset.theme = t, theme)
@@ -135,9 +157,9 @@ try {
     await f.close()
   }
   {
-    const f = await fixture({ width: 320, emptyGroups: true }); check(await f.page.locator('.catalog-filter-panel').evaluate(e => e.open), false)
+    const f = await fixture({ width: 320, emptyGroups: true }); check(await f.page.locator('dialog[open]').count(), 0)
     await openFilters(f); check(await f.page.getByText(f.tr('groupsEmpty'), { exact: true }).count(), 1)
-    await f.page.locator('.catalog-filter-panel summary').click(); check(await f.page.locator('#catalog-group').isVisible(), false)
+    await f.page.keyboard.press('Escape'); check(await f.page.locator('#catalog-group').count(), 0); check(await f.page.locator('.catalog-mobile-trigger').evaluate(e => e === document.activeElement), true)
     await f.close()
   }
   {
@@ -191,18 +213,67 @@ try {
     const f = await fixture()
     await f.page.getByRole('searchbox').fill('Coffee')
     await f.page.locator('.catalog-open-option input').check()
-    await f.page.locator('#catalog-date').fill('2026-12-20')
+    await f.page.locator('input[name=catalog-minimum-rating][value="4.5"]').check()
     await f.page.locator('input[value="maximum"]').check(); await f.page.locator('#catalog-maximum').fill('3,000')
     await f.page.locator('#catalog-group').selectOption('99')
     await f.page.getByRole('searchbox').press('Enter')
     await f.page.waitForFunction(() => document.querySelectorAll('.restaurant-card').length === 1)
-    check(Object.fromEntries(new URLSearchParams(f.state.requests.at(-1))), { PageNumber: '1', PageSize: '10', Search: 'Coffee', OpenNow: 'true', ReservationDate: '2026-12-20', MaxDepositAmount: '3', RestaurantGroupId: '99' }, 'Enter applies the complete AND draft')
+    check(Object.fromEntries(new URLSearchParams(f.state.requests.at(-1))), { PageNumber: '1', PageSize: '10', Search: 'Coffee', OpenNow: 'true', MinimumRating: '4.5', MaxDepositAmount: '3', RestaurantGroupId: '99' }, 'Enter applies the complete AND draft')
     check((await f.page.locator('.restaurant-card h2').innerText()).includes('25'), true)
     check(await f.page.locator('.catalog-active-filters button:not(.catalog-clear)').count(), 5)
     await f.page.getByRole('button', { name: f.tr('remove').replace('{{label}}', f.tr('openNow')), exact: true }).click()
     await f.page.waitForFunction(() => document.querySelector('.restaurant-grid')?.getAttribute('aria-busy') === 'false')
     const query = new URLSearchParams(f.state.requests.at(-1))
-    check(query.has('OpenNow'), false); check(query.get('MaxDepositAmount'), '3'); check(query.get('RestaurantGroupId'), '99'); check(query.get('ReservationDate'), '2026-12-20')
+    check(query.has('OpenNow'), false); check(query.get('MaxDepositAmount'), '3'); check(query.get('RestaurantGroupId'), '99'); check(query.get('MinimumRating'), '4.5')
+    await f.close()
+  }
+  {
+    const f = await fixture({ route: '/?ReservationDate=2026-12-20&reservationDate=2027-01-01&keep=yes#venues' })
+    await f.page.waitForURL(url => !url.searchParams.has('ReservationDate') && !url.searchParams.has('reservationDate'))
+    check(new URL(f.page.url()).searchParams.get('keep'), 'yes'); check(new URL(f.page.url()).hash, '#venues')
+    check(f.state.requests.every(query => !new URLSearchParams(query).has('ReservationDate')), true, 'Legacy catalog URL never becomes a hidden deposit date')
+    check(await f.page.locator('input[type=date]').count(), 0)
+    check(await f.page.getByText(f.tr('openHint'), { exact: true }).count(), 0)
+    check(await f.page.getByText(f.tr('maximumHint'), { exact: true }).count(), 0)
+    const profileRequests = () => f.state.network.filter(url => /RestaurantProfilePage|PanoramaCanvas|pannellum/.test(url)).length
+    const before = profileRequests(); await f.page.locator('.catalog-card-view').first().hover(); check(profileRequests(), before, 'Hover does not prefetch another page or panorama')
+    await f.close()
+  }
+  for (const [width, language] of [[320, 'en'], [390, 'ru']]) {
+    const f = await fixture({ width, language }); const initial = f.state.requests.length
+    await openFilters(f); const dialog = f.page.locator('.catalog-filters-dialog')
+    check(await dialog.evaluate(e => e.open), true); check(await f.page.locator('body').evaluate(e => e.style.overflow), 'hidden')
+    await f.page.locator('input[name=catalog-minimum-rating]').first().focus(); await f.page.keyboard.press('ArrowDown')
+    check(await f.page.locator('input[name=catalog-minimum-rating][value="4.5"]').isChecked(), true)
+    check(f.state.requests.length, initial, 'Native arrow changes draft only')
+    await f.page.locator('input[value=maximum]').check(); await f.page.locator('#catalog-maximum').fill('-1')
+    await f.page.getByRole('button', { name: f.tr('apply'), exact: true }).click(); await f.page.locator('#catalog-maximum-error').waitFor()
+    check(await f.page.locator('#catalog-maximum').evaluate(e => e === document.activeElement), true)
+    await f.page.keyboard.press('Escape'); await dialog.waitFor({ state: 'detached' })
+    check(await f.page.locator('.catalog-mobile-trigger').evaluate(e => e === document.activeElement), true)
+    check((await f.page.locator('.catalog-mobile-trigger').innerText()).includes(f.tr('notApplied')), true)
+    await f.page.getByRole('button', { name: f.tr('searchAction'), exact: true }).click(); await dialog.waitFor()
+    check(await f.page.locator('#catalog-maximum').evaluate(e => e === document.activeElement), true, 'Search reopens invalid pending maximum instead of applying it')
+    check(f.state.requests.length, initial)
+    await f.page.locator('#catalog-maximum').fill(''); await apply(f)
+    await dialog.waitFor({ state: 'detached' }); const query = new URLSearchParams(f.state.requests.at(-1))
+    check(query.get('MinimumRating'), '4.5'); check(query.has('MaxDepositAmount'), false); check(query.has('ReservationDate'), false)
+    check(await f.page.getByRole('button', { name: f.tr('searchAction'), exact: true }).evaluate(e => e === document.activeElement), true, 'Apply returns focus to the Search button that reopened the invalid dialog')
+    check((await f.page.locator('.catalog-filter-count').innerText()).includes('20'), true)
+    await openFilters(f); check(await f.page.locator('input[name=catalog-minimum-rating][value="4.5"]').isChecked(), true)
+    await f.page.evaluate(() => { Object.defineProperty(visualViewport, 'height', { configurable: true, get: () => 420 }); visualViewport.dispatchEvent(new Event('resize')) })
+    const bounds = await dialog.boundingBox(); check(bounds.y >= 0 && bounds.y + bounds.height <= 421, true, 'Sheet respects emulated visual viewport/keyboard space')
+    for (let i = 0; i < 12; i++) await f.page.keyboard.press('Tab')
+    check(await f.page.evaluate(() => Boolean(document.activeElement?.closest('dialog'))), true, 'Native modal keeps keyboard focus inside')
+    await f.page.screenshot({ path: path.join(shots, `keyboard-space-${width}-${language}.png`), fullPage: true }); screenshots++
+    await f.page.keyboard.press('Escape'); await f.close()
+  }
+  {
+    const f = await fixture(); f.state.publicStatus = 400
+    await f.page.locator('input[name=catalog-minimum-rating][value="4.5"]').check(); await apply(f)
+    await f.page.getByText(f.tr('resultsFailed'), { exact: true }).waitFor()
+    check(await f.page.locator('.restaurant-card').count(), 0, 'A model-binding 400 without a code is not treated as unfiltered success')
+    check(new URLSearchParams(f.state.requests.at(-1)).get('MinimumRating'), '4.5')
     await f.close()
   }
   console.log(`PASS ${checks} browser checks; ${screenshots} catalog screenshots (actual application, mocked API only)`)
