@@ -112,6 +112,20 @@ try {
     await c.page.getByRole('button', { name: c.t('checkResult'), exact: true }).click(); await saved(c)
     check(writes(c).length === 1 && c.state.requests.some(r => r.path.endsWith('/operations/' + JSON.parse(original).requestId)), 'Unknown recovery uses original receipt and never posts again'); await c.close()
   }
+  {
+    const c = await setup({ width: 320, language: 'az', theme: 'dark', prepare: s => { s.media.set(2, 2); s.versions.set(2, 1); s.longName = 'Pencere qarsisinda aile masasi' } })
+    await c.open(); const card = c.page.locator('.profile-table-card').nth(1), button = card.locator('.table-panorama-entry')
+    await button.waitFor()
+    check(await card.locator('img, .profile-table-thumbnail, .table-panorama-photo').count() === 0, 'Panorama availability does not invent a thumbnail/fallback on a no-photo profile card')
+    check(await button.evaluate(el => el.getBoundingClientRect().height >= 44 && el.scrollWidth <= el.clientWidth + 1), 'Inset mobile entry is touch-sized and fits the unchanged two-column grid')
+    check(heavy(c).length === 0 && await card.locator('a').count() === 0, 'No prefetch or new table-selection navigation')
+    await button.focus(); check(await button.evaluate(el => getComputedStyle(el).outlineStyle !== 'none'), 'Native keyboard entry has visible focus')
+    await c.shot('profile-card-no-photo-320-dark')
+    await button.press('Enter'); await c.page.locator('.panorama-directions button:not(:disabled)').first().waitFor()
+    await c.page.keyboard.press('Escape')
+    check(await button.evaluate(el => el === document.activeElement) && writes(c).length === 0, 'No-photo entry closes to the same button without a write')
+    await c.close()
+  }
   for (const options of [{ role: 0, language: 'en', width: 1440 }, { role: 5, language: 'az', width: 390, theme: 'dark' }, { role: 5, language: 'ru', width: 320 }]) {
     const c = await setup(options); await c.open(); const button = await entry(c)
     check(heavy(c).length === 0, 'No speculative library, core chunk or panorama read before entry'); await button.hover(); check(heavy(c).length === 0, 'Hover does not preload')
@@ -154,7 +168,7 @@ try {
     check(true, 'Adding local Blob support still blocks unrelated external connections'); await c.close()
   }
   for (const prepare of [s => { s.enabled = false }, s => { s.media.clear() }, s => { s.denied = true }]) {
-    const c = await setup({ prepare }); await c.open(); await c.page.locator('.restaurant-profile-table-top').first().waitFor(); check(await c.page.locator('.table-panorama-entry').count() === 0, 'Disabled/absent/failed metadata has no dead CTA'); check(heavy(c).length === 0, 'No heavy requests for unavailable feature'); await c.close()
+    const c = await setup({ prepare }); await c.open(); await c.page.locator('.profile-table-name-row').first().waitFor(); check(await c.page.locator('.table-panorama-entry').count() === 0, 'Disabled/absent/failed metadata has no dead CTA'); check(heavy(c).length === 0, 'No heavy requests for unavailable feature'); await c.close()
   }
   {
     const c = await setup({ prepare: s => { s.failImage = true } }); await c.open(); await (await entry(c)).click(); await c.page.getByText(c.t('loadFailed'), { exact: true }).waitFor(); check(writes(c).length === 0, 'Image failure does not write'); c.state.failImage = false; await c.page.getByRole('button', { name: c.t('retry'), exact: true }).click(); await c.page.locator('.panorama-directions button:not(:disabled)').first().waitFor(); await c.page.getByRole('button', { name: c.t('close'), exact: true }).click(); await c.close()
