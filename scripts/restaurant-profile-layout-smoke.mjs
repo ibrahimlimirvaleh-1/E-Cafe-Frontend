@@ -8,6 +8,8 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const dist = path.resolve('dist')
 const origin = 'http://ecafe.test'
 const photo = process.env.PROFILE_IMAGE_FILE || path.join(dist, 'ecafe-icon.png')
+const output = path.resolve(process.env.PROFILE_OUTPUT || dist)
+fs.mkdirSync(output, { recursive: true })
 const errors = []
 const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}) })
 const json = (route, data) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data }) })
@@ -23,6 +25,8 @@ try {
     let hasActiveContract = true
     let restaurantName = 'Dolce Vita Port Baku'
     let phone = '+994559999999'
+    let tableImages = false
+    let longTableName = false
     await context.addInitScript(({ language }) => localStorage.setItem('ecafe.language', language), { language })
     page.on('pageerror', error => errors.push(error.message))
     await page.route(`${origin}/**`, async route => {
@@ -34,22 +38,25 @@ try {
         if (pathname.includes('/localization/dictionaries/')) return json(route, { language, version: 'v1', fallbackLanguage: 'az', messages: {} })
         if (pathname === '/api/v1/public/restaurants/1') return json(route, { id: 1, name: restaurantName, cuisine: 'Dolce Vita', location: 'Port Baku, 153 Neftchilar Avenue, Nasimi district, Baku, Azerbaijan', phone, rating, ratingAverage: rating, ratingCount: rating > 0 ? 23 : 0, imageUrl: `${origin}/profile-photo.jpg`, timeZone: 'Asia/Baku', workingHours: hours, isOpen: true, hasActiveContract })
         if (pathname === '/api/v1/public/restaurants/1/campaigns') return json(route, { items: [], hasMore: false, nextBeforeId: null })
-        if (pathname === '/api/v1/public/restaurants/1/tables') return json(route, Array.from({ length: 4 }, (_, i) => ({ id: i + 1, tableNo: i + 1, name: `Masa-${i + 1}`, capacity: 2, isEmpty: i !== 3 })))
+        if (pathname === '/api/v1/public/restaurants/1/tables') return json(route, Array.from({ length: 4 }, (_, i) => ({ id: i + 1, tableNo: i + 1, name: longTableName && i === 0 ? 'Pencere qarsisinda aile masasi ve daha uzun tam ad' : `Masa-${i + 1}`, capacity: i + 2, isEmpty: i !== 3, fileUrl: tableImages ? i < 2 ? `${origin}/profile-photo.jpg` : i === 2 ? `${origin}/broken-table.jpg` : null : null })))
         if (pathname === '/api/v1/public/restaurants/1/menu') return json(route, [{ id: 1, name: 'Coffee', isActive: true, items: [{ id: 11, name: 'Double espresso', description: 'Freshly roasted coffee', price: 6, isActive: true, imageUrl: `${origin}/profile-photo.jpg` }] }, { id: 2, name: 'Desserts', isActive: true, items: [{ id: 12, name: 'Chocolate cake', price: 12, isActive: true, imageUrl: `${origin}/profile-photo.jpg` }] }])
         if (pathname.endsWith('/notifications')) return json(route, { items: [], totalCount: 0 })
         if (pathname.endsWith('/unread-count')) return json(route, { count: 0 })
+        if (pathname === '/api/v1/restaurants/1/table-panoramas') return json(route, { restaurantId: 1, items: [] })
         return json(route, {})
       }
       if (pathname === '/profile-photo.jpg') return route.fulfill({ contentType: photo.endsWith('.png') ? 'image/png' : 'image/jpeg', body: fs.readFileSync(photo) })
       const file = path.join(dist, pathname === '/' || !path.extname(pathname) ? 'index.html' : pathname.slice(1))
       if (!file.startsWith(dist) || !fs.existsSync(file)) return route.fulfill({ status: 404, body: '' })
-      return route.fulfill({ status: 200, body: fs.readFileSync(file), contentType: { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png' }[path.extname(file)] || 'application/octet-stream' })
+      return route.fulfill({ status: 200, body: fs.readFileSync(file), contentType: { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml' }[path.extname(file)] || 'application/octet-stream' })
     })
     await page.goto(`${origin}/restaurants/1?reservationDate=2026-11-10`)
     try { await page.locator('.restaurant-profile-cover img').waitFor() }
     catch (error) { console.log(JSON.stringify({ language, roleId, errors, body: await page.locator('body').innerText() })); throw error }
     await page.waitForFunction(() => document.querySelector('.restaurant-profile-cover img')?.naturalWidth > 0)
     await page.locator('.public-profile-grid .choice-card').first().waitFor()
+    assert.equal(await page.locator('.profile-table-thumbnail, .profile-table-card .table-panorama-photo').count(), 0, 'No-photo cards have no media/fallback container')
+    assert.equal(await page.locator('.profile-table-card .profile-table-name-row > strong').first().innerText(), 'Masa-1')
     assert.equal(await page.locator('.restaurant-profile-rating').count(), 0)
     assert.equal(await page.locator('.restaurant-profile-table-status.is-available').count(), 3)
     assert.equal(await page.locator('.restaurant-profile-navigation button > span').first().innerText(), '4')
@@ -68,7 +75,10 @@ try {
         const section = await page.locator('#restaurant-campaigns').boundingBox()
         assert.ok(section.y < viewport.height, `The next section should remain visible: ${language} ${viewport.width}x${viewport.height}, y=${section.y}`)
       }
-      await page.screenshot({ path: path.join(dist, `restaurant-profile-${language}-${viewport.width}.png`), fullPage: true })
+      const cardMetrics = await page.locator('.profile-table-card').evaluateAll(cards => cards.map(card => ({ width: card.clientWidth, scroll: card.scrollWidth, height: card.getBoundingClientRect().height })))
+      assert.ok(cardMetrics.every(card => card.scroll <= card.width + 1), 'Card contents fit the existing unchanged grid')
+      assert.ok(Math.abs(cardMetrics[0].height - cardMetrics[1].height) < 1, 'Same grid row stretches evenly')
+      await page.screenshot({ path: path.join(output, `restaurant-profile-${language}-${viewport.width}.png`), fullPage: true })
       const photoButton = page.locator('.restaurant-profile-photo-open')
       await photoButton.click()
       const photoDialog = page.getByRole('dialog', { name: 'Dolce Vita Port Baku' })
@@ -77,7 +87,7 @@ try {
       assert.equal(await photoDialog.locator('img').evaluate(node => getComputedStyle(node).objectFit), 'contain')
       await page.keyboard.press('Tab')
       assert.equal(await photoDialog.evaluate(node => node.contains(document.activeElement)), true)
-      if (viewport.width === 320) await page.screenshot({ path: path.join(dist, `restaurant-photo-${language}-320.png`) })
+      if (viewport.width === 320) await page.screenshot({ path: path.join(output, `restaurant-photo-${language}-320.png`) })
       await page.keyboard.press('Escape')
       assert.equal(await photoDialog.count(), 0)
       assert.equal(await photoButton.evaluate(node => node === document.activeElement), true)
@@ -88,11 +98,27 @@ try {
       const dayWidths = await page.locator('.working-hours-day').evaluateAll(nodes => nodes.map(node => ({ text: node.textContent, width: node.clientWidth, scroll: node.scrollWidth, overflow: getComputedStyle(node).textOverflow })))
       assert.ok(dayWidths.every(day => day.scroll <= day.width + 1 && day.overflow !== 'ellipsis'), `${language} ${viewport.width}: ${JSON.stringify(dayWidths)}`)
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
-      await page.screenshot({ path: path.join(dist, `restaurant-profile-hours-${language}-${viewport.width}.png`), fullPage: true })
+      await page.screenshot({ path: path.join(output, `restaurant-profile-hours-${language}-${viewport.width}.png`), fullPage: true })
       await page.locator('.restaurant-profile-hours summary').focus()
       await page.keyboard.press('Enter')
       assert.equal(await page.locator('.restaurant-profile-hours').getAttribute('open'), null)
       await page.evaluate(() => scrollTo(0, 0))
+    }
+    tableImages = true
+    longTableName = true
+    await page.reload()
+    await page.locator('.profile-table-card').first().waitFor()
+    await page.waitForFunction(() => document.querySelectorAll('.profile-table-thumbnail img').length === 2 && [...document.querySelectorAll('.profile-table-thumbnail img')].every(img => img.naturalWidth > 0))
+    assert.equal(await page.locator('.profile-table-card').nth(2).locator('.profile-table-thumbnail, img').count(), 0, 'Failed image removes its container, not a fallback icon')
+    assert.equal(await page.locator('.profile-table-card').nth(3).locator('.profile-table-thumbnail, img').count(), 0)
+    for (const width of [1440, 390, 320]) for (const theme of ['light', 'dark']) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme)
+      await page.locator('.public-profile-grid').scrollIntoViewIfNeeded()
+      const title = page.locator('.profile-table-card .profile-table-name-row > strong').first()
+      assert.equal(await title.evaluate(el => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth + 1), true, 'Long table name fully wraps without clipping')
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+      await page.screenshot({ path: path.join(output, `table-cards-mixed-${language}-${width}-${theme}.png`) })
     }
     await page.locator('.restaurant-profile-navigation button').nth(1).click()
     await page.getByText('Double espresso', { exact: true }).waitFor()
@@ -103,7 +129,7 @@ try {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
     await page.setViewportSize({ width: 390, height: 844 })
     await page.evaluate(() => { localStorage.setItem('ecafe.theme', 'dark'); document.documentElement.setAttribute('data-theme', 'dark') })
-    await page.screenshot({ path: path.join(dist, `restaurant-profile-menu-dark-${language}.png`), fullPage: true })
+    await page.screenshot({ path: path.join(output, `restaurant-profile-menu-dark-${language}.png`), fullPage: true })
     rating = 4.6
     hasActiveContract = false
     await page.reload()
