@@ -24,6 +24,8 @@ import { useAuth } from '../../shared/auth/AuthContext'
 import { useBookingPreselection } from '../../features/preselection/useBookingPreselection'
 import { readInitialPointer } from '../../features/reservationCreation/initialSelectionIntent'
 import { InitialSelectionRecoveryError } from '../../features/reservationCreation/InitialSelectionRecoveryError'
+import { usePublicPanoramas } from '../../features/tablePanorama/usePublicPanoramas'
+import { TablePanoramaPhoto } from '../../features/tablePanorama/TablePanoramaPhoto'
 
 function formatReservedAt(value: string) {
   const [date, timeWithOffset] = value.split('T')
@@ -61,6 +63,7 @@ export function TableSelectionPage() {
   const parsedPeopleCount = Number(searchParams.get('peopleCount') || '1')
   const peopleCount = Number.isFinite(parsedPeopleCount) && parsedPeopleCount > 0 ? parsedPeopleCount : 1
   const auth = useAuth()
+  const panoramaTarget = usePublicPanoramas(restaurantId, Boolean(reservedAt))
   const preselection = useBookingPreselection(restaurantId)
   const { canChooseProducts } = preselection
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null)
@@ -285,12 +288,11 @@ export function TableSelectionPage() {
       <section className="choice-grid reservation-table-grid">
         {visibleTables.map((table) => {
           return (
-            <button
+            <article
               className={`choice-card reservation-table-card${selectedTableId === table.id ? ' selected' : ''}`}
               key={table.id}
-              onClick={() => handleTableSelect(table.id)}
-              type="button"
             >
+              <TablePanoramaPhoto src={table.image} name={table.name || table.number} target={panoramaTarget(table.id, i18n.t('ui.tablePanorama.restaurantNumber', { number: restaurantId }), table.name || i18n.t('ui.tablePanorama.tableNumber', { number: table.number }))} />
               <div className="reservation-table-card-top">
                 <div className="reservation-table-number"><span>{i18n.t('ui.pages.customer.table_selection_page.masa_058c4c')}</span><strong>{table.name || table.number}</strong></div>
                 <CheckCircle2 size={21} />
@@ -299,8 +301,8 @@ export function TableSelectionPage() {
                 <span><Users size={16} /> {table.capacity} {i18n.t('ui.pages.customer.table_selection_page.neferlik_2dc0b2')}</span>
                 <small>{table.mustVacateAt ? `${formatTime(table.mustVacateAt, availability?.restaurantTimeZone)}-dək` : table.status === 'Available' ?i18n.t('ui.pages.customer.table_selection_page.bosdur_23162a') : table.status}</small>
               </div>
-              <div className="reservation-table-card-action">{i18n.t('ui.pages.customer.table_selection_page.sec_6caa06')} <ArrowRight size={17} /></div>
-            </button>
+              <button type="button" className="reservation-table-card-action" onClick={() => handleTableSelect(table.id)} aria-label={i18n.t('ui.tablePanorama.chooseNamed', { table: table.name || table.number })}>{i18n.t('ui.pages.customer.table_selection_page.sec_6caa06')} <ArrowRight size={17} /></button>
+            </article>
           )
         })}
       </section>

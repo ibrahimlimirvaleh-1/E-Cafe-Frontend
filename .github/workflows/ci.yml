@@ -44,6 +44,9 @@ jobs:
       - name: Build frontend
         run: npm run build
 
+      - name: Verify table panorama contracts, session isolation and shipped CSP
+        run: node scripts/table-panorama-contract-smoke.mjs
+
       - name: Verify request deadlines and shared refresh cancellation
         run: node scripts/request-deadline-contract-smoke.mjs
 
