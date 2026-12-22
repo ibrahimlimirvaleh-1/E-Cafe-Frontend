@@ -1,6 +1,6 @@
 import type { CatalogFilterState } from './CatalogFilterState'
 
-export const emptyCatalogFilters: CatalogFilterState = { search: '', openNow: false, reservationDate: '', depositMode: 'all', maximum: '', groupId: '' }
+export const emptyCatalogFilters: CatalogFilterState = { search: '', openNow: false, depositMode: 'all', maximum: '', groupId: '', minimumRating: '' }
 
 // Preserve decimal precision when serializing the customer's ceiling to .NET decimal.
 export function canonicalDeposit(value: string): string | null {
@@ -20,18 +20,18 @@ export function catalogDate(value: unknown): value is string {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
 }
 
-export function validateCatalogFilters(draft: CatalogFilterState): 'maximum' | 'reservationDate' | null {
-  if (draft.reservationDate && !catalogDate(draft.reservationDate)) return 'reservationDate'
+export function validateCatalogFilters(draft: CatalogFilterState): 'maximum' | null {
   if (draft.depositMode === 'maximum' && canonicalDeposit(draft.maximum) === null) return 'maximum'
   return null
 }
 
 export function catalogQuery(filters: CatalogFilterState, pageNumber: number, pageSize: number) {
   if (validateCatalogFilters(filters)) throw new Error('Invalid catalog filters')
+  if (!['', '3', '4', '4.5'].includes(filters.minimumRating)) throw new Error('Invalid minimum rating')
   const query = new URLSearchParams({ PageNumber: String(pageNumber), PageSize: String(pageSize) })
   if (filters.search.trim()) query.set('Search', filters.search.trim())
   if (filters.openNow) query.set('OpenNow', 'true')
-  if (filters.reservationDate) query.set('ReservationDate', filters.reservationDate)
+  if (filters.minimumRating) query.set('MinimumRating', filters.minimumRating)
   if (filters.depositMode === 'free') query.set('DepositFreeOnly', 'true')
   if (filters.depositMode === 'maximum') {
     const maximum = canonicalDeposit(filters.maximum)

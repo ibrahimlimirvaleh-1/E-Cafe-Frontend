@@ -51,20 +51,20 @@ try {
     check(focused.width, unfocused.width, 'Focus does not change geometry')
     await page.keyboard.press('Tab'); await page.keyboard.press('Shift+Tab'); check((await searchStyle()).outline, 'none')
     await page.screenshot({ path: path.join(output, `after-${language}-${width}-${theme}.png`) })
-    if (!await page.locator('.catalog-filter-panel').evaluate(el => el.open)) {
-      await page.locator('.catalog-filter-panel summary').focus(); await page.keyboard.press('Enter')
-    }
+    if (width <= 760) {
+      await page.locator('.catalog-mobile-trigger').focus(); await page.keyboard.press('Enter')
+      await page.locator('dialog[open]').waitFor()
+    } else await page.locator('.catalog-filter-panel').waitFor()
     const n = requests
     await page.locator('input[value="maximum"]').check()
     await page.locator('#catalog-maximum').fill('12,5')
     check(requests, n, 'Filter editing is still draft only')
     check(await page.locator('.catalog-apply').getAttribute('data-pending'), 'true')
-    check(await page.locator('.catalog-draft-state').innerText(), catalogs[language]['ui.catalogPolish.pendingDraft'])
+    check(await page.locator('.catalog-draft-state').innerText(), catalogs[language]['ui.catalogFilters.notApplied'])
     await page.locator('input[value="all"]').check()
-    check(await page.locator('.catalog-maximum-panel').getAttribute('inert'), '')
     await page.locator('#catalog-maximum').waitFor({ state: 'hidden' })
-    check(await page.locator('#catalog-maximum').isVisible(), false)
-    if (motion === 'reduce') check(await page.locator('.catalog-maximum-panel').evaluate(el => getComputedStyle(el).transitionDuration), '0s')
+    check(await page.locator('#catalog-maximum').count(), 0, 'Conditional maximum is removed from the focus tree')
+    if (motion === 'reduce') check(await page.locator('.catalog-apply').evaluate(el => getComputedStyle(el).transitionDuration), '0s')
     await page.locator('#catalog-group').selectOption('99')
     let release, started
     const startedPromise = new Promise(resolve => { started = resolve })

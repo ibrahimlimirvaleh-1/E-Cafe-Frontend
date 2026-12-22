@@ -3618,5 +3618,10 @@
   "ui.feedback.imageUnavailable": "Şəkil əlavə etmək hazırda əlçatan deyil.",
   "ui.feedback.readFailed": "Oxunma işarəsi saxlanılmadı.",
   "ui.feedback.markRead": "Oxundu kimi işarələ",
-  "ui.feedback.recordUnavailable": "Seçilmiş qeyd əlçatan deyil. Qeydi yoxlayın və ya çıxarın."
+  "ui.feedback.recordUnavailable": "Seçilmiş qeyd əlçatan deyil. Qeydi yoxlayın və ya çıxarın.",
+  "ui.catalogFilters.rating": "Reytinq",
+  "ui.catalogFilters.ratingMinimum": "{{rating}} və yuxarı",
+  "ui.catalogFilters.today": "Bu gün",
+  "ui.catalogFilters.notApplied": "Tətbiq edilməyib",
+  "ui.catalogFilters.closeFilters": "Filtrləri bağla"
 }

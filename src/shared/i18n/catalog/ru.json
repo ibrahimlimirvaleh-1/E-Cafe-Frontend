@@ -3618,5 +3618,10 @@
   "ui.feedback.imageUnavailable": "Добавление изображения сейчас недоступно.",
   "ui.feedback.readFailed": "Не удалось сохранить отметку о прочтении.",
   "ui.feedback.markRead": "Отметить прочитанным",
-  "ui.feedback.recordUnavailable": "Выбранная запись недоступна. Проверьте или удалите её."
+  "ui.feedback.recordUnavailable": "Выбранная запись недоступна. Проверьте или удалите её.",
+  "ui.catalogFilters.rating": "Рейтинг",
+  "ui.catalogFilters.ratingMinimum": "От {{rating}}",
+  "ui.catalogFilters.today": "Сегодня",
+  "ui.catalogFilters.notApplied": "Не применено",
+  "ui.catalogFilters.closeFilters": "Закрыть фильтры"
 }

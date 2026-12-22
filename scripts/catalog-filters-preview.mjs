@@ -17,10 +17,10 @@ http.createServer((req, res) => {
   if (p.includes('/localization/preference')) return json({ language: 'az' })
   if (p.startsWith('/api/') || p.startsWith('/hubs')) return json(null, 404)
   let file
-  if (/^\/__catalog_photos__\/restaurant-[123]\.png$/.test(p) && process.env.CATALOG_PREVIEW_PHOTOS_DIR) file = path.join(process.env.CATALOG_PREVIEW_PHOTOS_DIR, path.basename(p))
+  if (/^\/__catalog_photos__\/table-(07|08|11)\.jpg$/.test(p)) file = path.join(process.env.CATALOG_PREVIEW_PHOTOS_DIR || path.resolve('scripts/fixtures/catalog-rating'), path.basename(p))
   else file = path.resolve(dist, path.extname(p) ? p.slice(1) : 'index.html')
   if (!p.startsWith('/__catalog_photos__/') && !file.startsWith(dist + path.sep)) return json(null, 404)
   if (!file || !fs.existsSync(file)) file = path.join(dist, 'ecafe-icon.png')
-  res.writeHead(200, { 'Content-Type': { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.svg': 'image/svg+xml' }[path.extname(file)] || 'application/octet-stream' })
+  res.writeHead(200, { 'Content-Type': { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' }[path.extname(file)] || 'application/octet-stream' })
   fs.createReadStream(file).pipe(res)
 }).listen(port, '127.0.0.1', () => console.log(`MOCK ONLY: http://127.0.0.1:${port}/`))

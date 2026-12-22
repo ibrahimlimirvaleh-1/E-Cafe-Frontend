@@ -3618,5 +3618,10 @@
   "ui.feedback.imageUnavailable": "Image attachments are currently unavailable.",
   "ui.feedback.readFailed": "The read marker was not saved.",
   "ui.feedback.markRead": "Mark as read",
-  "ui.feedback.recordUnavailable": "The selected record is unavailable. Check or remove it."
+  "ui.feedback.recordUnavailable": "The selected record is unavailable. Check or remove it.",
+  "ui.catalogFilters.rating": "Rating",
+  "ui.catalogFilters.ratingMinimum": "{{rating}} and above",
+  "ui.catalogFilters.today": "Today",
+  "ui.catalogFilters.notApplied": "Not applied",
+  "ui.catalogFilters.closeFilters": "Close filters"
 }
