@@ -1,6 +1,6 @@
 import { i18n } from '../../shared/i18n/i18n'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, ArrowUpRight, BookOpen, CalendarCheck, ChevronDown, Clock, Maximize2, MapPin, MessageSquare, Phone, Star, Table2, UsersRound } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, BookOpen, CalendarCheck, ChevronDown, Clock, Maximize2, MapPin, MessageSquare, Phone, Star, Table2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import type { Restaurant, Table } from '../../entities/types'
@@ -20,7 +20,7 @@ import { lazyRoute } from '../../shared/routing/lazyRoute'
 import type { ReviewSummaryData } from '../../features/restaurantReviews/types/ReviewSummaryData'
 import { useFeedbackRestaurantContext } from '../../features/customerFeedback/useFeedbackRestaurantContext'
 import { usePublicPanoramas } from '../../features/tablePanorama/usePublicPanoramas'
-import { TablePanoramaPhoto } from '../../features/tablePanorama/TablePanoramaPhoto'
+import { ProfileTableCard } from './ProfileTableCard'
 
 const RestaurantReviewsSection = lazyRoute(() => import('../../features/restaurantReviews/RestaurantReviewsSection').then(module => ({ default: module.RestaurantReviewsSection })))
 type ProfilePanel = 'tables' | 'menu' | 'reviews'
@@ -139,12 +139,7 @@ function RestaurantProfileContent({ restaurantId, reservationDate, activePanel, 
             {!tablesLoading && !tableRead.error && tables.length === 0 ? <p className="online-only">{i18n.t('ui.pages.customer.restaurant_profile_page.bu_restoran_ucun_stol_tapilmadi_e9a52d')}</p> : null}
             <div className="choice-grid public-profile-grid">
               {tables.map((table) => (
-                <article className="choice-card" key={table.id}>
-                  <TablePanoramaPhoto src={table.image} name={table.name || `${tableLabel} ${table.number}`} target={panoramaTarget(table.id, restaurant.name, table.name || `${tableLabel} ${table.number}`)} />
-                  <div className="restaurant-profile-table-top"><Table2 size={28} strokeWidth={1.5} aria-hidden="true" /><small className={`restaurant-profile-table-status${table.status === 'Available' ? ' is-available' : ''}`}>{i18n.t(`ui.adminFlow.tableStatus.${table.status}`, { defaultValue: table.status })}</small></div>
-                  <strong>{table.name || `${tableLabel} ${table.number}`}</strong>
-                  <span><UsersRound size={14} aria-hidden="true" />{i18n.t('ui.count.guests', { count: table.capacity })}</span>
-                </article>
+                <ProfileTableCard key={table.id} table={table} target={panoramaTarget(table.id, restaurant.name, table.name || `${tableLabel} ${table.number}`)} />
               ))}
             </div>
           </>

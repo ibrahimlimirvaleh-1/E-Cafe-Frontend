@@ -1,0 +1,19 @@
+.restaurant-profile-page .choice-card.profile-table-card { display: flex; flex-direction: column; gap: 0; padding: 0; border: 1px solid var(--outline-variant); border-radius: 15px; background: var(--surface-lowest); box-shadow: 0 2px 5px rgb(0 0 0 / 2%); container-type: inline-size; }
+.restaurant-profile-page .profile-table-card:hover { border-color: color-mix(in srgb, var(--brand-accent) 45%, var(--outline-variant)); box-shadow: 0 5px 18px rgb(0 0 0 / 3%); }
+.profile-table-card .profile-table-main { display: flex; flex-wrap: wrap; align-items: center; gap: 13px; min-height: 100px; padding: 19px 18px 16px; }
+.profile-table-card .profile-table-identity { flex: 1 1 100px; min-width: 0; }
+.profile-table-card .profile-table-name-row { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 5px 12px; }
+.profile-table-card .profile-table-name-row > strong { flex: 1 1 90px; min-width: 0; color: var(--on-surface); font-size: 20px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.profile-table-card .restaurant-profile-table-status { display: inline-flex; align-items: center; flex: 0 1 auto; gap: 5px; margin: 0; padding: 2px 0; border-radius: 0; background: transparent; font-size: 11px; font-weight: 500; line-height: 20px; overflow-wrap: anywhere; }
+.profile-table-card .restaurant-profile-table-status::before { content: ''; flex: 0 0 5px; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.profile-table-card .profile-table-capacity { display: flex; align-items: center; gap: 6px; margin-top: 7px; color: var(--on-surface-variant); font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
+.profile-table-card .profile-table-capacity svg { flex-shrink: 0; }
+.profile-table-card .profile-table-thumbnail { flex: 0 0 56px; width: 56px; height: 56px; border-radius: 10px; overflow: hidden; }
+.profile-table-card .profile-table-thumbnail img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.profile-table-card .profile-table-panorama-action { position: relative; margin: auto 16px 16px; }
+.profile-table-card .profile-table-panorama-action .table-panorama-entry { width: 100%; min-height: 42px; justify-content: start; gap: 9px; padding: 10px 32px 10px 12px; border: 1px solid var(--outline-variant); border-radius: 9px; background: var(--surface-low); font-size: 12px; font-weight: 500; text-align: start; }
+.profile-table-card .table-panorama-entry > svg { flex-shrink: 0; color: var(--brand-accent); }
+.profile-table-card .profile-table-panorama-arrow { position: absolute; inset-inline-end: 12px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--on-surface-variant); }
+.profile-table-card .table-panorama-entry:hover { background: var(--surface-high); border-color: var(--brand-accent); }
+@media (pointer: coarse), (max-width: 700px) { .profile-table-card .profile-table-panorama-action .table-panorama-entry { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .restaurant-profile-page .profile-table-card, .profile-table-card .table-panorama-entry { transition: none; } }
