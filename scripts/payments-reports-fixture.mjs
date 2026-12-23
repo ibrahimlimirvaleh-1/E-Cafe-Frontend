@@ -3,7 +3,7 @@ import { feedbackFixture, fixtureTime } from './feedback-fixture.mjs'
 // This module is test-only. Physical payment outcomes are explicit fixture events.
 export function paymentFixture(role = 4, language = 'en') {
   const shell = feedbackFixture(role, language)
-  const state = { role, requests: [], total: 10000, paid: 0, deposit: 0, open: true, fingerprint: 'a'.repeat(64), payments: [], receipts: new Map(), drop: null, denied: false, failContext: false, failLegacy: false, invalidContext: false, conflict: false, closed: 0 }
+  const state = { role, requests: [], total: 10000, paid: 0, deposit: 0, open: true, fingerprint: 'a'.repeat(64), payments: [], receipts: new Map(), drop: null, denied: false, failContext: false, failLegacy: false, invalidContext: false, conflict: false, closed: 0, onlineEnabled: false, onlineIsTest: false, onlineCanPay: false, onlinePayment: null }
   const money = value => (value / 100).toFixed(2)
   const minor = value => { const [whole, fraction = ''] = value.split('.'); return Number(whole) * 100 + Number(fraction.padEnd(2, '0')) }
   const json = (data, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify({ data }) })
@@ -31,7 +31,8 @@ export function paymentFixture(role = 4, language = 'en') {
     const bill = p.match(/^\/api\/v1\/table-sessions\/(21|22)\/bill(.*)$/)
     if (bill) {
       const sessionId = Number(bill[1]), suffix = bill[2]
-      if (!suffix) return state.failLegacy ? problem('AccessDenied', 403) : json({ tableSessionId: sessionId, restaurantId: 1, reservationId: null, currencyCode: 'AZN', totalAmount: state.total / 100, depositCreditAmount: state.deposit / 100, paidAmount: state.paid / 100, remainingAmount: remaining() / 100, hasUnservedOrders: false, isOpen: state.open, enabled: false, isTest: false, canPay: false, canClose: state.open && remaining() === 0, latestPayment: null })
+      if (!suffix) return state.failLegacy ? problem('AccessDenied', 403) : json({ tableSessionId: sessionId, restaurantId: 1, reservationId: null, currencyCode: 'AZN', totalAmount: state.total / 100, depositCreditAmount: state.deposit / 100, paidAmount: state.paid / 100, remainingAmount: remaining() / 100, hasUnservedOrders: false, isOpen: state.open, enabled: state.onlineEnabled, isTest: state.onlineIsTest, canPay: state.onlineCanPay, canClose: state.open && remaining() === 0, latestPayment: state.onlinePayment })
+      if (suffix === `/payments/${state.onlinePayment?.id}/refresh` && method === 'POST') return json(state.onlinePayment)
       if (suffix.startsWith('/manual-payments')) {
         if (state.denied || ![3, 4].includes(role) || headers['x-active-restaurant-id'] !== '1') return problem('AccessDenied', 403)
         if (suffix.includes('/requests/')) return state.receipts.has(suffix.split('/').at(-1)) ? json(state.receipts.get(suffix.split('/').at(-1))) : problem('ManualPaymentRequestNotFound', 404)

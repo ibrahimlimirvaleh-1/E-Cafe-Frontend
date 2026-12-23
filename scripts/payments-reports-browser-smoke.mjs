@@ -49,6 +49,41 @@ async function saved(c) {
   c.confirmedReceipts = c.state.receipts.size
 }
 try {
+  // Provider capability is not evidence that a physical receipt was an online payment.
+  for (const phase of ['partial', 'paid']) for (const width of [1440, 390]) {
+    const c = await setup({ width, language: width === 390 ? 'az' : 'en', prepare: s => { s.total = 10200; s.paid = phase === 'paid' ? 10200 : 3200; s.onlineEnabled = true; s.onlineIsTest = true;
+      s.payments = [{ id: 101, method: 'cash', amount: '32.00', cashReceivedAmount: '32.00', changeAmount: '0.00', recordedByUserId: 42, recordedAtUtc: '2026-12-23T12:00:00Z' },
+        ...(phase === 'paid' ? [{ id: 102, method: 'card', amount: '70.00', cashReceivedAmount: null, changeAmount: '0.00', recordedByUserId: 42, recordedAtUtc: '2026-12-23T12:01:00Z' }] : [])] } })
+    await c.open(); await c.page.locator('.session-bill-amounts').waitFor(); await panel(c).locator('summary').click()
+    check(await c.page.locator('.session-bill h4').count(), 0, 'Manual-only history has no online section')
+    check(await c.page.locator('.session-bill-payment').count(), 0, 'Manual receipt is not an online latest payment')
+    check(await c.page.locator('.session-bill').getByText(/TEST MODE|TEST REJİMİ|ТЕСТОВЫЙ РЕЖИМ/i).count(), 0, 'Global simulation mode does not label physical money as a test')
+    check(await panel(c).locator('.payments-v2-history').count() > 0, true)
+    check(c.state.requests.filter(r => r.method === 'POST' && r.path.includes('/bill/')).length, 0, 'Reading physical history never checks a provider')
+    await c.shot(`manual-${phase}-${width}-separate`); await c.close()
+  }
+  for (const mode of ['real', 'test', 'disabled']) {
+    const c = await setup({ prepare: s => { s.onlineEnabled = mode !== 'disabled'; s.onlineIsTest = mode === 'test'; s.onlineCanPay = mode !== 'disabled' } })
+    await c.open(); await form(c).waitFor()
+    check(await c.page.locator('.session-bill h4').count(), 1, `${mode}: existing online capability/unavailable guidance remains`)
+    check(await c.page.locator('.session-bill-actions button').count(), mode === 'disabled' ? 0 : 1)
+    await c.close()
+  }
+  for (const statusId of [3001, 3002, 3003, 3004]) {
+    const c = await setup({ prepare: s => { s.onlineEnabled = true; s.onlineIsTest = statusId === 3002; s.total = 10200; s.paid = statusId === 3002 ? 10200 : 3200;
+      s.payments = [{ id: 601, method: 'cash', amount: '32.00', cashReceivedAmount: '32.00', changeAmount: '0.00', recordedByUserId: 42, recordedAtUtc: '2026-12-23T12:00:00Z' }];
+      s.onlinePayment = { id: 501, tableSessionId: 21, amount: 70, currencyCode: 'AZN', statusId, status: 'Provider', isTest: false, checkoutUrl: null, paidAt: null, requiresRefund: false } } })
+    await c.open(); await c.page.locator('.session-bill-payment').waitFor()
+    check(await c.page.locator('.session-bill h4').count(), 1, 'Actual provider history remains visible')
+    check(await c.page.locator('.session-bill-payment').count(), 1)
+    check(await c.page.locator('.session-bill').getByText(/TEST MODE|TEST REJİMİ|ТЕСТОВЫЙ РЕЖИМ/i).count(), 0, 'Actual real-provider result is not relabelled by global test configuration')
+    await c.page.locator('.session-bill-actions button').click()
+    await c.page.waitForFunction(() => !document.querySelector('.session-bill-actions button[disabled]'))
+    check(c.state.requests.filter(r => r.method === 'POST' && r.path.includes('/bill/')).map(r => r.path), ['/api/v1/table-sessions/21/bill/payments/501/refresh'], 'Provider refresh targets the actual online ID once')
+    check(await pending(c), []); await c.close()
+  }
+  if (process.argv.includes('--separation-only')) { console.log(`PASS ${checks} payment-separation checks; ${shots} screenshots; mock API only`); process.exitCode = 0 }
+  else {
   // A confirmation belongs to the authoritative amount/fingerprint, not to a surviving draft checkbox.
   for (const method of ['cash', 'card', 'split']) for (const recovery of ['checkResult', 'acceptLatest', 'refresh']) {
     const c = await setup(); await c.open(); await form(c).waitFor()
@@ -224,5 +259,6 @@ try {
     check(posts(c).length, 0); await c.close()
   }
   console.log(`PASS ${checks} built-app manual-payment checks; ${shots} screenshots; API/auth/ledger synthetic, no real money or DB`)
+  }
 } catch (error) { if (active) { await active.shot('failure').catch(() => {}); console.error((await active.page.locator('body').innerText()).slice(-5000)) }; throw error }
 finally { await browser.close() }
