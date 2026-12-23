@@ -1,10 +1,15 @@
 import { endpoints } from './endpoints'
 import { fetchProtectedBlob, httpClient } from './httpClient'
+import type { DashboardFinanceFilters } from './types/DashboardFinanceFilters'
+import type { DashboardFinanceFilterOptions } from './types/DashboardFinanceFilterOptions'
+import type { DashboardReportMonth } from './types/DashboardReportMonth'
+import type { DashboardProductRanks } from './types/DashboardProductRanks'
+import { parseFinanceReportResponse } from '../../features/paymentsReports/parseFinanceReportResponse'
 
 export type DashboardView = 'platform' | 'owner' | 'manager'
-export type DashboardPeriod = 'today' | 'week' | 'month' | 'custom'
+export type DashboardPeriod = 'today' | 'week' | 'month' | 'custom' | 'quarter' | 'year'
 export type DashboardPaymentMode = 'real' | 'test'
-export type DashboardReportKind = 'orders' | 'reservations' | 'payments' | 'products' | 'kitchen' | 'cancellations' | 'reservation-outcomes' | 'tables' | 'settlements' | 'branches' | 'stock'
+export type DashboardReportKind = 'orders' | 'reservations' | 'payments' | 'products' | 'kitchen' | 'cancellations' | 'reservation-outcomes' | 'tables' | 'settlements' | 'branches' | 'stock' | 'sales' | 'purchases' | 'production' | 'product-sales'
 export type DashboardPaymentEvent = 'all' | 'receipt' | 'refund'
 
 export type DashboardQuery = {
@@ -76,11 +81,12 @@ export type DashboardResponse = {
   totalRows: number
 }
 
-export type DashboardReportQuery = DashboardQuery & {
+export type DashboardReportQuery = DashboardQuery & DashboardFinanceFilters & {
   kind: DashboardReportKind
   statusId?: number
   paymentEvent?: DashboardPaymentEvent
   dayStartHour: number
+  productView?: 'sales' | 'never-sold'
 }
 
 export type DashboardReportDetail = {
@@ -89,6 +95,10 @@ export type DashboardReportDetail = {
 }
 
 export type DashboardReportResponse = {
+  productView?: 'sales' | 'never-sold' | null
+  productRanks?: DashboardProductRanks | null
+  months?: DashboardReportMonth[] | null
+  filterOptions?: DashboardFinanceFilterOptions | null
   kind: DashboardReportKind
   dayStartHour: number
   detail: DashboardReportDetail | null
@@ -111,6 +121,7 @@ export type DashboardReportResponse = {
     id: number; event: 'receipt' | 'refund'; restaurantId: number; restaurantName: string
     occurredAtUtc: string; amount: number; purpose: 'deposit' | 'session' | 'order' | 'other'
     reservationId: number | null; tableSessionId: number | null; statusId: number; isTest: boolean
+    paymentMethodId?: number | null; recordedByUserId?: number | null; salesWaiterUserIds?: number[] | null
   }>
   pageIndex: number
   pageSize: number
@@ -132,6 +143,10 @@ function reportParams(query: DashboardReportQuery) {
   }
   if (query.kind === 'payments') params.set('paymentEvent', query.paymentEvent ?? 'all')
   else if (query.statusId) params.set('statusId', String(query.statusId))
+  if (query.kind === 'sales' || query.kind === 'payments') {
+    for (const key of ['paymentMethodId', 'salesWaiterId', 'paymentRecorderId'] as const) if (query[key] !== undefined) params.set(key, String(query[key]))
+  }
+  if (query.kind === 'product-sales') params.set('productView', query.productView ?? 'sales')
   return params
 }
 
@@ -153,7 +168,7 @@ export async function getDashboard(query: DashboardQuery, signal: AbortSignal): 
 
 export async function getDashboardReport(query: DashboardReportQuery, signal: AbortSignal): Promise<DashboardReportResponse> {
   const response = await httpClient<DashboardReportResponse>(`${endpoints.dashboardReports[query.view]}?${reportParams(query)}`, { signal })
-  return response.data
+  return parseFinanceReportResponse(response.data, query)
 }
 
 export function exportDashboardReport(query: DashboardReportQuery, signal: AbortSignal): Promise<Blob> {

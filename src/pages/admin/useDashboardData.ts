@@ -4,6 +4,7 @@ import { normalizeCaughtApiError } from '../../shared/api/httpClient'
 import type { CurrentUser } from '../../shared/auth/jwt'
 import { RoleIds } from '../../shared/auth/authz'
 import type { DashboardTranslate } from './dashboardFormatting'
+import { useAuth } from '../../shared/auth/AuthContext'
 
 type ScopedResult = { key: string; identityKey: string; data: DashboardResponse }
 
@@ -29,6 +30,7 @@ function customRangeError(period: DashboardPeriod, from: string, to: string): 'm
 }
 
 export function useDashboardData(user: CurrentUser | null, t: DashboardTranslate, enabled = true) {
+  const auth = useAuth()
   const view = currentView(user?.roleId)
   const [period, setPeriod] = useState<DashboardPeriod>(() => view === 'manager' ? 'today' : 'week')
   const [from, setFrom] = useState('')
@@ -40,6 +42,7 @@ export function useDashboardData(user: CurrentUser | null, t: DashboardTranslate
   const [result, setResult] = useState<ScopedResult | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const [metadata, setMetadata] = useState<{ key: string; data: DashboardResponse } | null>(null)
 
   const managerRestaurantId = Number(user?.restaurantId)
   const effectiveRestaurantId = view === 'manager' ? managerRestaurantId : restaurantId ?? undefined
@@ -48,10 +51,10 @@ export function useDashboardData(user: CurrentUser | null, t: DashboardTranslate
   const validCustomRange = dateError === null
   const hasManagerScope = Number.isSafeInteger(managerRestaurantId) && managerRestaurantId > 0
   const canLoad = Boolean(view && (view !== 'manager' || hasManagerScope) && validCustomRange)
-  const identityKey = JSON.stringify([user?.userId, view, user?.restaurantId])
-  const queryKey = JSON.stringify([user?.userId, view, effectiveRestaurantId, period, from, to, effectivePaymentMode, pageIndex])
+  const identityKey = JSON.stringify([auth.scopeRevision, user?.userId, view, user?.restaurantId])
+  const queryKey = JSON.stringify([identityKey, effectiveRestaurantId, period, from, to, effectivePaymentMode, pageIndex])
   const data = result?.identityKey === identityKey && result.key === queryKey ? result.data : null
-  const options = data?.restaurants ?? (result?.identityKey === identityKey ? result.data.restaurants : [])
+  const options = data?.restaurants ?? (metadata?.key === identityKey ? metadata.data.restaurants : result?.identityKey === identityKey ? result.data.restaurants : [])
   const refresh = useCallback(() => setReloadKey((value) => value + 1), [])
 
   useEffect(() => {
@@ -70,7 +73,7 @@ export function useDashboardData(user: CurrentUser | null, t: DashboardTranslate
   }, [refresh])
 
   useEffect(() => {
-    if (!view || !canLoad || !enabled) return
+    if (!view || !canLoad || !enabled || period === 'quarter' || period === 'year') return
     const controller = new AbortController()
     setLoading(true)
     setError('')
@@ -100,6 +103,18 @@ export function useDashboardData(user: CurrentUser | null, t: DashboardTranslate
     return () => controller.abort()
   }, [view, canLoad, enabled, effectiveRestaurantId, period, from, to, effectivePaymentMode, pageIndex, queryKey, identityKey, reloadKey, t])
 
+  useEffect(() => {
+    if (enabled || !view || view === 'manager') return
+    const controller = new AbortController()
+    setError('')
+    void getDashboard({ view, period: 'today', paymentMode: 'real', pageIndex: 1 }, controller.signal).then(response => {
+      if (controller.signal.aborted) return
+      if (response.view !== view || response.paymentMode !== 'real') throw Error(t('dashboard.error.mismatch'))
+      setMetadata({ key: identityKey, data: response })
+    }).catch(caught => { if (!controller.signal.aborted) { setMetadata(null); setError(normalizeCaughtApiError(caught, t('dashboard.error.load')).message) } })
+    return () => controller.abort()
+  }, [enabled, view, identityKey, t, reloadKey])
+
   function changeRestaurant(id: number | null) {
     setRestaurantId(id)
     setPageIndex(1)
@@ -127,6 +142,7 @@ export function useDashboardData(user: CurrentUser | null, t: DashboardTranslate
 
   return {
     view,
+    identityKey,
     data,
     options,
     error,

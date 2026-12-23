@@ -1,0 +1,18 @@
+import type { FinanceReportFiltersProps } from './types/FinanceReportFiltersProps'
+
+export function FinanceReportFilters({ value, options, onChange, t }: FinanceReportFiltersProps) {
+  const actors = (key: 'salesWaiterId' | 'paymentRecorderId', rows: Array<{ id: number; name: string | null }> | undefined) => <label>{t(`paymentsReports.${key}`)}
+    <select value={value[key] ?? ''} disabled={!options} onChange={event => onChange({ ...value, [key]: event.target.value ? Number(event.target.value) : undefined })}>
+      <option value="">{t('paymentsReports.all')}</option>
+      {value[key] && !rows?.some(row => row.id === value[key]) ? <option value={value[key]}>#{value[key]}</option> : null}
+      {rows?.map(row => <option value={row.id} key={row.id}>{row.name ? `${row.name} (#${row.id})` : `#${row.id}`}</option>)}
+    </select>
+  </label>
+  return <div className="payments-v2-report-filters">
+    <label>{t('paymentsReports.method')}<select value={value.paymentMethodId ?? ''} disabled={!options} onChange={event => onChange({ ...value, paymentMethodId: event.target.value ? Number(event.target.value) : undefined })}>
+      <option value="">{t('paymentsReports.all')}</option>
+      {options?.paymentMethodIds.map(id => <option key={id} value={id}>{t(`paymentsReports.method${id}`)}</option>)}
+    </select></label>
+    {actors('salesWaiterId', options?.salesWaiters)}{actors('paymentRecorderId', options?.paymentRecorders)}
+  </div>
+}

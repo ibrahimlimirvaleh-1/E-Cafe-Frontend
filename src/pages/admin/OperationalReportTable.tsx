@@ -7,6 +7,7 @@ type Props = {
   locale: string
   formatters: DashboardFormatters
   t: DashboardTranslate
+  finance?: boolean
 }
 
 const productCostColumns = new Set(['ingredientCost', 'grossProfit', 'averageIngredientCost'])
@@ -31,7 +32,7 @@ export function OperationalReportTable(props: Props) {
   const { detail, t } = props
   const soldIndex = detail.columns.findIndex(({ key }) => key === 'sold')
   const hasProductCosts = soldIndex >= 0 && detail.columns.some(({ key }) => key === 'ingredientCost')
-  const label = (key: string) => t(`operationalReports.column.${hasProductCosts && key === 'deliveredAmount' ? 'servedSalesAmount' : key}`, { defaultValue: key })
+  const label = (key: string) => t(`${props.finance ? 'paymentsReports' : 'operationalReports'}.column.${hasProductCosts && key === 'deliveredAmount' ? 'servedSalesAmount' : key}`, { defaultValue: key })
   return <div className="role-dashboard-report-table-scroll"><table>
     <thead><tr>{detail.columns.map((column) => <th key={column.key} scope="col"
       className={['number', 'currency', 'minutes', 'percent'].includes(column.format) ? 'is-numeric' : undefined}>
@@ -40,7 +41,9 @@ export function OperationalReportTable(props: Props) {
     <tbody>{detail.rows.map((row) => <tr key={row.id}>
       {detail.columns.map((column, index) => <td key={column.key} data-label={label(column.key)}
         className={['number', 'currency', 'minutes', 'percent'].includes(column.format) ? 'is-numeric' : undefined}>
-        {hasProductCosts && productCostColumns.has(column.key)
+        {props.finance && row.cells[index]?.number === null && ['ingredientCost', 'grossProfit', 'grossMargin', 'purchaseUnitPrice', 'purchaseAmount', 'producedQuantity', 'productionUnitCost', 'productionCost'].includes(column.key)
+          ? <span className="role-dashboard-report-cost-unknown">{t('paymentsReports.incomplete')}</span>
+          : hasProductCosts && productCostColumns.has(column.key)
           && (row.cells[soldIndex]?.number ?? 0) > 0 && row.cells[index]?.number == null
           ? <span className="role-dashboard-report-cost-unknown">{t('operationalReports.productCostUnknown')}</span>
           : cellValue(row.cells[index], column.format, props)}

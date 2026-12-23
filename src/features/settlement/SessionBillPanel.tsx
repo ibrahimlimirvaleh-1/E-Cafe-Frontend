@@ -8,11 +8,12 @@ import { paymentStatusId, paymentStatusLabel } from '../../shared/lib/paymentSta
 import { Button } from '../../shared/ui/Button'
 import { StatusMessage } from '../../shared/ui/StatusMessage'
 import { useOrderInvalidation } from '../../shared/realtime/useOrderInvalidation'
+import { ManualPaymentPanel } from '../paymentsReports/ManualPaymentPanel'
+import type { SessionBillPanelProps } from './types/SessionBillPanelProps'
+import type { SessionBillCheckoutIntent } from './types/SessionBillCheckoutIntent'
+import type { SessionBillTestOutcome } from './types/SessionBillTestOutcome'
 import './session-bill.css'
 
-type Props = { restaurantId: string; sessionId: number; revision?: number; onBillChange?: (bill: SessionBillResponse | null) => void; onLoadingChange?: (loading: boolean) => void }
-type CheckoutIntent = { key: string; previousPaymentId: number | null }
-type TestOutcome = 'Succeeded' | 'Failed' | 'Cancelled' | 'Pending'
 
 function money(amount: number, currency: string) {
   return `${amount.toFixed(2)} ${currency}`
@@ -27,16 +28,16 @@ function getIntentKey(scope: string, previousPaymentId: number | null) {
   const saved = window.sessionStorage.getItem(storageKey)
   if (saved) {
     try {
-      const intent = JSON.parse(saved) as CheckoutIntent
+      const intent = JSON.parse(saved) as SessionBillCheckoutIntent
       if (intent.key && intent.previousPaymentId === previousPaymentId) return intent.key
     } catch { /* A corrupt prior intent cannot be reused. */ }
   }
   const key = crypto.randomUUID()
-  window.sessionStorage.setItem(storageKey, JSON.stringify({ key, previousPaymentId } satisfies CheckoutIntent))
+  window.sessionStorage.setItem(storageKey, JSON.stringify({ key, previousPaymentId } satisfies SessionBillCheckoutIntent))
   return key
 }
 
-export function SessionBillPanel({ restaurantId, sessionId, revision = 0, onBillChange, onLoadingChange }: Props) {
+export function SessionBillPanel({ restaurantId, sessionId, revision = 0, onBillChange, onLoadingChange, blockNewPayments = false, timeZone }: SessionBillPanelProps) {
   const { user } = useAuth()
   const checkoutScope = `${user?.userId || ''}:${sessionId}`
   const scope = `${user?.userId || ''}:${restaurantId}:${sessionId}`
@@ -55,9 +56,17 @@ export function SessionBillPanel({ restaurantId, sessionId, revision = 0, onBill
   const [error, setError] = useState('')
   const [feedback, setFeedback] = useState('')
   const [syncRequired, setSyncRequired] = useState(false)
+  const [manualLocked, setManualLocked] = useState(false)
+  const manualLockedRef = useRef(false), fetchingRef = useRef(true), latestBill = useRef<SessionBillResponse | null>(null)
+  const setManualLock = useCallback((locked: boolean) => {
+    manualLockedRef.current = locked; setManualLocked(locked)
+    onLoadingChangeRef.current?.(locked || fetchingRef.current)
+    onBillChangeRef.current?.(locked || fetchingRef.current ? null : latestBill.current)
+  }, [])
 
   const loadBill = useCallback(async (quiet = false) => {
     const requestId = ++requestIdRef.current
+    fetchingRef.current = true
     onLoadingChangeRef.current?.(true)
     setFetching(true)
     if (!quiet) setLoading(true)
@@ -65,22 +74,25 @@ export function SessionBillPanel({ restaurantId, sessionId, revision = 0, onBill
       const result = await ecafeApi.tableSessions.getBill(sessionId)
       if (requestId === requestIdRef.current && scopeRef.current === scope) {
         setBill(result)
+        latestBill.current = result
         setError('')
         setSyncRequired(false)
-        onBillChangeRef.current?.(result)
+        onBillChangeRef.current?.(manualLockedRef.current ? null : result)
       }
       return result
     } catch (cause) {
       if (requestId === requestIdRef.current && scopeRef.current === scope) {
         setError(normalizeCaughtApiError(cause, 'Hesab yüklənmədi.').message)
+        latestBill.current = null
         onBillChangeRef.current?.(null)
       }
       throw cause
     } finally {
       if (requestId === requestIdRef.current && scopeRef.current === scope) {
         setLoading(false)
+        fetchingRef.current = false
         setFetching(false)
-        onLoadingChangeRef.current?.(false)
+        onLoadingChangeRef.current?.(manualLockedRef.current)
       }
     }
   }, [scope, sessionId])
@@ -115,7 +127,7 @@ export function SessionBillPanel({ restaurantId, sessionId, revision = 0, onBill
   }, [busy, fetching, loadBill])
 
   const payment = bill?.latestPayment
-  const canAct = Boolean(bill && bill.isOpen && !payment?.requiresRefund && !fetching && !busy && !error && !syncRequired)
+  const canAct = Boolean(bill && bill.isOpen && !payment?.requiresRefund && !fetching && !busy && !error && !syncRequired && !manualLocked && !blockNewPayments)
   const canSimulate = Boolean(canAct && bill?.enabled && bill.isTest && payment?.isTest && payment.statusId === paymentStatusId.pending)
 
   async function checkout() {
@@ -148,7 +160,7 @@ export function SessionBillPanel({ restaurantId, sessionId, revision = 0, onBill
     }
   }
 
-  async function updatePayment(outcome?: TestOutcome) {
+  async function updatePayment(outcome?: SessionBillTestOutcome) {
     if (!canAct || !payment || !bill || (outcome && !canSimulate)) return
     setBusy(true)
     setFeedback('')
@@ -179,6 +191,7 @@ export function SessionBillPanel({ restaurantId, sessionId, revision = 0, onBill
         <div><dt>{i18n.t('ui.sessionBill.additionalPaid')}</dt><dd>{money(bill.paidAmount, bill.currencyCode)}</dd></div>
         <div className="session-bill-due"><dt>{i18n.t('ui.features.settlement.session_bill_panel.qaliq_c4a16a')}</dt><dd>{money(bill.remainingAmount, bill.currencyCode)}</dd></div>
       </dl>
+      {bill.isTest || bill.enabled || payment || bill.remainingAmount > 0 ? <h4>{i18n.t('ui.paymentsReports.onlinePayments')}</h4> : null}
       {payment?.requiresRefund ? <StatusMessage tone="warning" autoHideMs={false} dismissible={false}>{i18n.t('ui.features.settlement.session_bill_panel.bu_odenis_ayrica_yoxlanmalidir_yeni_od_081f52')}</StatusMessage> : null}
       {bill.isTest && !payment?.requiresRefund ? <StatusMessage tone="info" autoHideMs={false} dismissible={false}>{i18n.t('ui.features.settlement.session_bill_panel.test_rejimi_real_pul_tutulmur_ve_kart__27a345')}</StatusMessage> : null}
       {!bill.enabled && bill.remainingAmount > 0 ? <StatusMessage tone="warning" autoHideMs={false}>{i18n.t('ui.features.settlement.session_bill_panel.odenis_xidmeti_hazirda_elcatan_deyil_03e942')}</StatusMessage> : null}
@@ -200,5 +213,6 @@ export function SessionBillPanel({ restaurantId, sessionId, revision = 0, onBill
         <Button type="button" variant="secondary" disabled={busy} onClick={() => void updatePayment('Pending')}>{i18n.t('ui.features.settlement.session_bill_panel.gozlemede_df8d76')}</Button>
       </div></div> : null}
     </> : null}
+    <ManualPaymentPanel restaurantId={Number(restaurantId)} tableSessionId={sessionId} revision={revision} timeZone={timeZone} blocked={blockNewPayments || fetching || Boolean(error) || syncRequired || busy} setLock={setManualLock} onApplied={() => loadBill(true)} onAccessLost={() => { requestIdRef.current++; latestBill.current = null; setBill(null); setError(i18n.t('ui.paymentsReports.accessLost')); onBillChangeRef.current?.(null) }} />
   </section>
 }

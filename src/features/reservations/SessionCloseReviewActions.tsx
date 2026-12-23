@@ -61,7 +61,7 @@ export function SessionCloseReviewActions({ id, restaurantId, reservationId, ses
 
   // Bağlama və davam qərarları yalnız açıq istifadəçi təsdiqindən sonra göndərilir.
   async function complete() {
-    if (inFlight.current || !current() || !canCompleteSession || sessionId === null) return
+    if (inFlight.current || !current() || !canCompleteSession || sessionId === null || !closeUncertain && (!bill || billLoading || billRevisionAtLoad !== billRevision)) return
     inFlight.current = true
     setBusy(true)
     setError('')
@@ -135,7 +135,7 @@ export function SessionCloseReviewActions({ id, restaurantId, reservationId, ses
       </div>
     </div> : null}
     {reviewConfirmedAt ? <p className="session-close-review-confirmed">{i18n.t('ui.features.reservations.session_close_review_actions.xidmetin_davami_qeyd_edilib_44287b')} {formatReservationDateTime(reviewConfirmedAt, timeZone || undefined)}</p> : null}
-    {sessionId !== null && showBill ? <SessionBillPanel restaurantId={restaurantId} sessionId={sessionId} revision={billRevision} onBillChange={updateBill} onLoadingChange={setBillLoading} /> : null}
+    {sessionId !== null && showBill ? <SessionBillPanel key={scope} restaurantId={restaurantId} sessionId={sessionId} revision={billRevision} timeZone={timeZone || undefined} blockNewPayments={busy || closeUncertain} onBillChange={updateBill} onLoadingChange={setBillLoading} /> : null}
     {canCompleteSession || canContinue ? <div className="session-close-review-buttons">
       {canCompleteSession && !showBill ? <Button type="button" variant="secondary" onClick={() => setShowBill(true)}><CheckCircle2 size={17} />{i18n.t('ui.features.reservations.session_close_review_actions.hesabi_yoxla_f100b8')}</Button> : null}
       {canCompleteSession && showBill ? <Button type="button" disabled={busy || (!canCloseBill && !closeUncertain)} onClick={() => { setError(''); if (closeUncertain) void complete(); else setDialog('complete') }} title={!canCloseBill && !closeUncertain ?i18n.t('ui.features.reservations.session_close_review_actions.yalniz_hesablasma_tamamlandiqdan_sonra_26733c') : undefined}><CheckCircle2 size={17} />{i18n.t(closeUncertain ? 'ui.walkIn.retryClose' : 'ui.features.reservations.session_close_review_actions.xidmeti_bitir_4c724c')}</Button> : null}
