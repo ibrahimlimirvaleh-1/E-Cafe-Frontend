@@ -48,7 +48,6 @@ function SiteShellContent() {
               <NavLink to="/reservations">{t('ui.nav.myReservations')}</NavLink>
               <NavLink to="/orders">{t('ui.nav.myOrders')}</NavLink>
               <NavLink to="/mobile-app">{t('ui.nav.androidApp')}</NavLink>
-              <NavLink to="/tracking/demo-token">{t('ui.nav.tracking')}</NavLink>
             </nav>
           ) : null}
           <div className="site-actions">
