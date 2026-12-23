@@ -2,7 +2,7 @@ import { i18n } from '../../shared/i18n/i18n'
 import type { FormEvent } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ecafeApi } from '../../shared/api/ecafeApi'
 import { isStaffProfileInactiveError, normalizeCaughtApiError, type ApiErrorDetail } from '../../shared/api/httpClient'
 import { useAuth } from '../../shared/auth/AuthContext'
@@ -17,6 +17,7 @@ import { StatusMessage } from '../../shared/ui/StatusMessage'
 import { MfaLoginStep } from '../../features/mfa/MfaLoginStep'
 import { isMfaChallenge, mfaErrorKey, type MfaChallenge } from '../../shared/api/mfaApi'
 import type { AuthTokens } from '../../shared/auth/tokenStorage'
+import { reservationReturnPath } from '../../shared/auth/reservationReturnPath'
 
 type AuthPageProps = {
   mode: 'login' | 'register'
@@ -26,6 +27,7 @@ export function AuthPage({ mode }: AuthPageProps) {
   useTranslation()
   const isLogin = mode === 'login'
   const navigate = useNavigate()
+  const location = useLocation()
   const { setSession, sessionNotice, scopeRevision } = useAuth()
   const [challenge, setChallenge] = useState<(MfaChallenge & { revision: number; attempt: number }) | null>(null)
   const loginRequest = useRef<AbortController | null>(null)
@@ -51,7 +53,8 @@ export function AuthPage({ mode }: AuthPageProps) {
   function finishLogin(tokens: AuthTokens, recoveryLogin = false) {
     setSession(tokens)
     const user = getUserFromToken(tokens.accessToken)
-    navigate(recoveryLogin && user?.roleId === '1' ? '/account#mfa-security' : getHomePathForUser(user), { replace: true })
+    const reservationTarget = user?.roleId === '5' ? reservationReturnPath(location.state?.from) : null
+    navigate(recoveryLogin && user?.roleId === '1' ? '/account#mfa-security' : reservationTarget || getHomePathForUser(user), { replace: true })
   }
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -125,7 +128,6 @@ export function AuthPage({ mode }: AuthPageProps) {
         <Brand />
         <div>
           <h1>{isLogin ?i18n.t('ui.pages.auth.auth_page.daxil_ol_2e157a') :i18n.t('ui.pages.auth.auth_page.qeydiyyat_5ca601')}</h1>
-          <p>{isLogin ?i18n.t('ui.pages.auth.auth_page.ecafe_hesabina_giris_et_1872e8') :i18n.t('ui.pages.auth.auth_page.musteri_hesabi_yarat_ve_rezervasiyalar_3db029')}</p>
         </div>
         {!isLogin ? (
           <>
@@ -140,7 +142,7 @@ export function AuthPage({ mode }: AuthPageProps) {
         <Button disabled={isSubmitting} type="submit">{isSubmitting ?i18n.t('ui.pages.auth.auth_page.gonderilir_e1bb27') : isLogin ?i18n.t('ui.pages.auth.auth_page.daxil_ol_2e157a') :i18n.t('ui.pages.auth.auth_page.hesab_yarat_54e62f')}</Button>
         <div className="auth-links">
           {isLogin ? <Link to="/forgot-password">{i18n.t('ui.pages.auth.auth_page.sifreni_unutmusunuz_b8c2d0')}</Link> : null}
-          <Link to={isLogin ? '/register' : '/login'}>{isLogin ?i18n.t('ui.pages.auth.auth_page.yeni_hesab_yarat_d8d36c') :i18n.t('ui.pages.auth.auth_page.hesabim_var_1d8182')}</Link>
+          <Link to={isLogin ? '/register' : '/login'} state={location.state}>{isLogin ?i18n.t('ui.pages.auth.auth_page.yeni_hesab_yarat_d8d36c') :i18n.t('ui.pages.auth.auth_page.hesabim_var_1d8182')}</Link>
         </div>
       </form>
     </main>

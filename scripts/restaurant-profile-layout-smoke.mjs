@@ -16,11 +16,14 @@ const json = (route, data) => route.fulfill({ status: 200, contentType: 'applica
 const hours = Array.from({ length: 7 }, (_, dayOfWeek) => ({ dayOfWeek, opensAt: '09:00', closesAt: dayOfWeek === 5 ? '03:00' : '00:00', closeDayOffset: 1, isClosed: dayOfWeek === 1, lastReservationArrivalAt: dayOfWeek === 5 ? '01:00' : null, lastReservationArrivalDayOffset: dayOfWeek === 5 ? 1 : null }))
 
 try {
-  for (const [language, roleId] of [['az', 5], ['en', null], ['ru', 3]]) {
+  for (const [language, roleId] of [['az', 5], ['en', null], ['ru', 3], ['ru', null]]) {
+    const capture = `${language}-${roleId ?? 'guest'}`
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
     const page = await context.newPage()
     const profiles = roleId === 3 ? [{ restaurantId: 1, restaurantName: 'Dolce Vita Port Baku', roleId: 3, isActive: true }] : []
-    const token = `header.${Buffer.from(JSON.stringify({ userId: '42', name: 'Test', surname: 'User', roleId: String(roleId), restaurantId: roleId === 3 ? '1' : null, restaurantRoles: roleId === 3 ? ['1:3'] : [], sessionId: 'profile-layout-qa', sessionVersion: 1 })).toString('base64url')}.signature`
+    let authenticated = Boolean(roleId)
+    const token = `header.${Buffer.from(JSON.stringify({ userId: '42', name: 'Test', surname: 'User', roleId: String(roleId ?? 5), restaurantId: roleId === 3 ? '1' : null, restaurantRoles: roleId === 3 ? ['1:3'] : [], sessionId: 'profile-layout-qa', sessionVersion: 1 })).toString('base64url')}.signature`
+    const requests = []
     let rating = 0
     let hasActiveContract = true
     let restaurantName = 'Dolce Vita Port Baku'
@@ -31,9 +34,11 @@ try {
     page.on('pageerror', error => errors.push(error.message))
     await page.route(`${origin}/**`, async route => {
       const pathname = new URL(route.request().url()).pathname
+      requests.push({ pathname, method: route.request().method() })
       if (pathname.startsWith('/api/v1/')) {
-        if (pathname === '/api/v1/user/refresh') return roleId ? json(route, { accessToken: token }) : route.fulfill({ status: 401, body: '{}' })
-        if (pathname === '/api/v1/profile') return json(route, { userId: '42', name: 'Test', surname: 'User', roleId, restaurantId: roleId === 3 ? 1 : null, isActive: true, profiles })
+        if (pathname === '/api/v1/user/refresh') return authenticated ? json(route, { accessToken: token }) : route.fulfill({ status: 401, body: '{}' })
+        if (pathname === '/api/v1/user/login') { authenticated = true; return json(route, { accessToken: token }) }
+        if (pathname === '/api/v1/profile') return json(route, { userId: '42', name: 'Test', surname: 'User', roleId: roleId ?? 5, restaurantId: roleId === 3 ? 1 : null, isActive: true, profiles })
         if (pathname === '/api/v1/localization/preference') return json(route, { language })
         if (pathname.includes('/localization/dictionaries/')) return json(route, { language, version: 'v1', fallbackLanguage: 'az', messages: {} })
         if (pathname === '/api/v1/public/restaurants/1') return json(route, { id: 1, name: restaurantName, cuisine: 'Dolce Vita', location: 'Port Baku, 153 Neftchilar Avenue, Nasimi district, Baku, Azerbaijan', phone, rating, ratingAverage: rating, ratingCount: rating > 0 ? 23 : 0, imageUrl: `${origin}/profile-photo.jpg`, timeZone: 'Asia/Baku', workingHours: hours, isOpen: true, hasActiveContract })
@@ -61,15 +66,24 @@ try {
     assert.equal(await page.locator('.restaurant-profile-table-status.is-available').count(), 3)
     assert.equal(await page.locator('.restaurant-profile-navigation button > span').first().innerText(), '4')
     assert.equal(await page.locator('.restaurant-profile-navigation button > span').nth(1).innerText(), '\u2014', 'Inactive menu has not been requested yet')
-    const booking = page.locator('.restaurant-profile-booking a')
-    assert.equal(await booking.count(), roleId === 5 ? 1 : 0)
-    if (roleId === 5) assert.match(await booking.getAttribute('href'), /reserve\?reservationDate=2026-11-10$/)
+    const booking = page.locator('a.restaurant-profile-reserve')
+    assert.equal(await booking.count(), roleId === 5 || roleId === null ? 1 : 0)
+    if (roleId === 5 || roleId === null) assert.match(await booking.getAttribute('href'), /reserve\?reservationDate=2026-11-10$/)
+    assert.equal(await page.locator('.contract-guard-ok').count(), 0, 'Redundant positive contract copy removed; inactive warning remains')
+    assert.equal(await page.locator('a[href="/tracking/demo-token"]').count(), 0, 'No synthetic tracking entry in public navigation')
+    assert.equal(requests.some(row => /\/assets\/(ReservationTimePage|TableSelectionPage)/.test(row.pathname)), false, 'Reservation code is not speculatively loaded')
 
     for (const viewport of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }, { width: 768, height: 1024 }, { width: 390, height: 844 }, { width: 320, height: 740 }, { width: 844, height: 390 }]) {
       await page.setViewportSize(viewport)
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
       assert.equal(await page.locator('.restaurant-profile-address span').evaluate(node => getComputedStyle(node).whiteSpace), 'nowrap')
       assert.equal(await page.locator('.restaurant-profile-hours').getAttribute('open'), null)
+      if (roleId === 5 || roleId === null) {
+        const cta = await booking.boundingBox()
+        assert.ok(cta.height >= 52)
+        if (viewport.height >= 740) assert.ok(cta.y + cta.height < viewport.height, 'Primary reservation action is visible in the first portrait/desktop viewport')
+        assert.equal(await booking.evaluate(el => { const a = el.getBoundingClientRect(), b = el.closest('.restaurant-profile-cover').getBoundingClientRect(); return a.top >= b.top && a.bottom <= b.bottom }), true)
+      }
       if (viewport.height >= 740) {
         // Campaigns now precede the table/menu panel in the existing profile.
         const section = await page.locator('#restaurant-campaigns').boundingBox()
@@ -78,7 +92,7 @@ try {
       const cardMetrics = await page.locator('.profile-table-card').evaluateAll(cards => cards.map(card => ({ width: card.clientWidth, scroll: card.scrollWidth, height: card.getBoundingClientRect().height })))
       assert.ok(cardMetrics.every(card => card.scroll <= card.width + 1), 'Card contents fit the existing unchanged grid')
       assert.ok(Math.abs(cardMetrics[0].height - cardMetrics[1].height) < 1, 'Same grid row stretches evenly')
-      await page.screenshot({ path: path.join(output, `restaurant-profile-${language}-${viewport.width}.png`), fullPage: true })
+      await page.screenshot({ path: path.join(output, `restaurant-profile-${capture}-${viewport.width}.png`), fullPage: true })
       const photoButton = page.locator('.restaurant-profile-photo-open')
       await photoButton.click()
       const photoDialog = page.getByRole('dialog', { name: 'Dolce Vita Port Baku' })
@@ -87,7 +101,7 @@ try {
       assert.equal(await photoDialog.locator('img').evaluate(node => getComputedStyle(node).objectFit), 'contain')
       await page.keyboard.press('Tab')
       assert.equal(await photoDialog.evaluate(node => node.contains(document.activeElement)), true)
-      if (viewport.width === 320) await page.screenshot({ path: path.join(output, `restaurant-photo-${language}-320.png`) })
+      if (viewport.width === 320) await page.screenshot({ path: path.join(output, `restaurant-photo-${capture}-320.png`) })
       await page.keyboard.press('Escape')
       assert.equal(await photoDialog.count(), 0)
       assert.equal(await photoButton.evaluate(node => node === document.activeElement), true)
@@ -98,7 +112,7 @@ try {
       const dayWidths = await page.locator('.working-hours-day').evaluateAll(nodes => nodes.map(node => ({ text: node.textContent, width: node.clientWidth, scroll: node.scrollWidth, overflow: getComputedStyle(node).textOverflow })))
       assert.ok(dayWidths.every(day => day.scroll <= day.width + 1 && day.overflow !== 'ellipsis'), `${language} ${viewport.width}: ${JSON.stringify(dayWidths)}`)
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
-      await page.screenshot({ path: path.join(output, `restaurant-profile-hours-${language}-${viewport.width}.png`), fullPage: true })
+      await page.screenshot({ path: path.join(output, `restaurant-profile-hours-${capture}-${viewport.width}.png`), fullPage: true })
       await page.locator('.restaurant-profile-hours summary').focus()
       await page.keyboard.press('Enter')
       assert.equal(await page.locator('.restaurant-profile-hours').getAttribute('open'), null)
@@ -118,7 +132,7 @@ try {
       const title = page.locator('.profile-table-card .profile-table-name-row > strong').first()
       assert.equal(await title.evaluate(el => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth + 1), true, 'Long table name fully wraps without clipping')
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
-      await page.screenshot({ path: path.join(output, `table-cards-mixed-${language}-${width}-${theme}.png`) })
+      await page.screenshot({ path: path.join(output, `table-cards-mixed-${capture}-${width}-${theme}.png`) })
     }
     await page.locator('.restaurant-profile-navigation button').nth(1).click()
     await page.getByText('Double espresso', { exact: true }).waitFor()
@@ -129,7 +143,7 @@ try {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
     await page.setViewportSize({ width: 390, height: 844 })
     await page.evaluate(() => { localStorage.setItem('ecafe.theme', 'dark'); document.documentElement.setAttribute('data-theme', 'dark') })
-    await page.screenshot({ path: path.join(output, `restaurant-profile-menu-dark-${language}.png`), fullPage: true })
+    await page.screenshot({ path: path.join(output, `restaurant-profile-menu-dark-${capture}.png`), fullPage: true })
     rating = 4.6
     hasActiveContract = false
     await page.reload()
@@ -150,6 +164,28 @@ try {
     await page.locator('.restaurant-profile-photo-open').click()
     await page.getByRole('dialog', { name: restaurantName }).getByRole('button').click()
     assert.equal(await page.getByRole('dialog').count(), 0)
+    if (roleId === 5) {
+      await booking.click(); await page.waitForURL(url => url.pathname === '/restaurants/1/reserve')
+      assert.equal(new URL(page.url()).searchParams.get('reservationDate'), '2026-11-10')
+      assert.equal(requests.some(row => row.method === 'POST' && /reservations|checkout/.test(row.pathname)), false, 'Customer CTA navigates only; no reservation is created')
+    }
+    if (roleId === null) {
+      hasActiveContract = true
+      await page.reload(); await booking.waitFor()
+      const marker = await page.evaluate(() => { window.__profileDocument = Math.random(); return window.__profileDocument })
+      const priorRequests = requests.length
+      await booking.click(); await page.waitForURL(url => url.pathname === '/login')
+      assert.equal(await page.evaluate(() => window.__profileDocument), marker, 'Guest CTA is SPA navigation, not a document reload')
+      assert.equal(await page.evaluate(() => history.state.usr.from.pathname), '/restaurants/1/reserve')
+      assert.equal(await page.evaluate(() => history.state.usr.from.search), '?reservationDate=2026-11-10')
+      assert.equal(requests.slice(priorRequests).some(row => row.method === 'POST' && /reservations|checkout/.test(row.pathname)), false)
+      assert.equal(await page.locator('.auth-card > div > p').count(), 0, 'No redundant login intro copy')
+      await page.locator('.auth-links a[href="/register"]').click(); await page.locator('.auth-links a[href="/login"]').click(); await page.reload()
+      await page.locator('.auth-card input[type=email]').fill('fixture@example.invalid'); await page.locator('.auth-card input[type=password]').fill('FixtureOnly123!')
+      await page.locator('.auth-card button[type=submit]').click(); await page.waitForURL(url => url.pathname === '/restaurants/1/reserve')
+      assert.equal(new URL(page.url()).searchParams.get('reservationDate'), '2026-11-10', 'Customer login/register intent retains restaurant and date')
+      assert.equal(requests.some(row => row.method === 'POST' && /reservations|checkout/.test(row.pathname)), false)
+    }
     await context.close()
   }
   assert.deepEqual(errors, [])

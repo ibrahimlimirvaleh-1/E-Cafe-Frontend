@@ -10,6 +10,12 @@
 .restaurant-profile-cover-toolbar :is(a, button):hover { background: rgb(0 0 0 / 60%); }
 .restaurant-profile-cover-caption { position: relative; z-index: 2; display: flex; align-items: end; justify-content: space-between; gap: 20px; margin-top: auto; padding: 24px 28px; color: #fff; text-shadow: 0 2px 18px rgb(0 0 0 / 85%), 0 1px 3px rgb(0 0 0 / 65%); }
 .restaurant-profile-cover-caption > div { min-width: 0; }
+.restaurant-profile-cover-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 12px; max-width: 100%; }
+.restaurant-profile-reserve { display: inline-flex; align-items: center; justify-content: center; gap: 12px; max-width: 100%; min-height: 52px; padding: 14px 18px; border: 1px solid #f8d98f; border-radius: 8px; background: #f3c665; color: #171815; text-shadow: none; text-decoration: none; font-size: 15px; font-weight: 700; line-height: 1.4; box-shadow: 0 4px 14px rgb(0 0 0 / 18%); }
+.restaurant-profile-reserve span { min-width: 0; overflow-wrap: anywhere; }
+.restaurant-profile-reserve svg { flex-shrink: 0; }
+.restaurant-profile-reserve:hover { background: #ffda88; }
+.restaurant-profile-page .restaurant-profile-reserve:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
 .restaurant-profile-cover-caption h1 { max-width: 24ch; margin: 6px 0 0; color: #fff; font-size: 40px; line-height: 1.12; font-weight: 700; overflow-wrap: anywhere; }
 .restaurant-profile-cover-caption p { margin: 12px 0 0; color: #fff; font-size: 13px; font-weight: 500; }
 .restaurant-profile-status { display: inline-flex; align-items: center; gap: 6px; min-height: 25px; padding: 3px 8px; border-radius: 4px; background: #fff; color: #4b5456; text-shadow: none; font-size: 11px; font-weight: 700; }
@@ -20,7 +26,7 @@
 .restaurant-profile-page #restaurant-profile-content { scroll-margin-top: 96px; }
 @media (max-width: 720px) { .restaurant-profile-page #restaurant-profile-content { scroll-margin-top: 180px; } }
 .restaurant-profile-rating svg { color: #f8c663; }
-.restaurant-profile-information { display: grid; grid-template-columns: minmax(0, 1fr) 300px; column-gap: 36px; padding-block: 22px; }
+.restaurant-profile-information { display: grid; grid-template-columns: minmax(0, 1fr); padding-block: 22px; }
 .restaurant-profile-contact { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 12px 28px; min-width: 0; padding-bottom: 12px; color: var(--on-surface-variant); font-size: 13px; }
 .restaurant-profile-contact > a, .restaurant-profile-address { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 44px; }
 .restaurant-profile-contact > a { color: var(--on-surface); text-decoration: none; }
@@ -42,11 +48,6 @@
 .working-hours-display-profile .working-hours-time { display: grid; justify-items: end; gap: 2px; font-size: 12px; line-height: 1.5; font-variant-numeric: tabular-nums; }
 .working-hours-display-profile .working-hours-next-day { font-size: 10px; color: var(--on-surface-variant); font-weight: 400; }
 .restaurant-profile-hours .working-hours-display-values small { display: block; max-width: 100%; line-height: 1.5; white-space: normal; overflow-wrap: anywhere; }
-.restaurant-profile-booking { grid-column: 2; grid-row: 1 / 3; display: flex; flex-direction: column; justify-content: center; align-items: stretch; align-self: start; gap: 14px; min-width: 0; min-height: 100px; padding-left: 28px; border-left: 1px solid var(--outline-variant); }
-.restaurant-profile-booking .contract-guard { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; font-size: 12px; line-height: 1.5; }
-.restaurant-profile-booking .contract-guard svg { flex-shrink: 0; width: 16px; }
-.restaurant-profile-booking .ui-button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 46px; border-radius: 6px; box-shadow: none; }
-.restaurant-profile-booking .ui-button > svg:last-child { margin-left: auto; }
 .restaurant-profile-navigation { display: flex; gap: 28px; border-block: 1px solid var(--outline-variant); }
 .restaurant-profile-navigation button { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 56px; padding: 12px 2px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--on-surface-variant); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .restaurant-profile-navigation button[aria-pressed="true"] { color: var(--on-surface); border-bottom-color: var(--on-surface); }
@@ -91,9 +92,7 @@
 .restaurant-photo-dialog button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 .restaurant-photo-dialog img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
 @media (max-width: 1000px) {
-  .restaurant-profile-information { grid-template-columns: minmax(0, 1fr) 260px; column-gap: 20px; }
   .restaurant-profile-contact { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  .restaurant-profile-booking { padding-left: 20px; }
   .restaurant-profile-hours .working-hours-display-profile { grid-template-columns: minmax(0, 1fr); }
   .restaurant-profile-page .public-profile-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
@@ -101,7 +100,9 @@
   .page.restaurant-profile-page { padding-top: 12px; }
   .restaurant-profile-cover { min-height: 240px; }
   .restaurant-profile-cover-toolbar { padding: 10px 12px; }
-  .restaurant-profile-cover-caption { padding: 16px; gap: 10px; }
+  .restaurant-profile-cover-caption { flex-direction: column; align-items: stretch; padding: 16px; gap: 14px; }
+  .restaurant-profile-cover-actions { width: 100%; align-items: stretch; }
+  .restaurant-profile-reserve { width: 100%; }
   .restaurant-profile-cover-caption h1 { font-size: 28px; }
   .restaurant-profile-cover-caption p { font-size: 12px; margin-top: 8px; }
   .restaurant-profile-cover-caption > div { flex: 1; }
@@ -109,8 +110,6 @@
   .restaurant-profile-information { grid-template-columns: minmax(0, 1fr); padding-block: 14px; }
   .restaurant-profile-contact { gap: 4px; padding-bottom: 8px; }
   .restaurant-profile-contact :is(a, .restaurant-profile-address) > div { gap: 3px; }
-  .restaurant-profile-booking { grid-column: 1; grid-row: auto; border: 0; min-height: 0; padding: 12px 0 0; gap: 10px; }
-  .restaurant-profile-booking .ui-button { width: 100%; }
   .restaurant-profile-navigation { gap: 0; }
   .restaurant-profile-navigation button { flex: 1; min-height: 48px; }
   .restaurant-profile-page .public-profile-section { margin-top: 14px; }

@@ -16,7 +16,7 @@ export function RestaurantReviewsSection({ restaurantId, restaurantName, onSumma
   useEffect(() => { if (window.location.hash === '#restaurant-reviews') region.current?.scrollIntoView({ block: 'start' }) }, [restaurantId])
   const key = `${restaurantId}:${i18n.resolvedLanguage}:${auth.scopeRevision}:${auth.user?.userId}:${auth.user?.roleId}`
   return <section ref={region} className="restaurant-reviews" id="restaurant-reviews" aria-labelledby="restaurant-reviews-title">
-    <header className="reviews-heading"><div><h2 id="restaurant-reviews-title">{t('ui.restaurantReviews.title')}</h2><p>{t('ui.restaurantReviews.subtitle')}</p></div></header>
+    <header className="reviews-heading"><div><h2 id="restaurant-reviews-title">{t('ui.restaurantReviews.title')}</h2></div></header>
     {scope ? <CustomerRestaurantReviews key={key} restaurantId={restaurantId} restaurantName={restaurantName} scope={scope} onSummary={onSummary} /> : managerScope ? <ManagerProfileReviews key={key} scope={managerScope} onSummary={onSummary} /> : <ReadonlyRestaurantReviews key={`${key}:${reactionScope?.key ?? 'public'}`} restaurantId={restaurantId} guest={!auth.user} scope={reactionScope} onSummary={onSummary} />}
   </section>
 }

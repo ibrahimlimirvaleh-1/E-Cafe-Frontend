@@ -42,6 +42,7 @@ export function RestaurantProfilePage() {
 function RestaurantProfileContent({ restaurantId, reservationDate, activePanel, onPanelChange }: { restaurantId: string; reservationDate: string | null; activePanel: ProfilePanel; onPanelChange: (panel: ProfilePanel) => void }) {
   const { user } = useAuth()
   const isCustomer = isInRole(user, [RoleIds.Customer])
+  const canStartReservation = !user || isCustomer
   const [visited, setVisited] = useState({ tables: activePanel === 'tables', menu: activePanel === 'menu' })
   const setActivePanel = (panel: ProfilePanel) => { setVisited(old => ({ ...old, [panel]: true })); onPanelChange(panel); if (panel === 'reviews') requestAnimationFrame(() => document.getElementById('restaurant-profile-content')?.scrollIntoView({ block: 'start' })) }
   const [activeCategoryId, setActiveCategoryId] = useState('')
@@ -96,7 +97,10 @@ function RestaurantProfileContent({ restaurantId, reservationDate, activePanel, 
             {restaurant.cuisine ? <p>{restaurant.cuisine}</p> : null}
             <h1 id="restaurant-profile-title">{restaurant.name}</h1>
           </div>
-          {rating !== null && ratingCount !== null && ratingCount > 0 ? <button type="button" className="restaurant-profile-rating" onClick={() => setActivePanel('reviews')} aria-label={i18n.t('ui.restaurantReviews.ratingLink', { average: rating, count: ratingCount })}><Star size={16} fill="currentColor" aria-hidden="true" />{rating.toFixed(1)} · {ratingCount}</button> : null}
+          <div className="restaurant-profile-cover-actions">
+            {rating !== null && ratingCount !== null && ratingCount > 0 ? <button type="button" className="restaurant-profile-rating" onClick={() => setActivePanel('reviews')} aria-label={i18n.t('ui.restaurantReviews.ratingLink', { average: rating, count: ratingCount })}><Star size={16} fill="currentColor" aria-hidden="true" />{rating.toFixed(1)} · {ratingCount}</button> : null}
+            {canStartReservation ? <Link className="restaurant-profile-reserve" to={`/restaurants/${restaurant.id}/reserve${reservationDate ? `?reservationDate=${encodeURIComponent(reservationDate)}` : ''}`}><CalendarCheck size={20} aria-hidden="true" /><span>{i18n.t('ui.pages.customer.restaurant_profile_page.rezervasiyaya_basla_64753c')}</span><ArrowUpRight size={18} aria-hidden="true" /></Link> : null}
+          </div>
         </div>
       </section>
       {latestCampaign ? <CampaignProfileTeaser title={latestCampaign.title} target={`#campaign-${latestCampaign.id}`} /> : null}
@@ -114,10 +118,7 @@ function RestaurantProfileContent({ restaurantId, reservationDate, activePanel, 
           </summary>
           <WorkingHoursList workingHours={restaurant.workingHours} variant="profile" />
         </details>
-        <div className="restaurant-profile-booking">
-          <ContractGuardNotice active={restaurant.hasActiveContract} />
-          {isCustomer ? <Link className="ui-button ui-button-primary" to={`/restaurants/${restaurant.id}/reserve${reservationDate ? `?reservationDate=${encodeURIComponent(reservationDate)}` : ''}`}><CalendarCheck size={18} aria-hidden="true" />{i18n.t('ui.pages.customer.restaurant_profile_page.rezervasiyaya_basla_64753c')}<ArrowUpRight size={18} aria-hidden="true" /></Link> : null}
-        </div>
+        {!restaurant.hasActiveContract ? <ContractGuardNotice active={false} /> : null}
       </section>
       {restaurant.id === restaurantId && /^[1-9]\d*$/.test(restaurantId) && Number(restaurantId) <= 2147483647 ? <RestaurantCampaignsSection restaurantId={Number(restaurantId)} /> : null}
       <div className="restaurant-profile-navigation" role="group" aria-label={i18n.t('ui.pages.customer.restaurant_profile_page.restoran_profili_76281b')}>
@@ -175,7 +176,7 @@ function RestaurantProfileContent({ restaurantId, reservationDate, activePanel, 
                       <SafeImage src={item.image} alt={item.name} />
                       <div>
                         <strong>{item.name}</strong>
-                        <small>{item.description || i18n.t('ui.restaurantProfile.noDescription')}</small>
+                        {item.description ? <small>{item.description}</small> : null}
                       </div>
                       <span>{i18n.t('ui.count.sales', { count: item.salesCount ?? 0 })}</span>
                       <b>{item.price.toFixed(2)} ₼</b>
