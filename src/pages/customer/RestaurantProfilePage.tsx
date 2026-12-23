@@ -1,6 +1,6 @@
 import { i18n } from '../../shared/i18n/i18n'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, ArrowUpRight, BookOpen, CalendarCheck, ChevronDown, Clock, Maximize2, MapPin, MessageSquare, Phone, Star, Table2 } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, BookOpen, ChevronDown, Clock, Maximize2, MapPin, MessageSquare, Phone, Star, Table2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import type { Restaurant, Table } from '../../entities/types'
@@ -21,6 +21,7 @@ import type { ReviewSummaryData } from '../../features/restaurantReviews/types/R
 import { useFeedbackRestaurantContext } from '../../features/customerFeedback/useFeedbackRestaurantContext'
 import { usePublicPanoramas } from '../../features/tablePanorama/usePublicPanoramas'
 import { ProfileTableCard } from './ProfileTableCard'
+import { ProfileReservationAction } from '../../features/reservationCta/ProfileReservationAction'
 
 const RestaurantReviewsSection = lazyRoute(() => import('../../features/restaurantReviews/RestaurantReviewsSection').then(module => ({ default: module.RestaurantReviewsSection })))
 type ProfilePanel = 'tables' | 'menu' | 'reviews'
@@ -84,7 +85,7 @@ function RestaurantProfileContent({ restaurantId, reservationDate, activePanel, 
   const tableLabel = i18n.t('ui.pages.customer.table_selection_page.masa_058c4c')
 
   return (
-    <main className="page restaurant-profile-page">
+    <main className={`page restaurant-profile-page${canStartReservation ? ' has-reservation-action' : ''}`}>
       <section className="restaurant-profile-cover" aria-labelledby="restaurant-profile-title">
         <SafeImage src={restaurant.image} alt={restaurant.name} fetchPriority="high" />
         <div className="restaurant-profile-cover-toolbar">
@@ -99,7 +100,7 @@ function RestaurantProfileContent({ restaurantId, reservationDate, activePanel, 
           </div>
           <div className="restaurant-profile-cover-actions">
             {rating !== null && ratingCount !== null && ratingCount > 0 ? <button type="button" className="restaurant-profile-rating" onClick={() => setActivePanel('reviews')} aria-label={i18n.t('ui.restaurantReviews.ratingLink', { average: rating, count: ratingCount })}><Star size={16} fill="currentColor" aria-hidden="true" />{rating.toFixed(1)} · {ratingCount}</button> : null}
-            {canStartReservation ? <Link className="restaurant-profile-reserve" to={`/restaurants/${restaurant.id}/reserve${reservationDate ? `?reservationDate=${encodeURIComponent(reservationDate)}` : ''}`}><CalendarCheck size={20} aria-hidden="true" /><span>{i18n.t('ui.pages.customer.restaurant_profile_page.rezervasiyaya_basla_64753c')}</span><ArrowUpRight size={18} aria-hidden="true" /></Link> : null}
+            {canStartReservation ? <ProfileReservationAction restaurantId={restaurant.id} restaurantName={restaurant.name} reservationDate={reservationDate} /> : null}
           </div>
         </div>
       </section>
