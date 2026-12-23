@@ -127,6 +127,7 @@ export function SessionBillPanel({ restaurantId, sessionId, revision = 0, onBill
   }, [busy, fetching, loadBill])
 
   const payment = bill?.latestPayment
+  const showOnlinePayments = Boolean(payment || (bill && bill.remainingAmount > 0 && (bill.canPay || !bill.enabled)))
   const canAct = Boolean(bill && bill.isOpen && !payment?.requiresRefund && !fetching && !busy && !error && !syncRequired && !manualLocked && !blockNewPayments)
   const canSimulate = Boolean(canAct && bill?.enabled && bill.isTest && payment?.isTest && payment.statusId === paymentStatusId.pending)
 
@@ -191,17 +192,12 @@ export function SessionBillPanel({ restaurantId, sessionId, revision = 0, onBill
         <div><dt>{i18n.t('ui.sessionBill.additionalPaid')}</dt><dd>{money(bill.paidAmount, bill.currencyCode)}</dd></div>
         <div className="session-bill-due"><dt>{i18n.t('ui.features.settlement.session_bill_panel.qaliq_c4a16a')}</dt><dd>{money(bill.remainingAmount, bill.currencyCode)}</dd></div>
       </dl>
-      {bill.isTest || bill.enabled || payment || bill.remainingAmount > 0 ? <h4>{i18n.t('ui.paymentsReports.onlinePayments')}</h4> : null}
+      {showOnlinePayments ? <>
+      <h4>{i18n.t('ui.paymentsReports.onlinePayments')}</h4>
       {payment?.requiresRefund ? <StatusMessage tone="warning" autoHideMs={false} dismissible={false}>{i18n.t('ui.features.settlement.session_bill_panel.bu_odenis_ayrica_yoxlanmalidir_yeni_od_081f52')}</StatusMessage> : null}
-      {bill.isTest && !payment?.requiresRefund ? <StatusMessage tone="info" autoHideMs={false} dismissible={false}>{i18n.t('ui.features.settlement.session_bill_panel.test_rejimi_real_pul_tutulmur_ve_kart__27a345')}</StatusMessage> : null}
+      {((bill.canPay && bill.isTest) || payment?.isTest) && !payment?.requiresRefund ? <StatusMessage tone="info" autoHideMs={false} dismissible={false}>{i18n.t('ui.features.settlement.session_bill_panel.test_rejimi_real_pul_tutulmur_ve_kart__27a345')}</StatusMessage> : null}
       {!bill.enabled && bill.remainingAmount > 0 ? <StatusMessage tone="warning" autoHideMs={false}>{i18n.t('ui.features.settlement.session_bill_panel.odenis_xidmeti_hazirda_elcatan_deyil_03e942')}</StatusMessage> : null}
-      {bill.hasUnservedOrders ? <p className="session-bill-muted">{i18n.t('ui.features.settlement.session_bill_panel.hesablasma_ucun_evvel_aciq_sifarisler__67a45b')}</p> : null}
-      {!bill.isOpen ? <p className="session-bill-muted">{i18n.t('ui.features.settlement.session_bill_panel.bu_sessiya_baglanib_hesab_yalniz_baxis_170d9a')}</p> : null}
       {payment ? <p className="session-bill-payment"><span>{i18n.t('ui.features.settlement.session_bill_panel.son_odenis_9f4fa3')}</span><strong>{paymentStatusLabel(payment.statusId, payment.status)}</strong><span>{money(payment.amount, payment.currencyCode)}</span></p> : null}
-      {bill.isOpen && bill.remainingAmount <= 0 && !bill.hasUnservedOrders && !payment ? <p className="session-bill-muted"><ShieldCheck size={16} /> {bill.depositCreditAmount >= bill.totalAmount && bill.totalAmount > 0
-        ? i18n.t('ui.sessionBill.depositCovered', { amount: money(bill.depositCreditAmount, bill.currencyCode) })
-        : i18n.t('ui.features.settlement.session_bill_panel.elave_odenis_teleb_olunmur_5491cb')}</p> : null}
-      {feedback ? <StatusMessage tone="warning" autoHideMs={false}>{feedback}</StatusMessage> : null}
       {bill.isOpen && bill.enabled && !payment?.requiresRefund ? <div className="session-bill-actions">
         {bill.canPay ? <Button type="button" disabled={!canAct} onClick={() => void checkout()}><CreditCard size={17} />{busy ?i18n.t('ui.features.settlement.session_bill_panel.yoxlanilir_b497d3') : bill.isTest ?i18n.t('ui.features.settlement.session_bill_panel.test_odenisi_yarat_9b69ec') :i18n.t('ui.features.settlement.session_bill_panel.odenise_kec_3d18d4')}</Button> : null}
         {payment ? <Button type="button" variant="secondary" disabled={!canAct} onClick={() => void updatePayment()}><RefreshCw size={17} />{i18n.t('ui.features.settlement.session_bill_panel.odenisi_yoxla_94280a')}</Button> : null}
@@ -212,6 +208,13 @@ export function SessionBillPanel({ restaurantId, sessionId, revision = 0, onBill
         <Button type="button" variant="secondary" disabled={busy} onClick={() => void updatePayment('Cancelled')}>{i18n.t('ui.features.settlement.session_bill_panel.legv_451e7e')}</Button>
         <Button type="button" variant="secondary" disabled={busy} onClick={() => void updatePayment('Pending')}>{i18n.t('ui.features.settlement.session_bill_panel.gozlemede_df8d76')}</Button>
       </div></div> : null}
+      </> : null}
+      {bill.hasUnservedOrders ? <p className="session-bill-muted">{i18n.t('ui.features.settlement.session_bill_panel.hesablasma_ucun_evvel_aciq_sifarisler__67a45b')}</p> : null}
+      {!bill.isOpen ? <p className="session-bill-muted">{i18n.t('ui.features.settlement.session_bill_panel.bu_sessiya_baglanib_hesab_yalniz_baxis_170d9a')}</p> : null}
+      {bill.isOpen && bill.remainingAmount <= 0 && !bill.hasUnservedOrders && !payment ? <p className="session-bill-muted"><ShieldCheck size={16} /> {bill.depositCreditAmount >= bill.totalAmount && bill.totalAmount > 0
+        ? i18n.t('ui.sessionBill.depositCovered', { amount: money(bill.depositCreditAmount, bill.currencyCode) })
+        : i18n.t('ui.features.settlement.session_bill_panel.elave_odenis_teleb_olunmur_5491cb')}</p> : null}
+      {feedback ? <StatusMessage tone="warning" autoHideMs={false}>{feedback}</StatusMessage> : null}
     </> : null}
     <ManualPaymentPanel restaurantId={Number(restaurantId)} tableSessionId={sessionId} revision={revision} timeZone={timeZone} blocked={blockNewPayments || fetching || Boolean(error) || syncRequired || busy} setLock={setManualLock} onApplied={() => loadBill(true)} onAccessLost={() => { requestIdRef.current++; latestBill.current = null; setBill(null); setError(i18n.t('ui.paymentsReports.accessLost')); onBillChangeRef.current?.(null) }} />
   </section>
