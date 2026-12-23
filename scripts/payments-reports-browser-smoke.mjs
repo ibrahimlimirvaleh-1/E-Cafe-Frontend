@@ -1,0 +1,228 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+import { paymentFixture } from './payments-reports-fixture.mjs'
+
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright')
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe' })
+const dist = path.resolve('dist'), origin = 'http://127.0.0.1:59972', output = path.resolve(process.env.PAYMENTS_OUTPUT || 'dist/payments-browser')
+fs.mkdirSync(output, { recursive: true })
+const copy = JSON.parse(fs.readFileSync('docs/payments-reports-ui-messages.json'))
+let checks = 0, shots = 0, active
+const check = (actual, expected, why) => { assert.deepEqual(actual, expected, why); checks++ }
+async function setup({ role = 4, language = 'en', width = 1440, prepare = () => {}, locks = true } = {}) {
+  const fixture = paymentFixture(role, language); prepare(fixture.state)
+  const context = await browser.newContext({ viewport: { width, height: 1000 }, reducedMotion: 'reduce' })
+  let held = null
+  if (!locks) await context.addInitScript(() => Object.defineProperty(navigator, 'locks', { value: undefined }))
+  await context.addInitScript(({ role, language }) => { localStorage.setItem('ecafe.language', language); if (![1, 5].includes(role)) localStorage.setItem('ecafe.activeProfile.42', `1:${role}`); window.__paymentMarker = Math.random(); window.__uuidCount = 0; const uuid = crypto.randomUUID.bind(crypto); crypto.randomUUID = () => { window.__uuidCount++; return uuid() } }, { role, language })
+  await context.routeWebSocket('**/hubs/user-events*', socket => socket.onMessage(message => { if (String(message).includes('protocol')) socket.send('{}\x1e') }))
+  await context.route('**/*', async route => {
+    const req = route.request(), url = new URL(req.url())
+    if (url.origin !== origin) return route.abort()
+    if (url.pathname.endsWith('/hubs/user-events/negotiate')) return route.fulfill({ json: { negotiateVersion: 1, connectionId: 'payment', connectionToken: 'payment', availableTransports: [{ transport: 'WebSockets', transferFormats: ['Text', 'Binary'] }] } })
+    const response = await fixture.respond({ url: url.href, method: req.method(), body: req.postData() || '', headers: req.headers() })
+    if (held?.match(req)) { const current = held; held = null; current.started(); await current.wait }
+    if (response?.abort) return route.abort()
+    if (response) return route.fulfill(response)
+    const file = path.resolve(dist, path.extname(url.pathname) ? url.pathname.slice(1) : 'index.html')
+    if (!file.startsWith(dist + path.sep) || !fs.existsSync(file)) return route.fulfill({ status: 404 })
+    return route.fulfill({ body: fs.readFileSync(file), contentType: { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg' }[path.extname(file)] || 'application/octet-stream' })
+  })
+  const page = await context.newPage(), errors = []; page.setDefaultTimeout(10000); page.on('pageerror', error => errors.push(error.message))
+  const c = { ...fixture, context, page, holdNext(match) { let started, release; const begin = new Promise(resolve => { started = resolve }), wait = new Promise(resolve => { release = resolve }); held = { match, started, wait }; return { begin, release } }, t: key => copy[language]['ui.paymentsReports.' + key], async open() {
+    await page.goto(origin + (role === 4 ? '/waiter/restaurants/1/sessions/21/orders?tab=bill' : '/admin/reservations'))
+    if (role === 3) await page.getByRole('button', { name: /hesabı yoxla|Review bill|Check bill|Проверить счёт/i }).first().click()
+  }, async close() { check(errors, [], 'No uncaught React/browser errors'); await context.close() }, async shot(name) { await page.evaluate(() => scrollTo(0, 0)); await page.screenshot({ path: path.join(output, name + '.png'), fullPage: true }); shots++ } }
+  active = c; return c
+}
+const panel = c => c.page.locator('.payments-v2-panel')
+const form = c => panel(c).locator('form')
+const posts = c => c.state.requests.filter(row => row.method === 'POST' && row.path.endsWith('/manual-payments'))
+const pending = c => c.page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('ecafe.manual-payment.v1:')).map(key => localStorage.getItem(key)))
+async function cash(c, amount = '50') { await form(c).getByLabel(c.t('cashReceived'), { exact: true }).fill(amount); await form(c).getByLabel(c.t('cashConfirmed'), { exact: true }).check() }
+async function saved(c) {
+  const previous = c.confirmedReceipts || 0, deadline = Date.now() + 10000
+  while (c.state.receipts.size <= previous || (await pending(c)).length) { assert.ok(Date.now() < deadline, 'Current operation did not settle'); await new Promise(resolve => setTimeout(resolve, 15)) }
+  await panel(c).getByText(c.t('saved'), { exact: false }).waitFor()
+  c.confirmedReceipts = c.state.receipts.size
+}
+try {
+  // A confirmation belongs to the authoritative amount/fingerprint, not to a surviving draft checkbox.
+  for (const method of ['cash', 'card', 'split']) for (const recovery of ['checkResult', 'acceptLatest', 'refresh']) {
+    const c = await setup(); await c.open(); await form(c).waitFor()
+    if (method !== 'cash') await form(c).getByRole('radio', { name: c.t(method), exact: true }).check()
+    if (method === 'split') await form(c).getByLabel(c.t('cashPortion'), { exact: true }).fill('30')
+    if (method !== 'card') await cash(c, method === 'split' ? '50' : '100')
+    if (method !== 'cash') await form(c).getByLabel(c.t('posConfirmed'), { exact: true }).check()
+    c.state.total = 9000; c.state.fingerprint = 'b'.repeat(64)
+    if (recovery === 'refresh') await panel(c).getByRole('button', { name: c.t('refresh'), exact: true }).click()
+    else {
+      await form(c).locator('button[type=submit]').click()
+      await panel(c).getByRole('button', { name: c.t('acceptLatest'), exact: true }).waitFor()
+      check(c.state.paid, 0); check(await pending(c), [])
+      await panel(c).getByRole('button', { name: c.t(recovery), exact: true }).click()
+    }
+    await form(c).locator('fieldset:not([disabled])').waitFor()
+    if (method !== 'card') check(await form(c).getByLabel(c.t('cashConfirmed'), { exact: true }).isChecked(), false, `${method}/${recovery}: changed bill invalidates cash confirmation`)
+    if (method !== 'cash') check(await form(c).getByLabel(c.t('posConfirmed'), { exact: true }).isChecked(), false, `${method}/${recovery}: changed bill invalidates POS confirmation`)
+    check(await form(c).locator('button[type=submit]').isDisabled(), true, 'Changed amount cannot be recorded using old physical confirmation')
+    check(await form(c).getByRole('radio', { name: c.t(method), exact: true }).isChecked(), true, 'Payment method draft remains selected')
+    if (method === 'split') check(await form(c).getByLabel(c.t('cashPortion'), { exact: true }).inputValue(), '30')
+    if (method !== 'card') check(await form(c).getByLabel(c.t('cashReceived'), { exact: true }).inputValue(), method === 'split' ? '50' : '100')
+    const rejected = posts(c).map(row => row.body)
+    check(posts(c).length, recovery === 'refresh' ? 0 : 1, 'Refresh/reconciliation never creates another write')
+    check(await c.page.evaluate(() => window.__uuidCount), recovery === 'refresh' ? 0 : 1)
+    if (method !== 'card') await form(c).getByLabel(c.t('cashConfirmed'), { exact: true }).check()
+    if (method !== 'cash') await form(c).getByLabel(c.t('posConfirmed'), { exact: true }).check()
+    await form(c).locator('button[type=submit]').click(); await saved(c)
+    const request = JSON.parse(posts(c).at(-1).body)
+    check([request.expectedRemainingAmount, request.billFingerprint], ['90.00', 'b'.repeat(64)])
+    check([request.cashAmount, request.cardAmount], method === 'cash' ? ['90.00', '0.00'] : method === 'card' ? ['0.00', '90.00'] : ['30.00', '60.00'])
+    check(posts(c).slice(0, rejected.length).map(row => row.body), rejected, 'Previous rejected UUID/body is never rewritten')
+    if (rejected.length) check(request.requestId !== JSON.parse(rejected[0]).requestId, true, 'A new UUID occurs only on the explicit newly confirmed submit')
+    check(c.state.paid, 9000); check(c.state.receipts.size, 1); await c.close()
+  }
+  for (const update of ['unchanged', 'paidOnly', 'depositOnly', 'fingerprintOnly']) {
+    const c = await setup(); await c.open(); await form(c).waitFor()
+    await form(c).getByRole('radio', { name: c.t('split'), exact: true }).check()
+    await form(c).getByLabel(c.t('cashPortion'), { exact: true }).fill('30'); await cash(c)
+    await form(c).getByLabel(c.t('posConfirmed'), { exact: true }).check()
+    if (update === 'paidOnly') c.state.paid = 1000
+    if (update === 'depositOnly') c.state.deposit = 1000
+    if (update === 'fingerprintOnly') c.state.fingerprint = 'b'.repeat(64)
+    await panel(c).getByRole('button', { name: c.t('refresh'), exact: true }).click()
+    await form(c).locator('fieldset:not([disabled])').waitFor()
+    for (const key of ['cashConfirmed', 'posConfirmed']) check(await form(c).getByLabel(c.t(key), { exact: true }).isChecked(), update === 'unchanged', `${update}: only identical financial context preserves confirmation`)
+    check(await form(c).locator('button[type=submit]').isDisabled(), update !== 'unchanged')
+    check(await form(c).getByLabel(c.t('cashPortion'), { exact: true }).inputValue(), '30')
+    check(await form(c).getByLabel(c.t('cashReceived'), { exact: true }).inputValue(), '50')
+    check(posts(c).length, 0); check(await pending(c), []); check(await c.page.evaluate(() => window.__uuidCount), 0); await c.close()
+  }
+  {
+    const c = await setup({ prepare: s => { s.total = 1100 } }); await c.open(); await form(c).waitFor()
+    await cash(c)
+    check(await form(c).locator('output').last().innerText(), 'AZN\u00a039.00')
+    const marker = await c.page.evaluate(() => window.__paymentMarker), url = c.page.url()
+    await form(c).locator('button[type=submit]').dblclick(); await saved(c)
+    check(posts(c).length, 1); check(c.state.paid, 1100); check(c.state.closed, 0, 'Payment does not close the table')
+    check(c.page.url(), url); check(await c.page.evaluate(() => window.__paymentMarker), marker)
+    check(JSON.parse(posts(c)[0].body).cashReceivedAmount, '50.00'); check(c.state.payments[0].changeAmount, '39.00')
+    check(await pending(c), []); await c.close()
+  }
+  {
+    const c = await setup(); await c.open(); await form(c).waitFor()
+    await form(c).getByRole('radio', { name: c.t('split'), exact: true }).check(); await form(c).getByLabel(c.t('cashPortion'), { exact: true }).fill('30'); await cash(c)
+    await form(c).locator('button[type=submit]').click(); await saved(c)
+    const first = JSON.parse(posts(c)[0].body)
+    check([first.cashAmount, first.cardAmount, first.cardConfirmed], ['30.00', '0.00', false]); check(c.state.paid, 3000)
+    await form(c).getByRole('radio', { name: c.t('card'), exact: true }).check(); await form(c).getByLabel(c.t('posConfirmed'), { exact: true }).check()
+    await form(c).locator('button[type=submit]').click(); await saved(c)
+    const second = JSON.parse(posts(c)[1].body)
+    check([second.cashAmount, second.cardAmount, second.cashReceivedAmount], ['0.00', '70.00', null]); check(second.requestId !== first.requestId, true)
+    check(c.state.paid, 10000); check(c.state.closed, 0); await c.close()
+  }
+  for (const drop of ['before', 'after']) {
+    const c = await setup({ prepare: s => { s.drop = drop } }); await c.open(); await form(c).waitFor(); await cash(c, '100')
+    await form(c).locator('button[type=submit]').click(); await panel(c).getByText(c.t('unknown'), { exact: true }).waitFor()
+    const original = posts(c)[0].body, uuid = JSON.parse(original).requestId
+    check((await pending(c)).length, 1); await c.page.reload(); await panel(c).getByRole('button', { name: c.t('checkResult'), exact: true }).waitFor()
+    check(posts(c).length, 1, 'Reload never sends a write')
+    await panel(c).getByRole('button', { name: c.t('checkResult'), exact: true }).click()
+    if (drop === 'before') { await panel(c).getByRole('button', { name: c.t('retrySame'), exact: true }).click() }
+    await saved(c)
+    check(posts(c).every(row => row.body === original), true, 'Exact original body/UUID on explicit retry only')
+    check(c.state.receipts.has(uuid), true); check(c.state.receipts.size, 1); check(c.state.paid, 10000); await c.close()
+  }
+  {
+    const c = await setup(); await c.open(); await form(c).waitFor(); await cash(c, '100')
+    c.state.failLegacy = true
+    await form(c).locator('button[type=submit]').click(); await panel(c).getByText(c.t('accessLost'), { exact: true }).waitFor()
+    const original = posts(c)[0].body
+    check(c.state.receipts.size, 1); check((await pending(c)).length, 1, 'Acknowledged write stays recoverable until current bill is readable')
+    c.state.failLegacy = false
+    await panel(c).getByRole('button', { name: c.t('checkResult'), exact: true }).click(); await saved(c)
+    check(posts(c).length, 1); check(posts(c)[0].body, original); await c.close()
+  }
+  {
+    const c = await setup(); await c.open(); await form(c).waitFor(); await cash(c, '100'); c.state.denied = true
+    await form(c).locator('button[type=submit]').click(); await panel(c).getByText(c.t('accessLost'), { exact: true }).waitFor()
+    const original = posts(c)[0].body
+    check((await pending(c)).length, 1); check(await form(c).count(), 0)
+    await panel(c).getByRole('button', { name: c.t('checkResult'), exact: true }).click(); await panel(c).getByText(c.t('accessLost'), { exact: true }).waitFor()
+    check((await pending(c)).length, 1, '403 lookup does not discard the original intent')
+    c.state.denied = false
+    await panel(c).getByRole('button', { name: c.t('checkResult'), exact: true }).click(); await panel(c).getByRole('button', { name: c.t('retrySame'), exact: true }).waitFor()
+    check(c.state.paid, 0); check(posts(c).length, 1)
+    await panel(c).getByRole('button', { name: c.t('retrySame'), exact: true }).click(); await saved(c)
+    check(posts(c)[1].body, original); check(c.state.paid, 10000); await c.close()
+  }
+  {
+    const c = await setup(); await c.open(); await form(c).waitFor()
+    await form(c).getByRole('radio', { name: c.t('split'), exact: true }).check(); await form(c).getByLabel(c.t('cashPortion'), { exact: true }).fill('30'); await cash(c)
+    c.state.fingerprint = 'b'.repeat(64); c.state.total = 9000
+    await form(c).locator('button[type=submit]').click(); await panel(c).getByRole('button', { name: c.t('acceptLatest'), exact: true }).waitFor()
+    check(c.state.paid, 0); check(await pending(c), [])
+    await panel(c).getByRole('button', { name: c.t('acceptLatest'), exact: true }).click(); await form(c).waitFor()
+    check(await form(c).getByLabel(c.t('cashPortion'), { exact: true }).inputValue(), '30')
+    check(await form(c).getByLabel(c.t('cashReceived'), { exact: true }).inputValue(), '50')
+    check(await form(c).getByLabel(c.t('cashConfirmed'), { exact: true }).isChecked(), false, 'Changed bill requires new physical confirmation')
+    check(posts(c).length, 1, 'Reviewing conflict never writes'); await c.close()
+  }
+  {
+    const c = await setup({ prepare: s => { s.invalidContext = true } }); await c.open(); await panel(c).getByText(c.t('loadFailed'), { exact: true }).waitFor()
+    check(await form(c).count(), 0); check(posts(c).length, 0); await c.close()
+  }
+  {
+    const c = await setup({ prepare: s => { s.drop = 'after' } }); await c.open(); await form(c).waitFor(); await cash(c, '100')
+    await form(c).locator('button[type=submit]').click(); await panel(c).getByText(c.t('unknown'), { exact: true }).waitFor()
+    const original = posts(c)[0].body, other = await c.context.newPage(), second = { ...c, page: other }
+    await other.goto(c.page.url()); await panel(second).getByRole('button', { name: c.t('checkResult'), exact: true }).waitFor()
+    check(await other.evaluate(() => Object.keys(sessionStorage).filter(key => key.startsWith('ecafe.manual-payment'))), [], 'Second native tab cannot reconstruct private body')
+    await panel(second).getByRole('button', { name: c.t('checkResult'), exact: true }).click(); await saved(second)
+    await panel(c).getByRole('button', { name: c.t('checkResult'), exact: true }).click(); await saved(c)
+    check(posts(c).length, 1, 'Cross-tab recovery never writes again'); check(posts(c)[0].body, original)
+    check(await c.page.evaluate(() => Object.keys(sessionStorage).filter(key => key.startsWith('ecafe.manual-payment'))), [], 'Original private orphan is safely cleared after its receipt is checked')
+    await c.close()
+  }
+  {
+    const c = await setup({ locks: false }); await c.open(); await panel(c).getByText(c.t('storageUnavailable'), { exact: true }).waitFor()
+    check(await form(c).count(), 0); check(posts(c).length, 0); check(await pending(c), []); check(await c.page.evaluate(() => window.__uuidCount), 0)
+    await c.close()
+  }
+  {
+    const c = await setup({ role: 3 }); await c.open(); await form(c).waitFor(); await cash(c, '100')
+    await form(c).locator('button[type=submit]').click(); await saved(c); check(c.state.paid, 10000); check(c.state.closed, 0); await c.close()
+  }
+  {
+    const c = await setup(); await c.open(); await form(c).waitFor(); await cash(c, '100')
+    const hold = c.holdNext(req => req.method() === 'POST' && new URL(req.url()).pathname.endsWith('/manual-payments'))
+    await form(c).locator('button[type=submit]').click(); await hold.begin
+    const newer = { requestId: 'f14ea498-90e6-42f8-bc0e-113ed1918a17', billFingerprint: 'c'.repeat(64) }
+    await c.page.evaluate(value => { const key = Object.keys(localStorage).find(key => key.startsWith('ecafe.manual-payment.v1:')); localStorage.setItem(key, JSON.stringify(value)) }, newer)
+    hold.release(); await panel(c).getByText(c.t('storageUnavailable'), { exact: true }).waitFor()
+    check((await pending(c)).map(value => JSON.parse(value)), [newer], 'Late old result cannot erase a newer intent')
+    check(posts(c).length, 1); check(await c.page.evaluate(() => window.__uuidCount), 1); await c.close()
+  }
+  {
+    const c = await setup(); await c.open(); await form(c).waitFor(); await cash(c, '100')
+    const hold = c.holdNext(req => req.method() === 'POST' && new URL(req.url()).pathname.endsWith('/manual-payments'))
+    await form(c).locator('button[type=submit]').click(); await hold.begin
+    const original = await pending(c)
+    await c.page.locator('.logout-action').click(); await c.page.waitForURL(url => !url.pathname.includes('/sessions/'))
+    hold.release(); await c.page.waitForTimeout(100)
+    check(await pending(c), original, 'Late response after logout cannot acknowledge a prior account intent')
+    check(await panel(c).count(), 0); check(posts(c).length, 1); await c.close()
+  }
+  for (const language of ['az', 'en', 'ru']) for (const width of [1440, 390, 320]) {
+    const c = await setup({ language, width }); await c.open(); await form(c).waitFor(); await form(c).getByRole('radio', { name: c.t('split'), exact: true }).check()
+    await form(c).getByLabel(c.t('cashPortion'), { exact: true }).fill('30'); await cash(c)
+    const positions = await form(c).locator('.payments-v2-method label').evaluateAll(rows => rows.map(row => Math.round(row.getBoundingClientRect().top)))
+    check(new Set(positions).size, 1, 'Cash/card/split stay in one stable row')
+    for (const theme of ['light', 'dark']) { await c.page.evaluate(value => document.documentElement.dataset.theme = value, theme); check(await c.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true); await c.shot(`payment-${language}-${width}-${theme}`) }
+    check(posts(c).length, 0); await c.close()
+  }
+  console.log(`PASS ${checks} built-app manual-payment checks; ${shots} screenshots; API/auth/ledger synthetic, no real money or DB`)
+} catch (error) { if (active) { await active.shot('failure').catch(() => {}); console.error((await active.page.locator('body').innerText()).slice(-5000)) }; throw error }
+finally { await browser.close() }

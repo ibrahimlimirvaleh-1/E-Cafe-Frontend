@@ -9,12 +9,14 @@ type Props = {
   user: CurrentUser | null
   t: DashboardTranslate
   showPaymentMode?: boolean
+  financePeriods?: boolean
+  hidePeriod?: boolean
 }
 
 const periods: DashboardPeriod[] = ['today', 'week', 'month', 'custom']
 const paymentModes: DashboardPaymentMode[] = ['real', 'test']
 
-export function DashboardFilters({ state, user, t, showPaymentMode = true }: Props) {
+export function DashboardFilters({ state, user, t, showPaymentMode = true, financePeriods = false, hidePeriod = false }: Props) {
   const { view, filters, options } = state
   const managerRestaurant = user?.profiles.find((profile) => profile.restaurantId === user.restaurantId)?.restaurantName
     || options.find((option) => option.id === state.managerRestaurantId)?.name
@@ -45,14 +47,14 @@ export function DashboardFilters({ state, user, t, showPaymentMode = true }: Pro
           </div>
         )}
 
-        <fieldset className="role-dashboard-segments">
+        {!hidePeriod ? <fieldset className="role-dashboard-segments">
           <legend>{t('dashboard.period')}</legend>
-          {periods.map((option) => (
+          {(financePeriods ? ['today', 'week', 'month', 'quarter', 'year', 'custom'] as DashboardPeriod[] : periods).map((option) => (
             <button key={option} type="button" aria-pressed={filters.period === option} onClick={() => state.changePeriod(option)}>
               {t(`dashboard.period.${option}`)}
             </button>
           ))}
-        </fieldset>
+        </fieldset> : null}
 
         {view !== 'manager' && showPaymentMode ? (
           <fieldset className="role-dashboard-segments role-dashboard-payment-mode">
@@ -70,7 +72,7 @@ export function DashboardFilters({ state, user, t, showPaymentMode = true }: Pro
         <p className="role-dashboard-scope-note" role="status">{t('dashboard.moreRestaurants')}</p>
       ) : null}
 
-      {filters.period === 'custom' ? (
+      {!hidePeriod && filters.period === 'custom' ? (
         <div className="role-dashboard-dates">
           <label>
             {t('dashboard.from')}
@@ -83,7 +85,7 @@ export function DashboardFilters({ state, user, t, showPaymentMode = true }: Pro
         </div>
       ) : null}
 
-      {!state.validCustomRange ? (
+      {!hidePeriod && !state.validCustomRange ? (
         <p className="role-dashboard-hint" role="status">{t(state.dateError === 'tooLong' ? 'dashboardReports.rangeTooLong' : 'dashboard.selectDates')}</p>
       ) : null}
     </>

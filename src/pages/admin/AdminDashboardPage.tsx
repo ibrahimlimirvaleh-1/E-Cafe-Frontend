@@ -27,16 +27,23 @@ export function AdminDashboardPage() {
   const [activeTab, setActiveTab] = useState<'overview' | 'reports'>(() => requestedView === 'reports' ? 'reports' : 'overview')
   const [reportKind, setReportKind] = useState<DashboardReportKind>('orders')
   const [reportReloadKey, setReportReloadKey] = useState(0)
+  const [productView, setProductView] = useState<'sales' | 'never-sold'>('sales')
   const state = useDashboardData(user, t, activeTab === 'overview')
   const locale = getDashboardLocale(i18n.resolvedLanguage)
   const formatters = useMemo(() => createDashboardFormatters(locale), [locale])
   const { view, data } = state
-  const effectiveReportKind = view === 'manager' && ['payments', 'settlements', 'branches'].includes(reportKind) ? 'orders' : reportKind
+  const effectiveReportKind = view === 'manager' && ['payments', 'settlements', 'branches', 'sales', 'purchases', 'production', 'product-sales'].includes(reportKind) ? 'orders' : reportKind
+  const financePeriods = activeTab === 'reports' && ['sales', 'purchases', 'production', 'product-sales'].includes(effectiveReportKind)
+
+  useEffect(() => {
+    if (!financePeriods && ['quarter', 'year'].includes(state.filters.period)) state.changePeriod('month')
+  }, [financePeriods, state.filters.period])
 
   useEffect(() => {
     setActiveTab(firstScope.current && requestedView === 'reports' ? 'reports' : 'overview')
     firstScope.current = false
     setReportKind('orders')
+    setProductView('sales')
     // Scope transitions reset local report state; only a fresh route intent can reopen it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.userId, user?.roleId, user?.restaurantId])
@@ -51,7 +58,7 @@ export function AdminDashboardPage() {
   }
 
   return (
-    <main className="admin-page role-dashboard">
+    <main className={`admin-page role-dashboard${financePeriods ? ' payments-v2-report' : ''}`}>
       <header className="role-dashboard-heading">
         <div>
           <span className="role-dashboard-eyebrow">{t(activeTab === 'reports' ? 'dashboardReports.eyebrow' : `dashboard.eyebrow.${view || 'platform'}`)}</span>
@@ -61,7 +68,7 @@ export function AdminDashboardPage() {
         <button
           className="role-dashboard-refresh"
           type="button"
-          onClick={() => activeTab === 'overview' ? state.refresh() : setReportReloadKey((value) => value + 1)}
+          onClick={() => { state.refresh(); if (activeTab === 'reports') setReportReloadKey(value => value + 1) }}
           aria-label={t('dashboard.refresh')}
           title={t('dashboard.refresh')}
         >
@@ -77,12 +84,12 @@ export function AdminDashboardPage() {
         </button>)}
       </div>
 
-      <DashboardFilters state={state} user={user} t={t} showPaymentMode={activeTab === 'overview' || ['payments', 'settlements', 'branches'].includes(effectiveReportKind)} />
+      <DashboardFilters state={state} user={user} t={t} hidePeriod={activeTab === 'reports' && effectiveReportKind === 'product-sales' && productView === 'never-sold'} financePeriods={financePeriods} showPaymentMode={activeTab === 'overview' || ['payments', 'settlements', 'branches'].includes(effectiveReportKind)} />
 
       {view === 'manager' && !state.hasManagerScope ? (
         <StatusMessage tone="warning" autoHideMs={false}>{t('dashboard.noRestaurant')}</StatusMessage>
       ) : null}
-      {activeTab === 'overview' && state.error ? <StatusMessage tone="danger" autoHideMs={false}>{state.error}</StatusMessage> : null}
+      {state.error ? <StatusMessage tone="danger" autoHideMs={false}>{state.error}</StatusMessage> : null}
       {activeTab === 'overview' && !data && state.loading && state.canLoad ? (
         <div className="role-dashboard-loading" role="status">{t('dashboard.loading')}</div>
       ) : null}
@@ -119,7 +126,7 @@ export function AdminDashboardPage() {
       ) : null}
       {activeTab === 'reports' && view && (view !== 'manager' || state.hasManagerScope) ? <div id="role-dashboard-panel-reports" role="tabpanel" aria-labelledby="role-dashboard-tab-reports">
         <DashboardReports state={state} view={view} userId={user?.userId} kind={effectiveReportKind} onKindChange={setReportKind}
-          reloadKey={reportReloadKey} t={t} locale={locale} formatters={formatters} />
+          productView={productView} onProductViewChange={setProductView} reloadKey={reportReloadKey} t={t} locale={locale} formatters={formatters} />
       </div> : null}
     </main>
   )

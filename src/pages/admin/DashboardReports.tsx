@@ -10,6 +10,11 @@ import { formatDashboardMoment, type DashboardFormatters, type DashboardTranslat
 import { useDashboardReportData } from './useDashboardReportData'
 import { OperationalReportTable } from './OperationalReportTable'
 import type { DashboardState } from './useDashboardData'
+import type { DashboardFinanceFilters } from '../../shared/api/types/DashboardFinanceFilters'
+import { FinanceReportFilters } from '../../features/paymentsReports/FinanceReportFilters'
+import { FinanceReportMonths } from '../../features/paymentsReports/FinanceReportMonths'
+import { FinanceProductRanks } from '../../features/paymentsReports/FinanceProductRanks'
+import '../../features/paymentsReports/payments-reports.css'
 
 type Props = {
   state: DashboardState
@@ -21,6 +26,8 @@ type Props = {
   t: DashboardTranslate
   locale: string
   formatters: DashboardFormatters
+  productView: 'sales' | 'never-sold'
+  onProductViewChange: (value: 'sales' | 'never-sold') => void
 }
 
 const orderStatuses = [
@@ -49,17 +56,19 @@ const reservationStatuses = [
 ] as const
 
 const reportGroups: Array<{ key: string; kinds: DashboardReportKind[] }> = [
-  { key: 'sales', kinds: ['orders', 'products'] },
+  { key: 'sales', kinds: ['sales', 'product-sales', 'orders', 'products'] },
   { key: 'service', kinds: ['kitchen', 'cancellations', 'tables'] },
   { key: 'reservations', kinds: ['reservations', 'reservation-outcomes'] },
   { key: 'finance', kinds: ['payments', 'settlements', 'branches'] },
-  { key: 'inventory', kinds: ['stock'] },
+  { key: 'inventory', kinds: ['purchases', 'production', 'stock'] },
 ]
 
-const financialKinds: DashboardReportKind[] = ['payments', 'settlements', 'branches']
+const financialKinds: DashboardReportKind[] = ['payments', 'settlements', 'branches', 'sales', 'purchases', 'production', 'product-sales']
+const financeKinds: DashboardReportKind[] = ['sales', 'purchases', 'production', 'product-sales']
 const operationalKinds: DashboardReportKind[] = ['products', 'kitchen', 'cancellations', 'reservation-outcomes', 'tables', 'settlements', 'branches', 'stock']
 
 function reportLabel(kind: DashboardReportKind, t: DashboardTranslate) {
+  if (financeKinds.includes(kind)) return t(`paymentsReports.${kind}`)
   return t(operationalKinds.includes(kind) ? `operationalReports.kind.${kind}` : `dashboardReports.kind.${kind}`)
 }
 
@@ -79,7 +88,7 @@ function ReservationStatus({ statusId, t }: { statusId: number; t: DashboardTran
 function ReportMetrics({ data, t, formatters }: { data: DashboardReportResponse; t: DashboardTranslate; formatters: DashboardFormatters }) {
   return <section className="role-dashboard-report-metrics" aria-label={t('dashboard.metrics')}>
     {data.metrics.map((metric) => <div className="role-dashboard-report-metric" key={metric.key}>
-      <span>{t(`${operationalKinds.includes(data.kind) ? 'operationalReports' : 'dashboardReports'}.metric.${metric.key}`, { defaultValue: metric.key })}</span>
+      <span>{t(`${financeKinds.includes(data.kind) ? 'paymentsReports' : operationalKinds.includes(data.kind) ? 'operationalReports' : 'dashboardReports'}.metric.${metric.key}`, { defaultValue: metric.key })}</span>
       <strong>{metric.unit === 'minutes' ? `${formatters.preciseNumber.format(metric.value)} ${t('operationalReports.unit.minutes')}`
         : metric.unit === 'percent' ? `${formatters.preciseNumber.format(metric.value)}%` : formatters.value(metric.value, metric.unit)}</strong>
     </div>)}
@@ -127,17 +136,24 @@ function ReportRows({ data, view, t, locale, formatters }: {
       <td data-label={t('dashboardReports.column.date')}>{formatDashboardMoment(row.occurredAtUtc, locale, timezone)}</td>
       <td data-label={t('dashboardReports.column.purpose')}>{t(`dashboardReports.purpose.${row.purpose}`)}</td>
       <td data-label={t('dashboardReports.column.related')}><small>{row.reservationId ? `${t('dashboardReports.reservationShort')} #${row.reservationId}` : null}</small><small>{row.tableSessionId ? `${t('dashboardReports.sessionShort')} #${row.tableSessionId}` : null}</small>{!row.reservationId && !row.tableSessionId ? '—' : null}</td>
+      {data.filterOptions ? <>
+        <td data-label={t('paymentsReports.method')}>{row.paymentMethodId ? t(`paymentsReports.method${row.paymentMethodId}`) : '—'}</td>
+        <td data-label={t('paymentsReports.salesWaiterId')}>{row.salesWaiterUserIds?.map(id => data.filterOptions?.salesWaiters.find(actor => actor.id === id)?.name || `#${id}`).join(', ') || '—'}</td>
+        <td data-label={t('paymentsReports.paymentRecorderId')}>{row.recordedByUserId ? data.filterOptions.paymentRecorders.find(actor => actor.id === row.recordedByUserId)?.name || `#${row.recordedByUserId}` : '—'}</td>
+      </> : null}
       <td data-label={t('dashboardReports.column.amount')} className="is-numeric"><strong>{formatters.money.format(row.amount)}</strong><small>{t(`dashboard.mode.${row.isTest ? 'test' : 'real'}`)}</small></td>
     </tr>)}
   </>
 }
 
-export function DashboardReports({ state, view, userId, kind, onKindChange, reloadKey, t, locale, formatters }: Props) {
+export function DashboardReports({ state, view, userId, kind, onKindChange, reloadKey, t, locale, formatters, productView, onProductViewChange }: Props) {
   const [statusFilter, setStatusFilter] = useState<{ kind: DashboardReportKind; value: number | null }>({ kind: 'orders', value: null })
   const [paymentEvent, setPaymentEvent] = useState<DashboardPaymentEvent>('all')
   const [dayStartHour, setDayStartHour] = useState(0)
+  const [financeState, setFinanceState] = useState<{ scope: string; value: DashboardFinanceFilters }>({ scope: state.identityKey, value: {} })
+  const finance = financeState.scope === state.identityKey ? financeState.value : {}
   const statusId = statusFilter.kind === kind ? statusFilter.value : null
-  const report = useDashboardReportData(state, view, userId, kind, statusId, paymentEvent, dayStartHour, reloadKey, t)
+  const report = useDashboardReportData(state, view, userId, kind, statusId, paymentEvent, dayStartHour, reloadKey, t, finance, productView)
   const data = report.data
   const statuses = kind === 'orders' ? orderStatuses : kind === 'reservations' ? reservationStatuses : []
   const visibleGroups = reportGroups.map((group) => ({ ...group, kinds: group.kinds.filter((option) => view !== 'manager' || !financialKinds.includes(option)) }))
@@ -176,26 +192,30 @@ export function DashboardReports({ state, view, userId, kind, onKindChange, relo
           {(['all', 'receipt', 'refund'] as const).map((option) => <option key={option} value={option}>{t(`dashboardReports.event.${option}`)}</option>)}
         </select>
       </label> : null}
-      <label className="role-dashboard-report-day-start">{t('operationalReports.dayStartHour')}
+      {kind !== 'product-sales' || productView !== 'never-sold' ? <label className="role-dashboard-report-day-start">{t('operationalReports.dayStartHour')}
         <select value={dayStartHour} onChange={(event) => setDayStartHour(Number(event.target.value))}>
           {Array.from({ length: 13 }, (_, hour) => <option key={hour} value={hour}>{String(hour).padStart(2, '0')}:00</option>)}
         </select>
-      </label>
-      <button className="role-dashboard-report-export" type="button" disabled={!data || report.exporting || !state.canLoad} onClick={() => void report.download()}>
+      </label> : null}
+      <button className="role-dashboard-report-export" type="button" disabled={!data || report.exporting || !report.canLoad} onClick={() => void report.download()}>
         <Download size={16} aria-hidden="true" />{report.exporting ? t('dashboardReports.exporting') : t('dashboardReports.export')}
       </button>
     </div>
 
+    {kind === 'product-sales' ? <fieldset className="role-dashboard-segments payments-v2-product-view"><legend>{t('paymentsReports.productView')}</legend>{(['sales', 'never-sold'] as const).map(value => <button type="button" key={value} aria-pressed={productView === value} onClick={() => onProductViewChange(value)}>{t(`paymentsReports.${value}`)}</button>)}</fieldset> : null}
+    {kind === 'sales' || kind === 'payments' ? <FinanceReportFilters value={finance} options={data?.filterOptions} onChange={value => setFinanceState({ scope: state.identityKey, value })} t={t} /> : null}
+    {view === 'platform' && financeKinds.includes(kind) && !state.filters.restaurantId ? <p role="status">{t('paymentsReports.selectRestaurant')}</p> : null}
+
     {report.exportError ? <StatusMessage tone="danger" autoHideMs={false}>{report.exportError}</StatusMessage> : null}
-    {report.error && state.canLoad ? <StatusMessage tone="danger" autoHideMs={false}>{report.error}</StatusMessage> : null}
+    {report.error && report.canLoad ? <StatusMessage tone="danger" autoHideMs={false}>{report.error}</StatusMessage> : null}
     {!data && report.loading ? <div className="role-dashboard-loading" role="status">{t('dashboardReports.loading')}</div> : null}
 
     {data ? <>
       <div className="role-dashboard-context">
-        <CalendarDays size={15} aria-hidden="true" />{formatDateOnlyAz(data.from)} – {formatDateOnlyAz(data.to)}
+        <CalendarDays size={15} aria-hidden="true" />{data.kind === 'product-sales' && data.productView === 'never-sold' ? t('paymentsReports.allHistory') : <>{formatDateOnlyAz(data.from)} – {formatDateOnlyAz(data.to)}</>}
         <span>{data.timeZone}</span>
-        <span>{t('operationalReports.dayStartHour')}: {String(data.dayStartHour).padStart(2, '0')}:00</span>
-        {financialKinds.includes(kind) ? <span>{t(`dashboard.mode.${data.paymentMode}`)}</span> : null}
+        {data.kind !== 'product-sales' || data.productView !== 'never-sold' ? <span>{t('operationalReports.dayStartHour')}: {String(data.dayStartHour).padStart(2, '0')}:00</span> : null}
+        {['payments', 'settlements', 'branches'].includes(kind) ? <span>{t(`dashboard.mode.${data.paymentMode}`)}</span> : null}
         {report.loading ? <span role="status"><RefreshCw size={13} aria-hidden="true" />{t('dashboard.refreshing')}</span> : null}
       </div>
       <div className={`role-dashboard-report-summary${showOrderStages ? ' has-order-stages' : ''}`}>
@@ -212,17 +232,19 @@ export function DashboardReports({ state, view, userId, kind, onKindChange, relo
           ]} />
       ) : null}
       </div>
+      <FinanceReportMonths data={data} locale={locale} t={t} formatters={formatters} />
+      <FinanceProductRanks data={data} locale={locale} t={t} formatters={formatters} />
       <div className="role-dashboard-report-head">
-        <div><h2>{reportLabel(kind, t)}</h2><p>{t(operationalKinds.includes(kind) ? `operationalReports.caption.${kind}` : `dashboardReports.caption.${kind}`)}</p></div>
+        <div><h2>{reportLabel(kind, t)}</h2>{!financeKinds.includes(kind) ? <p>{t(operationalKinds.includes(kind) ? `operationalReports.caption.${kind}` : `dashboardReports.caption.${kind}`)}</p> : null}</div>
         <span>{t('dashboard.totalRows', { count: data.totalRows })}</span>
       </div>
-      {rowCount > 0 && data.detail ? <OperationalReportTable detail={data.detail} timeZone={data.timeZone} locale={locale} formatters={formatters} t={t} /> : rowCount > 0 ? <div className="role-dashboard-report-table-scroll"><table>
+      {rowCount > 0 && data.detail ? <OperationalReportTable finance={financeKinds.includes(kind)} detail={data.detail} timeZone={data.timeZone} locale={locale} formatters={formatters} t={t} /> : rowCount > 0 ? <div className="role-dashboard-report-table-scroll"><table>
         <thead><tr>
           {(kind === 'orders' ? ['order', 'location', 'date', 'status', 'itemUnits', 'originalSubtotal', ...(view === 'manager' ? [] : ['confirmedOrderAmount'])]
             : kind === 'reservations' ? ['reservation', 'location', 'date', 'status', 'arrival', 'guests', 'deposit']
-              : ['event', 'restaurant', 'date', 'purpose', 'related', 'amount']).map((column) => <th key={column} scope="col"
+              : ['event', 'restaurant', 'date', 'purpose', 'related', ...(data.filterOptions ? ['method', 'salesWaiterId', 'paymentRecorderId'] : []), 'amount']).map((column) => <th key={column} scope="col"
                 className={['itemUnits', 'originalSubtotal', 'confirmedOrderAmount', 'guests', 'deposit', 'amount'].includes(column) ? 'is-numeric' : undefined}>
-                {t(`dashboardReports.column.${column}`)}
+                {t(`${['method', 'salesWaiterId', 'paymentRecorderId'].includes(column) ? 'paymentsReports' : 'dashboardReports.column'}.${column}`)}
               </th>)}
         </tr></thead>
         <tbody><ReportRows data={data} view={view} t={t} locale={locale} formatters={formatters} /></tbody>

@@ -231,6 +231,8 @@ export const endpoints = {
     forwardCancellationRequest: (restaurantId: string, sessionId: number, orderId: number) =>
       `/restaurants/${restaurantId}/table-sessions/${sessionId}/orders/${orderId}/cancellation-request/forward`,
     bill: (sessionId: number) => `/table-sessions/${sessionId}/bill`,
+    manualPayments: (sessionId: number) => `/table-sessions/${sessionId}/bill/manual-payments`,
+    manualPaymentRequest: (sessionId: number, requestId: string) => `/table-sessions/${sessionId}/bill/manual-payments/requests/${requestId}`,
     billCheckout: (sessionId: number) => `/table-sessions/${sessionId}/bill/checkout`,
     billPaymentRefresh: (sessionId: number, paymentId: number) =>
       `/table-sessions/${sessionId}/bill/payments/${paymentId}/refresh`,
