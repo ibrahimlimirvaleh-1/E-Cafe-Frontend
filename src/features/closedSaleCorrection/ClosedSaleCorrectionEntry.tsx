@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { ArrowRight, FilePenLine, Info } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { ApiError } from '../../shared/api/httpClient'
 import { useAuth } from '../../shared/auth/AuthContext'
@@ -44,10 +45,20 @@ function CorrectionForm({ restaurantId, orderId, storageKey, sessionId, timeZone
     } catch { return { request: null, unavailable: true } }
   })
   const [pending, setPending] = useState(recovery.request)
+  const headingId = useId(), quantityLabelId = useId(), limitId = useId()
+  const reviewHeading = useRef<HTMLHeadingElement>(null), productField = useRef<HTMLSelectElement>(null)
+  const returnToEdit = useRef(false)
   const mounted = useRef(true), locked = useRef(false)
   const context = useWorkspaceOrderRead(`closed-sale-correction:${restaurantId}:${orderId}`, true, revision,
     signal => closedSaleCorrectionApi.context(restaurantId, orderId, signal))
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
+  useEffect(() => {
+    if (proposal) reviewHeading.current?.focus()
+    else if (returnToEdit.current) {
+      returnToEdit.current = false
+      productField.current?.focus()
+    }
+  }, [proposal])
   const current = () => mounted.current && decodeJwtPayload(getAccessToken())?.sessionId === sessionId &&
     auth.isCurrentSession(auth.user!.userId, auth.scopeRevision.split(':')[0], RoleIds.Manager, String(restaurantId))
   const locale = getDashboardLocale(i18n.resolvedLanguage), formats = createDashboardFormatters(locale)
@@ -60,6 +71,7 @@ function CorrectionForm({ restaurantId, orderId, storageKey, sessionId, timeZone
     Number.isSafeInteger(amount) && amount > 0 && amount <= line.remainingQuantity &&
     isClosedSaleCorrectionReason(note))
   const proposalCurrent = !proposal || proposal.orderItemId === line?.orderItemId && proposal.expectedRemainingQuantity === line.remainingQuantity
+  const proposalProduct = proposal ? lines.find(item => item.orderItemId === proposal.orderItemId)?.product : undefined
 
   function clearIntent(request: ClosedSaleCorrectionRequest) {
     if (!current()) return
@@ -158,11 +170,16 @@ function CorrectionForm({ restaurantId, orderId, storageKey, sessionId, timeZone
   if (context.denied || context.missing || context.loading ||
     !context.data?.canRecord && !pending && !receipt && !message && !context.error && !recovery.unavailable) return null
 
-  return <section className="closed-sale-correction workspace-order-note" aria-label={tr('title')}>
-    <h2>{tr('title')}</h2>
-    {context.error ? <div role="status"><p>{tr('loadFailed')}</p><Button type="button" variant="secondary" disabled={busy} onClick={() => setRevision(value => value + 1)}>{t('ui.panelOrders.retry')}</Button></div> : null}
-    {message ? <StatusMessage tone="warning" dismissible={false} autoHideMs={false}>{tr(message)}</StatusMessage> : null}
-    {recovery.unavailable ? <StatusMessage tone="danger" dismissible={false} autoHideMs={false}>{tr('recoveryUnavailable')}</StatusMessage> : null}
+  return <section className="closed-sale-correction" aria-labelledby={headingId}>
+    <header className="closed-sale-correction-heading">
+      <span><FilePenLine size={18} aria-hidden="true" /></span>
+      <h2 id={headingId}>{tr('title')}</h2>
+    </header>
+    {context.error || message || recovery.unavailable ? <div className="closed-sale-correction-status">
+      {context.error ? <div role="status"><p>{tr('loadFailed')}</p><Button type="button" variant="secondary" disabled={busy} onClick={() => setRevision(value => value + 1)}>{t('ui.panelOrders.retry')}</Button></div> : null}
+      {message ? <StatusMessage tone="warning" dismissible={false} autoHideMs={false}>{tr(message)}</StatusMessage> : null}
+      {recovery.unavailable ? <StatusMessage tone="danger" dismissible={false} autoHideMs={false}>{tr('recoveryUnavailable')}</StatusMessage> : null}
+    </div> : null}
     {receipt ? <div className="closed-sale-correction-receipt" role="status">
       <strong>{tr('recorded')} #{receipt.id}</strong>
       <span>{formatDashboardMoment(receipt.recordedAtUtc, locale, timeZone)}</span>
@@ -176,12 +193,26 @@ function CorrectionForm({ restaurantId, orderId, storageKey, sessionId, timeZone
       <Button type="button" variant="secondary" disabled={busy} onClick={() => checkResult(pending)}>{tr('checkResult')}</Button>
       {mayRetry ? <Button type="button" disabled={busy} onClick={() => retry(pending)}>{tr('retrySame')}</Button> : null}
     </div> : context.data?.canRecord && line && !context.error && !recovery.unavailable ? <form onSubmit={submit}>
-      <fieldset disabled={busy || Boolean(proposal) || context.refreshing}>
-        <label>{tr('product')}<select value={line.orderItemId} onChange={event => { setLineId(Number(event.target.value)); setQuantity('1') }}>
+      {proposal ? <div className="closed-sale-correction-review">
+        <h3 ref={reviewHeading} tabIndex={-1}>{tr('reviewHeading')}</h3>
+        <dl className="closed-sale-correction-summary">
+          <div><dt>{tr('product')}</dt><dd>{proposalProduct ?? '-'}</dd></div>
+          <div><dt>{tr('quantity')}</dt><dd>{formats.number.format(proposal.quantity)}</dd></div>
+          <div className="closed-sale-correction-summary-kind"><dt>{t('ui.paymentsReports.column.adjustmentKind')}</dt><dd>{t(`ui.operationalReports.value.${proposal.kind}`)}</dd></div>
+          <div className="closed-sale-correction-reason"><dt>{tr('reason')}</dt><dd>{proposal.reason}</dd></div>
+        </dl>
+        <p className="closed-sale-correction-notice" role={proposalCurrent ? undefined : 'status'}>
+          <Info size={16} aria-hidden="true" />{tr(proposalCurrent ? 'accountingOnly' : 'stale')}
+        </p>
+      </div> : <fieldset disabled={busy || context.refreshing}>
+        <label>{tr('product')}<select ref={productField} value={line.orderItemId} onChange={event => { setLineId(Number(event.target.value)); setQuantity('1') }}>
           {lines.map(item => <option key={item.orderItemId} value={item.orderItemId}>{item.product}</option>)}
         </select></label>
-        <label>{tr('quantity')}<input type="number" inputMode="numeric" min={1} max={line.remainingQuantity} required value={quantity} onChange={event => setQuantity(event.target.value)} />
-          <small>{tr('remaining')}: {formats.number.format(line.remainingQuantity)}</small>
+        <label>
+          <span id={quantityLabelId}>{tr('quantity')}</span>
+          <input type="number" inputMode="numeric" min={1} max={line.remainingQuantity} required
+            aria-labelledby={quantityLabelId} aria-describedby={limitId} value={quantity} onChange={event => setQuantity(event.target.value)} />
+          <small id={limitId}>{tr('remaining')}: <strong>{formats.number.format(line.remainingQuantity)}</strong></small>
         </label>
         <label>{t('ui.paymentsReports.column.adjustmentKind')}<select value={kind} onChange={event => {
           const selected = event.target.value
@@ -189,12 +220,11 @@ function CorrectionForm({ restaurantId, orderId, storageKey, sessionId, timeZone
         }}>
           {closedSaleCorrectionKinds.map(option => <option key={option} value={option}>{t(`ui.operationalReports.value.${option}`)}</option>)}
         </select></label>
-        <label>{tr('reason')}<input type="text" required maxLength={CLOSED_SALE_CORRECTION_REASON_LIMIT} value={reason} onChange={event => setReason(event.target.value)} /></label>
-      </fieldset>
-      {proposal ? <p>{tr(proposalCurrent ? 'accountingOnly' : 'stale')}</p> : null}
+        <label className="closed-sale-correction-reason">{tr('reason')}<input type="text" required maxLength={CLOSED_SALE_CORRECTION_REASON_LIMIT} value={reason} onChange={event => setReason(event.target.value)} /></label>
+      </fieldset>}
       <div className="closed-sale-correction-actions">
-        {proposal ? <Button type="button" variant="secondary" disabled={busy} onClick={() => setProposal(undefined)}>{tr('back')}</Button> : null}
-        <Button type="submit" disabled={busy || !valid || !proposalCurrent}>{tr(proposal ? 'confirm' : 'review')}</Button>
+        {proposal ? <Button type="button" variant="secondary" disabled={busy} onClick={() => { returnToEdit.current = true; setProposal(undefined) }}>{tr('back')}</Button> : null}
+        <Button type="submit" disabled={busy || !valid || !proposalCurrent}>{tr(proposal ? 'confirm' : 'review')}{proposal ? null : <ArrowRight size={16} aria-hidden="true" />}</Button>
       </div>
     </form> : null}
   </section>
