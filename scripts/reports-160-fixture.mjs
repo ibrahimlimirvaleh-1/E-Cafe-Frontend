@@ -111,7 +111,7 @@ export function reports160Fixture(role = 2, language = 'en') {
         if (matchingCorrection) data.metrics.push({ ...data.metrics[0], key: 'salesAdjustment', value: -20 }, { ...data.metrics[0], key: 'netSalesAmount', value: 100 })
       }
       data.totalRows = 25
-      data.months = q.get('period') === 'year' ? Array.from({ length: 12 }, (_, index) => ({ month: index + 1, quantity: index ? 0 : 3, amount: index ? 0 : 937, incomplete: false })) : null
+      data.months = q.get('period') === 'year' ? state.chartMonths ?? Array.from({ length: 12 }, (_, index) => ({ month: index + 1, quantity: index ? 0 : 3, amount: index ? 0 : 937, incomplete: false })) : null
     }
     if (state.hold?.(Object.fromEntries(q))) await new Promise(resolve => { state.release = resolve })
     return json(data)
