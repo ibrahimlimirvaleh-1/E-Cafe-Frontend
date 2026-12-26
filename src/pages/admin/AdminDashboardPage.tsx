@@ -12,6 +12,7 @@ import { DashboardAlerts, DashboardChart, DashboardFinancials, DashboardMetrics,
 import { createDashboardFormatters, getDashboardLocale } from './dashboardFormatting'
 import { useDashboardData } from './useDashboardData'
 import './admin-dashboard.css'
+import { financeOnlyReportKinds } from '../../features/paymentsReports/reportKinds'
 
 export function AdminDashboardPage() {
   const { t: translate, i18n } = useTranslation()
@@ -32,8 +33,8 @@ export function AdminDashboardPage() {
   const locale = getDashboardLocale(i18n.resolvedLanguage)
   const formatters = useMemo(() => createDashboardFormatters(locale), [locale])
   const { view, data } = state
-  const effectiveReportKind = view === 'manager' && ['payments', 'settlements', 'branches', 'sales', 'purchases', 'production', 'product-sales'].includes(reportKind) ? 'orders' : reportKind
-  const financePeriods = activeTab === 'reports' && ['sales', 'purchases', 'production', 'product-sales'].includes(effectiveReportKind)
+  const effectiveReportKind = view === 'manager' && financeOnlyReportKinds.includes(reportKind) ? 'orders' : reportKind
+  const financePeriods = activeTab === 'reports'
 
   useEffect(() => {
     if (!financePeriods && ['quarter', 'year'].includes(state.filters.period)) state.changePeriod('month')

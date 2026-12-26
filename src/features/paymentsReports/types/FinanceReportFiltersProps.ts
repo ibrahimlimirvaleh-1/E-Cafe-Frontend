@@ -7,4 +7,5 @@ export type FinanceReportFiltersProps = {
   options: DashboardFinanceFilterOptions | null | undefined
   onChange: (value: DashboardFinanceFilters) => void
   t: DashboardTranslate
+  waiterOnly?: boolean
 }

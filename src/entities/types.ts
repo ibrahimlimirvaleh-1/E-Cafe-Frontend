@@ -56,6 +56,8 @@ export type Restaurant = {
   depositAmount?: number
   defaultWaiterTableLimit?: number
   defaultServiceFeePercent: number
+  reportDayStartHour?: number
+  reportDayVersion?: string
   staffPayoutFrequency: 'daily' | 'weekly' | 'biweekly' | 'monthly' | 'manual'
 }
 

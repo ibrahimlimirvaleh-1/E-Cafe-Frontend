@@ -1,15 +1,17 @@
 import { endpoints } from './endpoints'
+import { realOnlyFilteredReportKinds, reportFinanceFilterMode } from '../../features/paymentsReports/reportKinds'
 import { fetchProtectedBlob, httpClient } from './httpClient'
 import type { DashboardFinanceFilters } from './types/DashboardFinanceFilters'
 import type { DashboardFinanceFilterOptions } from './types/DashboardFinanceFilterOptions'
 import type { DashboardReportMonth } from './types/DashboardReportMonth'
 import type { DashboardProductRanks } from './types/DashboardProductRanks'
 import { parseFinanceReportResponse } from '../../features/paymentsReports/parseFinanceReportResponse'
+import type { DashboardReportDrilldown } from './types/DashboardReportDrilldown'
 
 export type DashboardView = 'platform' | 'owner' | 'manager'
 export type DashboardPeriod = 'today' | 'week' | 'month' | 'custom' | 'quarter' | 'year'
 export type DashboardPaymentMode = 'real' | 'test'
-export type DashboardReportKind = 'orders' | 'reservations' | 'payments' | 'products' | 'kitchen' | 'cancellations' | 'reservation-outcomes' | 'tables' | 'settlements' | 'branches' | 'stock' | 'sales' | 'purchases' | 'production' | 'product-sales'
+export type DashboardReportKind = 'orders' | 'reservations' | 'payments' | 'products' | 'kitchen' | 'cancellations' | 'reservation-outcomes' | 'tables' | 'settlements' | 'branches' | 'stock' | 'sales' | 'purchases' | 'production' | 'product-sales' | 'account-sales' | 'product-profit' | 'waiter-sales' | 'waiter-commission' | 'sales-corrections'
 export type DashboardPaymentEvent = 'all' | 'receipt' | 'refund'
 
 export type DashboardQuery = {
@@ -29,7 +31,7 @@ export type DashboardResponse = {
   to: string
   timeZone: string
   paymentMode: DashboardPaymentMode
-  restaurants: Array<{ id: number; name: string; branchName: string | null; timeZone: string }>
+  restaurants: Array<{ id: number; name: string; branchName: string | null; timeZone: string; reportDayStartHour?: number; reportDayVersion?: string }>
   hasMoreRestaurants: boolean
   metrics: Array<{ key: string; value: number; unit: string; previousValue: number | null; changePercent: number | null }>
   financials: null | {
@@ -81,11 +83,11 @@ export type DashboardResponse = {
   totalRows: number
 }
 
-export type DashboardReportQuery = DashboardQuery & DashboardFinanceFilters & {
+export type DashboardReportQuery = DashboardQuery & DashboardFinanceFilters & DashboardReportDrilldown & {
   kind: DashboardReportKind
   statusId?: number
   paymentEvent?: DashboardPaymentEvent
-  dayStartHour: number
+  dayStartHour?: number
   productView?: 'sales' | 'never-sold'
 }
 
@@ -132,21 +134,29 @@ function reportParams(query: DashboardReportQuery) {
   const params = new URLSearchParams({
     kind: query.kind,
     period: query.period,
-    paymentMode: query.paymentMode,
+    paymentMode: realOnlyFilteredReportKinds.includes(query.kind) ? 'real' : query.paymentMode,
     pageIndex: String(query.pageIndex),
-    dayStartHour: String(query.dayStartHour),
   })
+  if (query.dayStartHour !== undefined) params.set('dayStartHour', String(query.dayStartHour))
   if (query.restaurantId) params.set('restaurantId', String(query.restaurantId))
-  if (query.period === 'custom' && query.from && query.to) {
+  if (['custom', 'quarter', 'year'].includes(query.period) && query.from && query.to) {
     params.set('from', query.from)
     params.set('to', query.to)
   }
   if (query.kind === 'payments') params.set('paymentEvent', query.paymentEvent ?? 'all')
   else if (query.statusId) params.set('statusId', String(query.statusId))
-  if (query.kind === 'sales' || query.kind === 'payments') {
-    for (const key of ['paymentMethodId', 'salesWaiterId', 'paymentRecorderId'] as const) if (query[key] !== undefined) params.set(key, String(query[key]))
+  const filterMode = reportFinanceFilterMode(query.kind)
+  if (filterMode !== 'none' && query.salesWaiterId !== undefined) params.set('salesWaiterId', String(query.salesWaiterId))
+  if (filterMode === 'receipts') {
+    for (const key of ['paymentMethodId', 'paymentRecorderId'] as const) if (query[key] !== undefined) params.set(key, String(query[key]))
   }
   if (query.kind === 'product-sales') params.set('productView', query.productView ?? 'sales')
+  if (['sales', 'account-sales', 'product-profit', 'waiter-sales'].includes(query.kind)) {
+    for (const key of ['dataRestaurantId', 'tableSessionId', 'orderId', 'itemId'] as const) if (query[key] !== undefined) params.set(key, String(query[key]))
+  }
+  if (query.kind === 'sales-corrections') {
+    for (const key of ['dataRestaurantId', 'tableSessionId', 'orderId'] as const) if (query[key] !== undefined) params.set(key, String(query[key]))
+  }
   return params
 }
 

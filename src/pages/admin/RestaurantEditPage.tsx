@@ -6,7 +6,7 @@ import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { ecafeApi, type GeocodeAddressResponse } from '../../shared/api/ecafeApi'
 import { normalizeCaughtApiError, type ApiErrorDetail } from '../../shared/api/httpClient'
 import { useAuth } from '../../shared/auth/AuthContext'
-import { RoleIds, isInRole } from '../../shared/auth/authz'
+import { RoleIds, isInRole, hasPermission } from '../../shared/auth/authz'
 import { useAsyncData } from '../../shared/hooks/useAsyncData'
 import { Button, ButtonLink } from '../../shared/ui/Button'
 import { FileUploadField } from '../../shared/ui/FileUploadField'
@@ -18,6 +18,8 @@ import { WorkingHoursList, createDefaultWorkingHours } from '../../shared/ui/Wor
 import { RestaurantDepositRulesPanel } from '../../features/reservations/RestaurantDepositRulesPanel'
 import { RestaurantSchedulePanel } from '../../features/reservations/RestaurantSchedulePanel'
 import { RestaurantMobileModuleSection } from '../../features/mobileDownload/RestaurantMobileModuleSection'
+import type { RestaurantReportDay } from '../../shared/api/types/RestaurantReportDay'
+import { parseRestaurantReportDay } from '../../shared/api/restaurantReportDay'
 
 type GeocodeFormFields = { location: string; branchName: string; restaurantGroupName: string }
 
@@ -62,10 +64,17 @@ async function geocodeWithFallback(form: GeocodeFormFields) {
 }
 
 export function RestaurantEditPage() {
+  const { user, scopeRevision } = useAuth(), { restaurantId } = useParams()
+  return <RestaurantEditContent key={`${scopeRevision}:${user?.userId}:${user?.roleId}:${user?.restaurantId}:${restaurantId}`} />
+}
+
+function RestaurantEditContent() {
   const { i18n: activeI18n } = useTranslation()
   const navigate = useNavigate()
   const { restaurantId = '' } = useParams()
-  const { user } = useAuth()
+  const { user, isProfileVerified } = useAuth()
+  const live = useRef(true)
+  useEffect(() => { live.current = true; return () => { live.current = false } }, [])
   const canEditRestrictedSettings = isInRole(user, [RoleIds.PlatformAdmin])
   const canEditRestaurants = canEditRestrictedSettings || isInRole(user, [RoleIds.Owner, RoleIds.Manager], restaurantId)
   const [detailRetry, setDetailRetry] = useState(0)
@@ -83,6 +92,11 @@ export function RestaurantEditPage() {
   const [error, setError] = useState('')
   const [errorDetails, setErrorDetails] = useState<ApiErrorDetail[]>([])
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [reportDayHour, setReportDayHour] = useState<number | undefined>()
+  const [reportDayBaseline, setReportDayBaseline] = useState<RestaurantReportDay>()
+  const [reportDayCheckRequired, setReportDayCheckRequired] = useState(false)
+  const [reportDayLatest, setReportDayLatest] = useState<RestaurantReportDay | null>(null)
+  const [reportDayChecking, setReportDayChecking] = useState(false)
   const [form, setForm] = useState({
     location: '',
     latitude: '',
@@ -115,6 +129,11 @@ export function RestaurantEditPage() {
       return
     }
     hydratedRestaurantId.current = restaurantId
+    setReportDayHour(restaurant.reportDayStartHour)
+    setReportDayBaseline(parseRestaurantReportDay({
+      reportDayStartHour: restaurant.reportDayStartHour,
+      reportDayVersion: restaurant.reportDayVersion,
+    }))
 
     setForm({
       location: restaurant.address,
@@ -145,8 +164,11 @@ export function RestaurantEditPage() {
     return <Navigate to={`/admin/restaurants/${restaurantId || ''}`} replace />
   }
 
+  const canEditReportDay = isProfileVerified && hasPermission(user, 'EditRestaurantInfo')
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (isSubmitting || reportDayCheckRequired || reportDayChecking) return
     if (!form.location.trim() || !form.branchName.trim()) {
       setError(i18n.t('ui.adminNotice.locationBranchRequired'))
       return
@@ -154,6 +176,9 @@ export function RestaurantEditPage() {
     setError('')
     setErrorDetails([])
     setIsSubmitting(true)
+    const reportDayUpdate = canEditReportDay && reportDayHour !== undefined && reportDayBaseline && reportDayHour !== reportDayBaseline.reportDayStartHour
+      ? { reportDayStartHour: reportDayHour, expectedReportDayVersion: reportDayBaseline.reportDayVersion }
+      : undefined
 
     try {
       await ecafeApi.restaurants.update(restaurantId, {
@@ -181,15 +206,30 @@ export function RestaurantEditPage() {
         workingHours: form.workingHours,
         defaultWaiterTableLimit: null,
         fileIds: fileIds.length > 0 ? fileIds : undefined,
+        ...reportDayUpdate,
       })
-      navigate(`/admin/restaurants/${restaurantId}`)
+      if (live.current) navigate(`/admin/restaurants/${restaurantId}`)
     } catch (err) {
+      if (!live.current) return
       const feedback = normalizeCaughtApiError(err, i18n.t('ui.adminNotice.restaurantSaveFailed'))
       setError(feedback.message)
       setErrorDetails(feedback.details)
+      if (reportDayUpdate) { setReportDayCheckRequired(true); setReportDayLatest(null) }
     } finally {
-      setIsSubmitting(false)
+      if (live.current) setIsSubmitting(false)
     }
+  }
+
+  async function checkReportDay() {
+    if (reportDayChecking || isSubmitting) return
+    setReportDayChecking(true)
+    try {
+      const current = await ecafeApi.restaurants.adminDetailForEdit(restaurantId)
+      const latest = parseRestaurantReportDay(current as unknown as Record<string, unknown>)
+      if (current.id !== restaurantId || !latest) throw Error(i18n.t('ui.dashboardReports.responseMismatch'))
+      if (live.current) { setReportDayLatest(latest); setError('') }
+    } catch (err) { if (live.current) setError(normalizeCaughtApiError(err, i18n.t('ui.dashboardReports.loadError')).message) }
+    finally { if (live.current) setReportDayChecking(false) }
   }
 
   async function handleGeocode() {
@@ -249,6 +289,14 @@ export function RestaurantEditPage() {
       {canEditRestrictedSettings ? <RestaurantMobileModuleSection key={restaurantId} restaurantId={restaurantId} /> : null}
 
       <form className="admin-panel" onSubmit={handleSubmit}>
+        {canEditReportDay && reportDayHour !== undefined && reportDayBaseline ? <section className="restaurant-report-day">
+          <SelectField label={i18n.t('ui.reports160.savedDayStart')} disabled={isSubmitting || reportDayCheckRequired} value={reportDayHour} onChange={event => setReportDayHour(Number(event.target.value))}>
+            {Array.from({ length: 13 }, (_, hour) => <option key={hour} value={hour}>{String(hour).padStart(2, '0')}:00</option>)}
+          </SelectField>
+          {reportDayCheckRequired ? <div role="status"><p>{i18n.t('ui.reports160.checkSettingFirst')}</p><Button type="button" variant="secondary" disabled={reportDayChecking} onClick={() => void checkReportDay()}>{i18n.t('ui.reports160.checkSetting')}</Button>
+            {reportDayLatest ? <><p>{i18n.t('ui.reports160.currentSetting')}: {String(reportDayLatest.reportDayStartHour).padStart(2, '0')}:00</p><Button type="button" variant="secondary" disabled={reportDayChecking} onClick={() => { setReportDayBaseline(reportDayLatest); setReportDayCheckRequired(false); setReportDayLatest(null) }}>{i18n.t('ui.reports160.acceptSetting')}</Button></> : null}
+          </div> : null}
+        </section> : null}
         <div className="form-grid two">
           <div className="location-lookup-field">
             <TextField
@@ -354,7 +402,7 @@ export function RestaurantEditPage() {
         />
         {error ? <StatusMessage details={errorDetails} tone="danger">{error}</StatusMessage> : null}
         <div className="form-actions">
-          <Button disabled={isSubmitting} type="submit">{isSubmitting ?i18n.t('ui.pages.admin.restaurant_edit_page.saxlanilir_da0933') :i18n.t('ui.pages.admin.restaurant_edit_page.yadda_saxla_78db97')}</Button>
+          <Button disabled={isSubmitting || reportDayCheckRequired || reportDayChecking} type="submit">{isSubmitting ?i18n.t('ui.pages.admin.restaurant_edit_page.saxlanilir_da0933') :i18n.t('ui.pages.admin.restaurant_edit_page.yadda_saxla_78db97')}</Button>
           <ButtonLink to={`/admin/restaurants/${restaurantId}`} variant="secondary">{i18n.t('ui.pages.admin.restaurant_edit_page.legv_et_94727e')}</ButtonLink>
         </div>
       </form>

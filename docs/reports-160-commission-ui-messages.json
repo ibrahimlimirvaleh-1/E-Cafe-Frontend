@@ -1,0 +1,35 @@
+{
+  "az": {
+    "ui.paymentsReports.waiter-commission": "Ofisiantın xidmət faizi",
+    "ui.paymentsReports.commissionCoverage": "Yalnız tam ödənib bağlanmış hesablarda qeydə alınmış xidmət faizi göstərilir. Tarixi dərəcəsi olmayan satışlar yekuna daxil deyil.",
+    "ui.paymentsReports.commissionEmpty": "Bu dövrdə qeydə alınmış xidmət faizi yoxdur.",
+    "ui.paymentsReports.metric.commissionOrders": "Faiz qeydi olan sifarişlər",
+    "ui.paymentsReports.metric.commissionBasis": "Faiz üçün satış məbləği",
+    "ui.paymentsReports.metric.knownCommissionAmount": "Qeydə alınmış xidmət faizi",
+    "ui.paymentsReports.column.commissionAccruedAt": "Hesabın bağlandığı vaxt",
+    "ui.paymentsReports.column.commissionBasis": "Faiz üçün satış məbləği",
+    "ui.paymentsReports.column.commissionRate": "Təqdimat vaxtındakı dərəcə"
+  },
+  "en": {
+    "ui.paymentsReports.waiter-commission": "Waiter service commission",
+    "ui.paymentsReports.commissionCoverage": "Only recorded commission from fully paid, closed accounts is shown. Sales without a historical rate are not included in the total.",
+    "ui.paymentsReports.commissionEmpty": "No recorded service commission in this period.",
+    "ui.paymentsReports.metric.commissionOrders": "Orders with commission records",
+    "ui.paymentsReports.metric.commissionBasis": "Sales eligible for commission",
+    "ui.paymentsReports.metric.knownCommissionAmount": "Recorded service commission",
+    "ui.paymentsReports.column.commissionAccruedAt": "Account closed at",
+    "ui.paymentsReports.column.commissionBasis": "Sales eligible for commission",
+    "ui.paymentsReports.column.commissionRate": "Rate at time of service"
+  },
+  "ru": {
+    "ui.paymentsReports.waiter-commission": "Комиссия официанта за обслуживание",
+    "ui.paymentsReports.commissionCoverage": "Показана только учтённая комиссия по полностью оплаченным и закрытым счетам. Продажи без исторической ставки не входят в итог.",
+    "ui.paymentsReports.commissionEmpty": "За этот период нет учтённой комиссии за обслуживание.",
+    "ui.paymentsReports.metric.commissionOrders": "Заказы с учтённой комиссией",
+    "ui.paymentsReports.metric.commissionBasis": "Сумма продаж для расчёта комиссии",
+    "ui.paymentsReports.metric.knownCommissionAmount": "Учтённая комиссия за обслуживание",
+    "ui.paymentsReports.column.commissionAccruedAt": "Время закрытия счёта",
+    "ui.paymentsReports.column.commissionBasis": "Сумма продаж для расчёта комиссии",
+    "ui.paymentsReports.column.commissionRate": "Ставка на момент подачи"
+  }
+}
