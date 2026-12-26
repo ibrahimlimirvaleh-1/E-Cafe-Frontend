@@ -1,0 +1,15 @@
+.restaurant-profile-page.has-reservation-action { padding-bottom: calc(160px + env(safe-area-inset-bottom)); }
+.profile-reservation-sticky { position: fixed; z-index: 38; bottom: max(24px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: min(720px, calc(100% - 48px)); display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 10px 12px 10px 20px; border: 1px solid var(--outline-variant); border-radius: 16px; background: var(--surface); box-shadow: 0 12px 36px rgb(0 0 0 / 16%); }
+.profile-reservation-sticky[hidden] { display: none; }
+.profile-reservation-sticky-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; line-height: 1.5; color: var(--on-surface); }
+.profile-reservation-sticky .profile-reservation-sticky-link { flex-shrink: 0; }
+.profile-reservation-sticky .profile-reservation-sticky-link:focus-visible { outline: 3px solid var(--on-surface); outline-offset: 3px; }
+/* Retain the existing help launcher's bottom-obstacle geometry across modal open/close. */
+body:has(dialog[open], .modal-backdrop, [role="dialog"][aria-modal="true"]) .profile-reservation-sticky { background: transparent; border-color: transparent; box-shadow: none; pointer-events: none; }
+body:has(dialog[open], .modal-backdrop, [role="dialog"][aria-modal="true"]) .profile-reservation-sticky > * { visibility: hidden; }
+@media (max-width: 700px) {
+  .profile-reservation-sticky { left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); width: auto; transform: none; gap: 0; padding: 8px; border-radius: 13px; }
+  .profile-reservation-sticky-name { display: none; }
+  .profile-reservation-sticky .profile-reservation-sticky-link { width: 100%; min-width: 0; font-size: 14px; }
+  .profile-reservation-sticky-link > svg:last-child { display: none; }
+}
