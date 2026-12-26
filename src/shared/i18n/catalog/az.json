@@ -3858,6 +3858,7 @@
   "ui.saleCorrection.remaining": "Düzəldilə bilən qalıq",
   "ui.saleCorrection.reason": "Düzəlişin səbəbi",
   "ui.saleCorrection.review": "Düzəlişi yoxla",
+  "ui.saleCorrection.reviewHeading": "Qeydə almadan əvvəl yoxla",
   "ui.saleCorrection.confirm": "Düzəlişi qeydə al",
   "ui.saleCorrection.back": "Redaktəyə qayıt",
   "ui.saleCorrection.accountingOnly": "Düzəliş ayrıca uçot qeydi yaradır. Ödəniş qaytarılmır və ilkin sifariş dəyişmir.",

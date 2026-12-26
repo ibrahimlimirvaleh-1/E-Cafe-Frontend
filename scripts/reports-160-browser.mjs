@@ -328,10 +328,69 @@ async function existingReports() {
     await s.close()
   }
 }
+async function correctionFormLayout() {
+  for (const language of ['az', 'en', 'ru']) {
+    const c = await setup(3, language, '/admin/orders/1048?restaurantId=1')
+    const panel = c.page.locator('.closed-sale-correction')
+    const mode = panel.locator('select').nth(1)
+    const quantity = panel.getByRole('spinbutton', { name: c.t('saleCorrection.quantity'), exact: true })
+    const reason = panel.getByLabel(c.t('saleCorrection.reason'), { exact: true })
+    const review = panel.getByRole('button', { name: c.t('saleCorrection.review'), exact: true })
+    const reviewHeading = panel.getByRole('heading', { name: c.t('saleCorrection.reviewHeading'), exact: true })
+    const confirm = panel.getByRole('button', { name: c.t('saleCorrection.confirm'), exact: true })
+    const body = 'Duplicate sale reference ' + 'detail '.repeat(48).trim()
+    await reason.fill(body)
+    check(await quantity.evaluate(input => {
+      const id = input.getAttribute('aria-describedby')
+      return id ? document.getElementById(id)?.textContent?.trim() : null
+    }), `${c.t('saleCorrection.remaining')}: 2`)
+    await quantity.fill('2')
+    await mode.selectOption('duplicate-sale')
+    for (const width of [1440, 390, 320]) {
+      await c.page.setViewportSize({ width, height: 960 })
+      for (const theme of ['light', 'dark']) {
+        await c.page.evaluate(value => document.documentElement.dataset.theme = value, theme)
+        const layout = await panel.evaluate(el => {
+          const inputs = [...el.querySelectorAll('fieldset :is(select, input)')].map(control => control.getBoundingClientRect())
+          const bounds = el.getBoundingClientRect()
+          const action = el.querySelector('button[type=submit]').getBoundingClientRect()
+          return { columns: new Set(inputs.slice(0, 3).map(cell => Math.round(cell.left))).size,
+            heights: inputs.map(cell => cell.height), reasonFull: Math.abs(inputs[3].right - inputs[2].right) <= 1,
+            widthOK: bounds.right <= innerWidth + 1 && action.right <= bounds.right, fullButton: Math.abs(action.width - inputs[3].width) <= 1 }
+        })
+        check(layout, { columns: width === 1440 ? 3 : 1, heights: [44, 44, 44, 44],
+          reasonFull: true, widthOK: true, fullButton: width !== 1440 }, `${language}/${width}/${theme}`)
+        if (language === 'az' && width === 1440 && theme === 'light') {
+          await panel.screenshot({ path: path.join(output, 'correction-form-desktop.png') }); shots++
+        }
+        await reason.focus()
+        await c.page.keyboard.press('Tab')
+        check(await review.evaluate(el => document.activeElement === el), true)
+        check(await review.evaluate(el => el.matches(':focus-visible') && getComputedStyle(el).outlineStyle === 'solid'), true)
+        await review.press('Enter')
+        check(await reviewHeading.evaluate(el => document.activeElement === el), true)
+        check(await panel.locator('.closed-sale-correction-summary dd').allTextContents(),
+          ['Tea & dessert', '2', c.t('operationalReports.value.duplicate-sale'), body])
+        check(await confirm.isEnabled(), true)
+        check(await panel.locator('.closed-sale-correction-review').evaluate(el => el.scrollWidth <= el.clientWidth + 1), true)
+        if (language === 'az' && width === 390 && theme === 'dark') {
+          await panel.screenshot({ path: path.join(output, 'correction-form-mobile-review.png') }); shots++
+        }
+        await panel.getByRole('button', { name: c.t('saleCorrection.back'), exact: true }).click()
+        check(await panel.locator('select').first().evaluate(el => document.activeElement === el), true)
+        check(await reason.inputValue(), body)
+        check(await quantity.inputValue(), '2')
+        check(await mode.inputValue(), 'duplicate-sale')
+      }
+    }
+    check(c.state.requests.filter(row => row.method === 'POST' && row.path.endsWith('/closed-sale-corrections')).length, 0)
+    await c.close()
+  }
+}
 try {
   const focused = process.env.REPORTS_160_PAYMENT_FILTER_ONLY === '1'
   if (focused) await correctionFilterFollowup()
-  else await existingReports()
+  else { await correctionFormLayout(); await existingReports() }
   fs.writeFileSync(path.join(output, 'result.json'), JSON.stringify({ passed: true, checks, screenshots: shots, focused, boundary: 'compiled real application; synthetic API/auth/financial data; no real SQL or financial writes' }, null, 2))
   console.log(`PASS ${checks} #160 built-app mocked browser checks / ${shots} screenshots; no real SQL/auth/payment write claim`)
 } catch (error) { if (active) { await active.shot('failure').catch(() => {}); console.error((await active.page.locator('body').innerText()).slice(-6000)) }; throw error }

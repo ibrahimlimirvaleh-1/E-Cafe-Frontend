@@ -3858,6 +3858,7 @@
   "ui.saleCorrection.remaining": "Remaining correctable quantity",
   "ui.saleCorrection.reason": "Correction reason",
   "ui.saleCorrection.review": "Review correction",
+  "ui.saleCorrection.reviewHeading": "Review before recording",
   "ui.saleCorrection.confirm": "Record correction",
   "ui.saleCorrection.back": "Back to edit",
   "ui.saleCorrection.accountingOnly": "This creates a separate accounting entry. It does not refund the payment or change the original order.",

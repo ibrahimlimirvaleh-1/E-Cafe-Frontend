@@ -3858,6 +3858,7 @@
   "ui.saleCorrection.remaining": "Остаток для корректировки",
   "ui.saleCorrection.reason": "Причина корректировки",
   "ui.saleCorrection.review": "Проверить корректировку",
+  "ui.saleCorrection.reviewHeading": "Проверка перед внесением",
   "ui.saleCorrection.confirm": "Записать корректировку",
   "ui.saleCorrection.back": "К редактированию",
   "ui.saleCorrection.accountingOnly": "Будет создана отдельная учётная запись. Платёж не возвращается, исходный заказ не меняется.",
