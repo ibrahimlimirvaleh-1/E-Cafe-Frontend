@@ -1,0 +1,9 @@
+.closed-sale-correction { margin-top: 16px; }
+.closed-sale-correction fieldset { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 12px; padding: 0; border: 0; min-width: 0; }
+.closed-sale-correction label { display: grid; align-content: start; gap: 6px; min-width: 0; }
+.closed-sale-correction label > :is(input, select) { width: 100%; min-width: 0; min-height: 44px; }
+.closed-sale-correction-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.closed-sale-correction-actions button { min-height: 44px; max-width: 100%; white-space: normal; }
+.closed-sale-correction-receipt > span { margin-inline-start: 12px; }
+.closed-sale-correction-receipt dl { display: flex; flex-wrap: wrap; gap: 12px 22px; }
+.closed-sale-correction-receipt dd { margin: 4px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }

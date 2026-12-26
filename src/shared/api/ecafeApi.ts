@@ -195,7 +195,10 @@ type CreateRestaurantRequest = {
 }
 
 type UpdateRestaurantRequest = Omit<CreateRestaurantRequest, 'serviceFeePercent' | 'staffSettlementPeriod'> &
-  Partial<Pick<CreateRestaurantRequest, 'serviceFeePercent' | 'staffSettlementPeriod'>>
+  Partial<Pick<CreateRestaurantRequest, 'serviceFeePercent' | 'staffSettlementPeriod'>> & {
+    reportDayStartHour?: number
+    expectedReportDayVersion?: string
+  }
 
 export type GeocodeAddressResponse = {
   displayName: string
@@ -1933,6 +1936,8 @@ export const ecafeApi = {
           timeZone: request.timeZone || null,
           workingHours: workingHoursRequest(request.workingHours ?? []),
           defaultWaiterTableLimit: request.defaultWaiterTableLimit,
+          reportDayStartHour: request.reportDayStartHour,
+          expectedReportDayVersion: request.expectedReportDayVersion,
           fileIds: request.fileIds,
         }),
       }),

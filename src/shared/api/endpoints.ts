@@ -1,6 +1,10 @@
 export type KitchenProgressAction = 'accept' | 'start' | 'ready'
 
 export const endpoints = {
+  closedSaleCorrections: {
+    context: (restaurantId: number, orderId: number) => `/restaurants/${restaurantId}/orders/${orderId}/closed-sale-corrections`,
+    byRequest: (restaurantId: number, orderId: number, requestId: string) => `/restaurants/${restaurantId}/orders/${orderId}/closed-sale-corrections/by-request/${requestId}`,
+  },
   preselection: {
     manager: (restaurantId: number) => `/restaurants/${restaurantId}/reservation-preselection`,
     availability: (restaurantId: number) => `/public/restaurants/${restaurantId}/reservation-preselection`,

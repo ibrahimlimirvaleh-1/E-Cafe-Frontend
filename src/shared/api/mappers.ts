@@ -16,6 +16,7 @@ import { getApiOrigin } from './httpClient'
 import { getRestaurantOpenState } from '../lib/workingHours'
 import { bool, num, str } from './responseUtils'
 import { parseCampaignDiscovery } from './campaignDiscovery'
+import { parseRestaurantReportDay } from './restaurantReportDay'
 
 function resolvePublicApiAssetUrl(value: string) {
   if (!value) {
@@ -114,6 +115,7 @@ export function mapRestaurant(record: AnyRecord): Restaurant {
 
   return {
     id: str(restaurant.id || restaurant.restaurantId),
+    ...parseRestaurantReportDay(restaurant),
     campaigns: parseCampaignDiscovery(restaurant.campaigns, Number(restaurant.id || restaurant.restaurantId)),
     name: str(restaurant.name),
     address: str(restaurant.address || restaurant.location),

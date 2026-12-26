@@ -9,17 +9,20 @@ export function getDashboardLocale(language?: string) {
 export function createDashboardFormatters(locale: string) {
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 })
   const preciseNumber = new Intl.NumberFormat(locale, { maximumFractionDigits: 6 })
-  const money = new Intl.NumberFormat(locale, {
+  const currency = {
     style: 'currency',
     currency: 'AZN',
     currencyDisplay: 'narrowSymbol',
-    maximumFractionDigits: 2,
-  })
+  } as const
+  const money = new Intl.NumberFormat(locale, { ...currency, maximumFractionDigits: 2 })
+  // A two-decimal sale basis times a two-decimal percentage can have six fractional digits.
+  const commissionMoney = new Intl.NumberFormat(locale, { ...currency, maximumFractionDigits: 6 })
 
   return {
     number,
     preciseNumber,
     money,
+    commissionMoney,
     value(amount: number, unit: string) {
       return ['azn', 'money', 'currency', '₼'].includes(unit.toLowerCase())
         ? money.format(amount)
