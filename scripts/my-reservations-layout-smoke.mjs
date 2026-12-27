@@ -2,12 +2,15 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
+import { catalogFixturePage, catalogGroups } from './catalog-filters-fixtures.mjs'
 
 const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
-const dist = path.resolve('dist')
+const dist = path.resolve(process.env.RESERVATION_LAYOUT_DIST || 'dist')
 const origin = 'http://ecafe.test'
-const token = `header.${Buffer.from(JSON.stringify({ userId: '42', name: 'Test', surname: 'Customer', roleId: '5' })).toString('base64url')}.signature`
+const paginationHelpOnly = process.argv.includes('--pagination-help-only')
+const token = `header.${Buffer.from(JSON.stringify({ userId: '42', name: 'Test', surname: 'Customer', roleId: '5',
+  ...(paginationHelpOnly ? { sessionId: 'qa-pagination-help', sessionVersion: 1 } : {}) })).toString('base64url')}.signature`
 const statuses = ['Completed', 'Completed', 'PendingPayment', 'Confirmed', 'Cancelled', 'NoShow', 'Expired', 'PaymentSubmitted', 'AwaitingPaymentInstruction', 'Seated']
 const records = Array.from({ length: 51 }, (_, i) => ({
   id: 109 - i, restaurantId: 1, tableId: i + 1, restaurantName: i === 3 ? 'Dolce Vita Port Baku Neftchilar Avenue Private Dining Restaurant' : 'Dolce Vita Port Baku', tableName: `Masa-${i + 1}`,
@@ -21,10 +24,75 @@ records[11].status = 'TƏSDİQLƏNİB'
 const json = (route, data) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data }) })
 const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}) })
 const errors = []
+const helpViewports = [
+  [932, 430, 'dark'], [320, 760, 'light'], [390, 844, 'light'], [393, 852, 'dark'],
+  [601, 800, 'light'], [768, 1024, 'light'], [844, 390, 'dark'], [901, 430, 'light'],
+  [1024, 600, 'dark'], [1366, 768, 'light'], [1440, 900, 'light'],
+]
+
+async function verifyPaginationHelp(page, state, language) {
+  const route = '/reservations?restaurant=Dolce&date=2026-11-04&page=2'
+  const help = page.locator('.feedback-launcher')
+  const dialog = page.locator('.feedback-dialog[open]')
+  const pager = page.locator('.pagination-modern')
+  const size = pager.locator('.pagination-size-select')
+  const shots = path.resolve(process.env.RESERVATION_PAGINATION_HELP_SHOTS || 'dist/pagination-help')
+  fs.mkdirSync(shots, { recursive: true })
+  for (const [width, height, theme] of helpViewports) {
+    await page.setViewportSize({ width, height })
+    for (const target of [route, '/', '/notifications']) {
+      await page.goto(origin + target)
+      await pager.waitFor()
+      await help.waitFor()
+      await page.evaluate(theme => {
+        document.documentElement.dataset.theme = theme
+        window.scrollTo(0, document.documentElement.scrollHeight)
+      }, theme)
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+      const usable = await pager.evaluate(nav => {
+        const launcher = document.querySelector('.feedback-launcher')
+        const helpBox = launcher.getBoundingClientRect()
+        const items = [...nav.querySelectorAll('.pagination-arrow, .pagination-size-select'), launcher]
+        return document.documentElement.scrollWidth <= innerWidth && items.every(element => {
+          const box = element.getBoundingClientRect()
+          const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+          const overlapsHelp = element !== launcher && box.left < helpBox.right && box.right > helpBox.left &&
+            box.top < helpBox.bottom && box.bottom > helpBox.top
+          return !overlapsHelp && box.width >= 44 && box.height >= 44 && (element === top || element.contains(top))
+        })
+      })
+      assert.equal(usable, true, `${language} ${width}×${height} ${target}: pager and Help must both be hit-testable`)
+      if (width === 1440) {
+        assert.equal(await pager.evaluate(nav => getComputedStyle(nav).paddingRight), '0px', 'Wide desktop needs no extra gutter')
+      }
+      if (target === route && language === 'az') {
+        await page.screenshot({ path: path.join(shots, `reservations-pager-help-${width}.png`) })
+        await help.click()
+        await dialog.waitFor()
+        await page.keyboard.press('Escape')
+        await dialog.waitFor({ state: 'hidden' })
+        assert.equal(await help.evaluate(button => button === document.activeElement), true)
+        const box = await size.boundingBox()
+        const x = box.x + box.width / 2, y = box.y + box.height / 2
+        if (width <= 1024) await page.touchscreen.tap(x, y)
+        else await page.mouse.click(x, y)
+        assert.equal(await dialog.count(), 0, 'A pointer click on the page-size selector must not open Help')
+        await size.selectOption('20')
+        await page.waitForURL(origin + '/reservations?restaurant=Dolce&date=2026-11-04&pageSize=20')
+        await pager.waitFor({ state: 'visible' })
+        assert.equal(await size.inputValue(), '20')
+        assert.equal(state.queries.at(-1).PageNumber, '1')
+        assert.equal(state.queries.at(-1).PageSize, '20')
+        assert.equal(state.queries.at(-1).RestaurantName, 'Dolce')
+        assert.match(state.queries.at(-1).ReservedDate, /^2026-11-04/)
+      }
+    }
+  }
+}
 
 try {
   for (const language of ['az', 'en', 'ru']) {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce', timezoneId: 'America/Los_Angeles' })
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce', timezoneId: 'America/Los_Angeles', hasTouch: paginationHelpOnly })
     await context.addInitScript(language => localStorage.setItem('ecafe.language', language), language)
     const page = await context.newPage()
     page.setDefaultTimeout(12000)
@@ -41,6 +109,18 @@ try {
         if (pathname === '/api/v1/profile') return json(route, { userId: '42', name: 'Test', surname: 'Customer', roleId: 5, isActive: true })
         if (pathname === '/api/v1/localization/preference') return json(route, { language })
         if (pathname.includes('/localization/dictionaries/')) return json(route, { language, version: 'v1', fallbackLanguage: 'az', messages: {} })
+        if (paginationHelpOnly) {
+          if (pathname === '/api/v1/feedback/capabilities') return json(route, { audience: 'customer', restaurantId: null, canCreate: true, canRead: true, maximumRequestBytes: 16384, pageSize: 20, image: null })
+          if (pathname === '/api/v1/public/restaurants/groups') return json(route, catalogGroups)
+          if (pathname === '/api/v1/public/restaurants') {
+            const catalog = catalogFixturePage(url.searchParams)
+            return json(route, { ...catalog, items: catalog.items.map(item => ({ ...item, imageUrls: [] })) })
+          }
+          if (pathname === '/api/v1/notifications/paged') {
+            const size = Number(url.searchParams.get('PageSize') || 20)
+            return json(route, { items: records.slice(0, size).map(({ id }) => ({ id: String(id), title: 'QA notification', message: 'QA', typeId: 1, typeName: 'Test', isRead: true, createdAt: '2026-11-04T07:30:00Z' })), totalCount: records.length, pageIndex: 1, totalPages: Math.ceil(records.length / size), hasNextPage: true, hasPreviousPage: false })
+          }
+        }
         if (pathname === '/api/v1/public/reservations/my') {
           state.queries.push(Object.fromEntries(url.searchParams))
           await new Promise(resolve => setTimeout(resolve, state.delay))
@@ -67,6 +147,11 @@ try {
       if (!file.startsWith(dist) || !fs.existsSync(file)) return route.fulfill({ status: 404, body: '' })
       return route.fulfill({ status: 200, body: fs.readFileSync(file), contentType: { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml' }[path.extname(file)] || 'application/octet-stream' })
     })
+    if (paginationHelpOnly) {
+      await verifyPaginationHelp(page, state, language)
+      await context.close()
+      continue
+    }
     await page.goto(`${origin}/reservations`)
     await page.locator('.my-reservation-row').first().waitFor()
     assert.equal(await page.locator('.my-reservation-row').count(), 10)
@@ -228,5 +313,7 @@ try {
     await context.close()
   }
   assert.deepEqual(errors, [])
-  console.log('My reservations layout smoke passed: AZ/EN/RU, eight viewports, both themes, desktop detail, mobile deep links and restored list, pagination, filters, status, empty/error states and silent refresh')
+  console.log(paginationHelpOnly
+    ? `Pagination Help clearance passed: ${helpViewports.length} viewports across three pages and three locales, real pointer hit tests, Help dialog and reservation page-size reset with filters preserved`
+    : 'My reservations layout smoke passed: AZ/EN/RU, eight viewports, both themes, desktop detail, mobile deep links and restored list, pagination, filters, status, empty/error states and silent refresh')
 } finally { await browser.close() }
