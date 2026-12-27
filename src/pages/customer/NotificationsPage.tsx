@@ -96,6 +96,6 @@ function ScopedNotificationsPage() {
         <span className="notification-page-meta"><Badge tone={tone(notification)}>{t(notification.isRead ? 'ui.pages.customer.notifications_page.oxunub_9285c6' : 'ui.pages.customer.notifications_page.yeni_e17ccb')}</Badge><time dateTime={notification.createdAt}>{date(notification.createdAt)}</time></span>
       </button>)}
     </section>
-    {page && !denied ? <PaginationControls ariaLabel={t('ui.notifications.pagination')} hasNextPage={page.hasNextPage} hasPreviousPage={page.hasPreviousPage} pageIndex={page.pageIndex} pageSize={pageSize} pageSizeOptions={[10, 20, 50, 100]} showOnSinglePage totalCount={page.totalCount} totalPages={page.totalPages} onPageChange={setPageNumber} onPageSizeChange={size => { setPageSize(size); setPageNumber(1) }} /> : null}
+    {page && !denied ? <PaginationControls ariaLabel={t('ui.notifications.pagination')} hasNextPage={page.hasNextPage} hasPreviousPage={page.hasPreviousPage} pageIndex={page.pageIndex} pageSize={pageSize} pageSizeOptions={[10, 20, 50, 100]} totalCount={page.totalCount} totalPages={page.totalPages} onPageChange={setPageNumber} onPageSizeChange={size => { setPageSize(size); setPageNumber(1) }} /> : null}
   </main>
 }

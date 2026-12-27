@@ -722,79 +722,6 @@ img {
   white-space: nowrap;
 }
 
-.pagination-row {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 8px;
-  margin-top: 28px;
-}
-
-.pagination-modern {
-  flex-wrap: wrap;
-}
-
-.pagination-pages {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.pagination-arrow,
-.pagination-page {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: 1px solid var(--outline-variant);
-  border-radius: 8px;
-  background: var(--surface-lowest);
-  color: var(--on-surface);
-  font-size: 13px;
-  font-weight: 800;
-}
-
-.pagination-arrow:disabled,
-.pagination-page:disabled {
-  cursor: not-allowed;
-  opacity: 0.45;
-}
-
-.pagination-page.active {
-  border-color: transparent;
-  background: #e8f1ff;
-  color: #1f5fbf;
-}
-
-.pagination-ellipsis {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 28px;
-  color: var(--on-surface-variant);
-  font-size: 13px;
-  font-weight: 800;
-}
-
-.pagination-summary {
-  margin-left: auto;
-  color: var(--on-surface-variant);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.pagination-size-select {
-  width: 72px;
-  height: 36px;
-  border: 1px solid var(--outline-variant);
-  border-radius: 10px;
-  padding: 0 12px;
-  background: var(--surface-lowest);
-  color: var(--on-surface);
-  font-weight: 700;
-}
-
 .site-search input {
   width: 100%;
   min-width: 0;
@@ -2288,7 +2215,7 @@ img {
   box-shadow: var(--shadow-lg);
 }
 
-.restaurant-select-options button {
+.restaurant-select-options button[role="option"] {
   width: 100%;
   min-height: 42px;
   border: 0;
@@ -2304,13 +2231,13 @@ img {
   white-space: nowrap;
 }
 
-.restaurant-select-options button:last-child {
+.restaurant-select-options button[role="option"]:last-child {
   border-bottom: 0;
 }
 
-.restaurant-select-options button:hover,
-.restaurant-select-options button:focus-visible,
-.restaurant-select-options button.selected {
+.restaurant-select-options button[role="option"]:hover,
+.restaurant-select-options button[role="option"]:focus-visible,
+.restaurant-select-options button[role="option"].selected {
   color: var(--primary);
   background: var(--surface-high);
 }
@@ -5912,15 +5839,6 @@ img {
     max-height: min(620px, calc(100vh - 180px));
   }
 
-  .pagination-row {
-    justify-content: flex-start;
-  }
-
-  .pagination-summary {
-    width: 100%;
-    margin-left: 0;
-  }
-
   .compact-list article {
     grid-template-columns: 1fr;
     align-items: stretch;
@@ -6414,11 +6332,6 @@ body {
 .error-banner,
 .success-banner {
   border-radius: 12px;
-}
-
-.pagination-row button,
-.pagination-row select {
-  border-radius: 10px;
 }
 
 @media (max-width: 1080px) {

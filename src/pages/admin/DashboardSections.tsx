@@ -431,6 +431,8 @@ export function DashboardTable({ data, view, t, locale, formatters, onPageChange
         ariaLabel={t('dashboard.pages')}
         pageIndex={data.pageIndex}
         totalPages={totalPages}
+        totalCount={data.totalRows}
+        pageSize={data.pageSize}
         hasPreviousPage={data.pageIndex > 1}
         hasNextPage={data.pageIndex < totalPages}
         onPageChange={onPageChange}

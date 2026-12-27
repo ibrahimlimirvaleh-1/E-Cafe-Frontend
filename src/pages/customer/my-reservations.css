@@ -45,32 +45,6 @@
 .my-reservations-page .reservation-empty-state { padding: 48px 20px; border: 1px dashed var(--outline-variant); border-radius: 8px; box-shadow: none; background: transparent; }
 .my-reservations-page .reservation-empty-state h2 { margin: 14px 0 0; font-size: 20px; }
 .my-reservations-page .reservation-empty-state p { max-width: 420px; color: var(--on-surface-variant); font-size: 14px; line-height: 1.6; }
-.my-reservations-page .pagination-row { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--outline-variant); }
-.my-reservations-page .pagination-row button { min-width: 44px; min-height: 44px; border-radius: 6px; }
-.my-reservations-page .pagination-size-select { min-height: 44px; border-radius: 6px; }
-.my-reservations-page .pagination-compact {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) 44px auto;
-  gap: 5px 8px;
-  align-items: center;
-}
-.my-reservations-page .pagination-compact .pagination-pages { display: grid; min-width: 0; }
-.my-reservations-page .pagination-position {
-  display: grid;
-  min-height: 44px;
-  place-items: center;
-  padding: 4px;
-  border: 1px solid var(--outline-variant);
-  border-radius: 6px;
-  background: var(--surface-low);
-  color: var(--on-surface);
-  font-size: 12px;
-  font-weight: 650;
-  text-align: center;
-  overflow-wrap: anywhere;
-}
-.my-reservations-page .pagination-compact .pagination-size-select { grid-column: 4; grid-row: 1; margin: 0; }
-.my-reservations-page .pagination-compact .pagination-summary { grid-column: 1 / -1; margin: 0; text-align: center; }
 .my-reservations-page :is(a, button, input, select, summary):focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
 .my-reservations-loading { display: grid; gap: 12px; }
 .my-reservations-loading > div { position: relative; min-height: 148px; padding: 20px; border: 1px solid var(--outline-variant); border-radius: 8px; background: var(--surface-lowest); }

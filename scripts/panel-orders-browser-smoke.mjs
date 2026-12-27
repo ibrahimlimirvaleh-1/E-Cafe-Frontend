@@ -3,7 +3,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright')
-const origin = 'https://workspace-orders.test', dist = path.resolve('dist'), shots = path.join(dist, 'panel-orders')
+const origin = 'https://workspace-orders.test', dist = path.resolve(process.env.PANEL_ORDERS_DIST || 'dist')
+const shots = path.resolve(process.env.PANEL_ORDERS_SHOTS || 'dist/panel-orders')
 fs.mkdirSync(shots, { recursive: true })
 const catalogs = Object.fromEntries(['az', 'en', 'ru'].map(language => [language, JSON.parse(fs.readFileSync('src/shared/i18n/catalog/' + language + '.json', 'utf8'))]))
 let checks = 0, screenshots = 0
@@ -38,6 +39,10 @@ const paginate = (items, pageNumber, size) => ({ items: items.slice((pageNumber 
 async function fixture({ role = 3, language = 'az', globalRole = role, restaurantCount = 300, sourceOptions = null, sourceError = 0, target = '/admin/orders?restaurantId=1' } = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' })
   const state = { role, globalRole, language, user: '42', currentRestaurant: 1, requests: [], holds: [], sockets: [], errors: [], count: 47, listError: 0, detailError: 0, optionsError: 0, tablesError: 0, sourceOptions, sourceError, malformed: false, bill: 'normal', detailPatch: {}, denied: new Set() }
+  if (target === '/admin/localization') {
+    state.draft = { revision: 1, publishedVersion: null, entries: Array.from({ length: 57 }, (_, i) => ({ key: 'fixture.label.' + String(i + 1).padStart(2, '0'), az: 'Label', en: 'Label', ru: 'Label' })) }
+    state.localizationWrites = []
+  }
   const profiles = [1, 5].includes(role) ? [] : [1, 2, 3].map(restaurantId => ({ restaurantId, restaurantName: 'Restaurant ' + restaurantId, roleId: restaurantId === 3 && role === 2 ? 3 : role, roleName: 'QA', isActive: true }))
   const profile = () => ({ userId: state.user, name: state.user === '84' ? 'Fresh' : 'QA', surname: 'Orders', roleId: state.globalRole, restaurantId: [1, 5].includes(state.role) ? null : state.currentRestaurant, isActive: true, profiles: [1, 5].includes(state.role) ? [] : profiles, permissions: ['ViewReports'] })
   const token = () => 'header.' + Buffer.from(JSON.stringify({ ...profile(), roleId: String(state.globalRole), restaurantRoles: profile().profiles.map(p => p.restaurantId + ':' + p.roleId), sessionId: 'mock-' + state.user + '-' + state.globalRole, sessionVersion: 1, exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url') + '.signature'
@@ -64,6 +69,25 @@ async function fixture({ role = 3, language = 'az', globalRole = role, restauran
     if (p.endsWith('/profile')) return json(route, profile())
     if (p.includes('/localization/preference')) { if (req.method() !== 'GET') state.language = JSON.parse(req.postData() || '{}').language || state.language; return json(route, { language: state.language }) }
     if (p.includes('/localization/dictionaries/')) return json(route, { language: p.split('/').at(-1), version: 'mock', fallbackLanguage: 'az', messages: {} })
+    if (state.draft && p === '/api/v1/admin/localization/draft') {
+      if (req.method() === 'PUT') {
+        const body = req.postDataJSON()
+        state.localizationWrites.push({ method: 'PUT', body })
+        if (body.expectedRevision !== state.draft.revision) return failure(route, 409)
+        const updated = new Map(body.entries.map(entry => [entry.key, entry]))
+        state.draft.entries = state.draft.entries.map(entry => updated.get(entry.key) || entry)
+        state.draft.revision++
+      }
+      return json(route, state.draft)
+    }
+    if (state.draft && p === '/api/v1/admin/localization/releases') return json(route, [])
+    if (state.draft && p === '/api/v1/admin/localization/publish' && req.method() === 'POST') {
+      const body = req.postDataJSON()
+      state.localizationWrites.push({ method: 'POST', body })
+      if (body.expectedRevision !== state.draft.revision) return failure(route, 409)
+      state.draft.publishedVersion = '2'
+      return json(route, { id: 2, revision: state.draft.revision, createdAt: '2026-12-27T15:00:00Z' })
+    }
     if (p.endsWith('/announcements/pending')) return json(route, { roleId: Number(record.role) || state.role, restaurantId: Number(record.scope) || null, items: [], hasMore: false })
     if (p.endsWith('/notifications/paged')) return json(route, paginate([], 1, 6))
     if (p.endsWith('/unread-count')) return json(route, { count: 0 })
@@ -126,7 +150,52 @@ async function capture(fixture, name) {
   check(visibleText.includes('ui.panelOrders.'), false, name + ' untranslated keys')
   await fixture.page.screenshot({ path: path.join(shots, name + '.png'), fullPage: true, animations: 'disabled' }); screenshots++
 }
+async function localizationPagination() {
+  const f = await fixture({ role: 1, language: 'az', target: '/admin/localization' })
+  try {
+    const { page, state } = f
+    const pager = page.locator('.localization-footer .pagination-row')
+    const rows = page.locator('.localization-list [role=listitem]')
+    const editor = rows.first().locator('textarea').first()
+    await rows.first().waitFor()
+    check(await rows.count(), 25)
+    check(await pager.locator('.pagination-summary').innerText(), '1–25 / 57 nəticə')
+    await editor.fill('Edited across pages')
+    const next = pager.locator('.pagination-arrow').last()
+    await next.press('Enter')
+    await rows.first().getByText('fixture.label.26', { exact: true }).waitFor()
+    check(await pager.locator('.pagination-summary').innerText(), '26–50 / 57 nəticə')
+    check(await pager.locator('select').count(), 0, 'Fixed-size list does not add a size control')
+    await pager.screenshot({ path: path.join(shots, 'localization-pagination-1440.png') }); screenshots++
+    for (const width of [320, 390, 393]) {
+      await page.setViewportSize({ width, height: 844 })
+      await page.evaluate(() => document.documentElement.dataset.theme = 'dark')
+      check(await pager.locator('.pagination-position').isVisible(), true)
+      check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+      await pager.screenshot({ path: path.join(shots, `localization-pagination-${width}-dark.png`) }); screenshots++
+    }
+    await page.locator('.localization-commands button').first().click()
+    await until(() => state.localizationWrites.length === 1)
+    check(state.localizationWrites[0], { method: 'PUT', body: { expectedRevision: 1, entries: [{ key: 'fixture.label.01', az: 'Edited across pages', en: 'Label', ru: 'Label' }] } })
+    await page.locator('.localization-commands button').last().click()
+    await page.getByRole('dialog').getByRole('button', { name: catalogs.az['ui.localization.publish'], exact: true }).click()
+    await until(() => state.localizationWrites.length === 2)
+    check(state.localizationWrites[1], { method: 'POST', body: { expectedRevision: 2 } })
+    const search = page.locator('.localization-filter input')
+    await search.fill('fixture.label.57')
+    await rows.first().getByText('fixture.label.57').waitFor()
+    check(await pager.locator('button').count(), 0, 'Single page does not show navigation arrows')
+    await search.fill('fixture-missing')
+    await pager.waitFor({ state: 'detached' })
+    check(await rows.count(), 0, 'No results hide pagination')
+  } finally { await f.close() }
+}
+
 try {
+  if (process.argv.includes('--localization-pagination-only')) {
+    await localizationPagination()
+    console.log(`PASS ${checks} localization pagination and synthetic save/publish checks; ${screenshots} screenshots`)
+  } else {
   for (const language of ['az', 'en', 'ru']) {
     const f = await fixture({ language }); await loaded(f)
     await sourceSelect(f).locator('option[value="2"]').waitFor({ state: 'attached' })
@@ -136,7 +205,7 @@ try {
       await f.page.setViewportSize({ width, height: 1000 }); await f.page.evaluate(theme => document.documentElement.dataset.theme = theme, theme)
       await capture(f, 'list-' + language + '-' + width + '-' + theme)
     }
-    await f.page.locator('.pagination-pages').getByRole('button', { name: '2', exact: true }).click(); await loaded(f, 1028)
+    await f.page.locator('.pagination-page').filter({ hasText: /^2$/ }).click(); await loaded(f, 1028)
     check(new URL(f.page.url()).searchParams.get('pageNumber'), '2')
     await f.page.locator('.workspace-orders-table tbody tr').first().locator('td').first().getByRole('link').click()
     await f.page.locator('.workspace-order-sheet').waitFor()
@@ -195,8 +264,15 @@ try {
     check(f.state.requests.some(req => req.path.endsWith('/workspace/restaurants') && req.rid === 250 && req.size === 1), true, 'Selected option outside first100 uses exact lookup')
     check(await rows(f).first().locator('td').first().locator('small').textContent().then(text => /5.*2026.*19:30/.test(text)), true, 'Restaurant timezone, not browser date')
     await f.page.locator('.restaurant-select-trigger').click()
-    await f.page.locator('.restaurant-select-remote-footer').getByRole('button', { name: catalogs.en['ui.shared.ui.pagination_controls.novbeti_sehife_b7c4a2'] }).click()
+    const pickerPager = f.page.locator('.restaurant-select-remote-footer .pagination-row')
+    await pickerPager.locator('.pagination-position').waitFor()
+    check(await pickerPager.locator('.pagination-pages').isVisible(), false, 'Restaurant picker stays compact on desktop')
+    const pickerNext = pickerPager.getByRole('button', { name: catalogs.en['ui.shared.ui.pagination_controls.novbeti_sehife_b7c4a2'] })
+    await pickerNext.press('Enter')
     await f.page.getByRole('option', { name: 'Restaurant 021 · Branch 21', exact: true }).waitFor()
+    check(await pickerPager.locator('.pagination-summary').innerText(), '21–40 / 300 results')
+    check(await pickerNext.evaluate(button => document.activeElement === button), true, 'Picker next button keeps keyboard focus')
+    await pickerPager.screenshot({ path: path.join(shots, 'restaurant-picker-pagination.png') }); screenshots++
     check(await f.page.locator('.restaurant-select-options').getByRole('option').count(), 21, 'Bounded page plus empty option, never all300')
     await f.page.getByRole('option', { name: 'Restaurant 021 · Branch 21', exact: true }).click(); await loaded(f, 21048)
     await f.page.locator('.restaurant-select-trigger').click()
@@ -237,7 +313,7 @@ try {
   }
   {
     const f = await fixture(); await loaded(f)
-    await f.page.locator('.pagination-pages').getByRole('button', { name: '3', exact: true }).click(); await loaded(f, 1008)
+    await f.page.locator('.pagination-page').filter({ hasText: /^3$/ }).click(); await loaded(f, 1008)
     f.state.count = 8; await f.page.getByRole('button', { name: f.t('refresh'), exact: true }).click(); await loaded(f)
     await f.page.waitForURL(url => url.searchParams.get('pageNumber') === '1')
     check(await rows(f).count(), 8); await f.close()
@@ -299,8 +375,8 @@ try {
     await f.page.locator('.workspace-orders-filter-summary').getByText(f.t('found').replace('{{count}}', '47'), { exact: true }).waitFor()
     await f.page.locator('.pagination-row select').selectOption('10')
     await until(() => f.state.requests.filter(req => req.path.endsWith('/workspace')).at(-1)?.size === 10)
-    await f.page.locator('.pagination-summary').getByText(catalogs.az['ui.pagination.summary'].replace('{{shown}}', '10').replace('{{total}}', '47'), { exact: true }).waitFor()
-    await f.page.locator('.pagination-pages').getByRole('button', { name: '2', exact: true }).click(); await loaded(f, 1038)
+    await f.page.getByText(catalogs.az['ui.pagination.range'].replace('{{start}}', '1').replace('{{end}}', '10').replace('{{total}}', '47'), { exact: true }).waitFor()
+    await f.page.locator('.pagination-page').filter({ hasText: /^2$/ }).click(); await loaded(f, 1038)
     const identity = await f.page.evaluate(() => { window.__workspaceIdentity = Math.random(); return window.__workspaceIdentity })
     await until(() => f.state.sockets.some(entry => entry.ready && !entry.closed))
     const before = f.state.requests.filter(req => req.path.endsWith('/workspace')).length
@@ -483,5 +559,7 @@ try {
     }
     await f.close()
   }
-  console.log(`PASS ${checks} workspace order browser checks; ${screenshots} screenshots; mocked HTTP/WebSocket only`)
+  await localizationPagination()
+  console.log(`PASS ${checks} workspace order and localization browser checks; ${screenshots} screenshots; mocked HTTP/WebSocket only`)
+  }
 } finally { await browser.close() }

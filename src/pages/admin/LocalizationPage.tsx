@@ -10,6 +10,7 @@ import { getIntlLocale } from '../../shared/i18n/language'
 import { Button } from '../../shared/ui/Button'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { PageHeader } from '../../shared/ui/PageHeader'
+import { PaginationControls } from '../../shared/ui/PaginationControls'
 import { SelectField } from '../../shared/ui/FormField'
 import { StandaloneContentTranslationEditor } from '../../shared/ui/StandaloneContentTranslationEditor'
 import { StatusMessage } from '../../shared/ui/StatusMessage'
@@ -60,7 +61,8 @@ export function LocalizationPage() {
       [entry.key, entry.az, entry.en, entry.ru].some((value) => value.toLocaleLowerCase(getIntlLocale(getCurrentLanguage())).includes(term)))
   }, [draft, search])
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
-  const visible = filtered.slice((Math.min(page, totalPages) - 1) * pageSize, Math.min(page, totalPages) * pageSize)
+  const pageIndex = Math.min(page, totalPages)
+  const visible = filtered.slice((pageIndex - 1) * pageSize, pageIndex * pageSize)
   const dirtyCount = Object.keys(edits).length
 
   function updateEntry(entry: LocalizationEntry, language: 'az' | 'en' | 'ru', value: string) {
@@ -156,11 +158,9 @@ export function LocalizationPage() {
         {visible.length === 0 ? <p className="localization-empty">{t('ui.localization.empty')}</p> : null}
       </div>
       <div className="localization-footer">
-        <div className="localization-pagination">
-          <Button type="button" variant="secondary" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>{t('ui.localization.previous')}</Button>
-          <span>{t('ui.localization.page', { page: Math.min(page, totalPages), total: totalPages })}</span>
-          <Button type="button" variant="secondary" disabled={page >= totalPages} onClick={() => setPage((value) => value + 1)}>{t('ui.localization.next')}</Button>
-        </div>
+        <PaginationControls ariaLabel={t('ui.localization.title')}
+          pageIndex={pageIndex} totalPages={totalPages} totalCount={filtered.length} pageSize={pageSize}
+          hasPreviousPage={pageIndex > 1} hasNextPage={pageIndex < totalPages} onPageChange={setPage} />
         <div className="localization-commands">
           <Button type="button" variant="secondary" disabled={dirtyCount === 0 || busy} onClick={() => void save()}><Save size={17} />{t('ui.localization.save', { count: dirtyCount })}</Button>
           <Button type="button" disabled={dirtyCount > 0 || busy} onClick={() => setConfirm({ kind: 'publish' })}><Send size={17} />{t('ui.localization.publish')}</Button>
