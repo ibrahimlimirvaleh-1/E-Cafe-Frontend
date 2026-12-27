@@ -27,9 +27,10 @@ try {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce', timezoneId: 'America/Los_Angeles' })
     await context.addInitScript(language => localStorage.setItem('ecafe.language', language), language)
     const page = await context.newPage()
+    const row = id => page.locator(`.my-reservation-row[href="/reservations?reservationId=${id}"]`)
     const messages = JSON.parse(fs.readFileSync(`src/shared/i18n/catalog/${language}.json`, 'utf8'))
     page.on('pageerror', error => errors.push(error.message))
-    const state = { queries: [], delay: 250, failNext: false }
+    const state = { queries: [], delay: 250, failRead: false }
     await page.route(`${origin}/**`, async route => {
       const url = new URL(route.request().url())
       const pathname = url.pathname
@@ -41,7 +42,7 @@ try {
         if (pathname === '/api/v1/public/reservations/my') {
           state.queries.push(Object.fromEntries(url.searchParams))
           await new Promise(resolve => setTimeout(resolve, state.delay))
-          if (state.failNext) { state.failNext = false; return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ message: 'Test connection error' }) }) }
+          if (state.failRead) return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ message: 'Test connection error' }) })
           const index = Number(url.searchParams.get('PageNumber') || 1)
           const size = Number(url.searchParams.get('PageSize') || 10)
           const query = (url.searchParams.get('RestaurantName') || '').toLowerCase()
@@ -65,28 +66,27 @@ try {
       return route.fulfill({ status: 200, body: fs.readFileSync(file), contentType: { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png' }[path.extname(file)] || 'application/octet-stream' })
     })
     await page.goto(`${origin}/reservations`)
-    await page.locator('.customer-reservation-card').first().waitFor()
-    assert.equal(await page.locator('.customer-reservation-card').count(), 10)
-    const completed = page.locator('.customer-reservation-card').filter({ has: page.locator('#reservation-title-109') })
+    await page.locator('.my-reservation-row').first().waitFor()
+    assert.equal(await page.locator('.my-reservation-row').count(), 10)
+    const completed = row(109)
     assert.equal(await completed.locator('.my-reservation-deadline').count(), 0)
     assert.equal(await completed.locator('time').count(), 1)
     assert.match(await completed.locator('time').innerText(), /11:30/)
-    const adjusted = page.locator('.customer-reservation-card').filter({ has: page.locator('#reservation-title-108') })
+    const adjusted = row(108)
     assert.match(await adjusted.locator('time').innerText(), /11:45/)
-    assert.match(await adjusted.locator('dd small').innerText(), /11:30/)
     assert.equal(await page.locator('.my-reservation-deadline').count(), 2)
-    assert.equal(await page.locator('.my-reservation-details').first().getAttribute('href'), '/confirmation?reservationId=109')
+    assert.equal(await page.locator('.my-reservation-row').first().getAttribute('href'), '/reservations?reservationId=109')
     for (const viewport of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }, { width: 768, height: 1024 }, { width: 390, height: 844 }, { width: 320, height: 740 }, { width: 844, height: 390 }]) {
       await page.setViewportSize(viewport)
       for (const theme of ['light', 'dark']) {
         await page.evaluate(theme => document.documentElement.setAttribute('data-theme', theme), theme)
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${language} ${viewport.width} ${theme}: no horizontal overflow`)
-        for (const target of ['.my-reservations-refresh', '.my-reservation-details', '.pagination-arrow']) {
+        for (const target of ['.my-reservations-refresh', '.my-reservation-row', '.pagination-arrow']) {
           const box = await page.locator(target).first().boundingBox()
           assert.ok(box.width >= 44 && box.height >= 44)
         }
         const card = await completed.boundingBox()
-        if (viewport.width >= 1000) assert.ok(card.height < 200, `Compact desktop card: ${card.height}`)
+        if (viewport.width >= 1000) assert.ok(card.height < 100, `Compact desktop row: ${card.height}`)
         await page.screenshot({ path: path.join(dist, `my-reservations-${language}-${viewport.width}-${theme}.png`), fullPage: true })
         if (viewport.width === 390 || viewport.width === 1440) await page.screenshot({ path: path.join(dist, `my-reservations-viewport-${language}-${viewport.width}-${theme}.png`) })
       }
@@ -94,44 +94,52 @@ try {
     await page.setViewportSize({ width: 1440, height: 900 })
     await completed.evaluate(node => { node.dataset.identity = 'stable' })
     state.delay = 450
+    const listRead = response => new URL(response.url()).pathname === '/api/v1/public/reservations/my'
+    const refreshed = page.waitForResponse(response => listRead(response) && response.ok())
     await page.locator('.my-reservations-refresh').click()
     assert.equal(await completed.getAttribute('data-identity'), 'stable')
     assert.equal(await page.locator('.my-reservations-loading').count(), 0)
+    await refreshed
     await page.waitForFunction(() => !document.querySelector('.my-reservations-refresh').disabled)
     assert.equal(await completed.getAttribute('data-identity'), 'stable')
-    state.failNext = true
+    state.failRead = true
+    const failed = page.waitForResponse(response => listRead(response) && response.status() === 503)
     await page.locator('.my-reservations-refresh').click()
+    await failed
     await page.getByText('Test connection error', { exact: true }).waitFor()
-    assert.equal(await page.locator('.customer-reservation-card').count(), 10)
+    assert.equal(await page.locator('.my-reservation-row').count(), 10)
+    state.failRead = false
     await page.locator('.my-reservations-refresh').click()
     await page.waitForFunction(() => !document.querySelector('.my-reservations-refresh').disabled)
     await page.locator('.pagination-page').filter({ hasText: /^2$/ }).click()
     await page.waitForFunction(() => document.querySelector('.pagination-page[aria-current="page"]')?.textContent === '2')
     assert.equal(state.queries.at(-1).PageNumber, '2')
+    await page.locator('.my-reservations-filters > summary').click()
     await page.locator('#my-reservations-restaurant-name').fill('NeFtChIlAr')
-    await page.waitForFunction(() => document.querySelectorAll('.customer-reservation-card').length === 1)
+    await page.waitForFunction(() => document.querySelectorAll('.my-reservation-row').length === 1)
     assert.equal(state.queries.at(-1).RestaurantName, 'NeFtChIlAr')
     assert.equal(state.queries.at(-1).PageNumber, '1')
     await page.locator('input[type="date"]').fill('2026-11-05')
     await page.locator('.reservation-empty-state').waitFor()
     assert.match(state.queries.at(-1).ReservedDate, /^2026-11-05/)
     await page.locator('.my-reservations-clear').click()
-    await page.waitForFunction(() => document.querySelectorAll('.customer-reservation-card').length === 10)
+    await page.waitForFunction(() => document.querySelectorAll('.my-reservation-row').length === 10)
     await page.locator('.pagination-size-select').selectOption('20')
-    await page.waitForFunction(() => document.querySelectorAll('.customer-reservation-card').length === 20)
+    await page.waitForFunction(() => document.querySelectorAll('.my-reservation-row').length === 20)
     assert.equal(state.queries.at(-1).PageSize, '20')
     assert.equal(state.queries.at(-1).PageNumber, '1')
     for (const id of [99, 98]) {
-      const card = page.locator('.customer-reservation-card').filter({ has: page.locator(`#reservation-title-${id}`) })
+      const card = row(id)
       assert.equal(await card.locator('.ui-badge-success').count(), 1)
       assert.doesNotMatch(await card.locator('.ui-badge').innerText(), /CONFIRMED|TƏSDİQLƏNİB/)
     }
-    const pending = page.locator('.customer-reservation-card').filter({ has: page.locator('#reservation-title-101') })
-    await pending.locator('.my-reservation-details').click()
-    await page.waitForURL('**/confirmation?reservationId=101')
+    const pending = row(101)
+    await pending.click()
+    await page.waitForURL('**/reservations?reservationId=101')
     const header = page.locator('.customer-reservation-context')
     const history = page.locator('.customer-reservation-history')
     await header.getByText(messages['ui.bookingJourney.waitForRestaurant'], { exact: true }).waitFor()
+    assert.equal(await pending.getAttribute('aria-current'), 'true')
     assert.equal(await header.locator('.ui-badge').textContent(), messages['ui.status.restaurantResponse'])
     assert.equal(await header.getByText(messages['ui.bookingJourney.arriveAtTime']).count(), 0)
     assert.match(await header.locator('time').innerText(), /11:30/)
@@ -139,7 +147,26 @@ try {
     assert.equal(await history.getAttribute('open'), null)
     await history.locator('summary').press('Enter')
     assert.equal(await history.locator('.reservation-history-panel').isVisible(), true)
-    await header.locator('h1').waitFor()
+    await header.locator('h2').waitFor()
+    await adjusted.click()
+    await page.waitForURL('**/reservations?reservationId=108')
+    await header.getByText(messages['ui.customerPreselection.reservationTitle'].replace('{{id}}', '108'), { exact: true }).waitFor()
+    assert.match(await header.locator('time').innerText(), /11:45/)
+    await page.locator('.customer-reservation-details:not(.customer-reservation-history) > summary').click()
+    assert.match(await page.locator('.reservation-confirmation-details').innerText(), /11:30/)
+    await page.goBack()
+    await page.waitForURL('**/reservations?reservationId=101')
+    await header.getByText(messages['ui.bookingJourney.waitForRestaurant'], { exact: true }).waitFor()
+    await page.locator('.my-reservations-filters > summary').click()
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 })
+      for (const theme of ['light', 'dark']) {
+        await page.evaluate(theme => { document.documentElement.dataset.theme = theme; window.scrollTo(0, 0) }, theme)
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+        assert.equal(await header.evaluate(el => el.scrollWidth <= el.clientWidth), true)
+        if (language === 'az') await page.screenshot({ path: path.join(dist, `reservation-in-list-${width}-${theme}.png`) })
+      }
+    }
     await page.goto(`${origin}/confirmation?reservationId=106`)
     await header.getByText(messages['ui.bookingJourney.arriveAtTime'], { exact: true }).waitFor()
     assert.equal(await header.locator('.ui-badge').textContent(), messages['ui.status.confirmed'])

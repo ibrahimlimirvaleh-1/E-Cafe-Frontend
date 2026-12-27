@@ -24,11 +24,15 @@ import { ScheduleOfferPanel } from '../../features/reservations/ScheduleOfferPan
 import { CustomerReservationProducts } from '../../features/customerPreselection/CustomerReservationProducts'
 
 export function ConfirmationPage() {
+  const [searchParams] = useSearchParams()
+  const reservationId = searchParams.get('reservationId')
+  return <CustomerReservationDetail key={reservationId} reservationId={reservationId} />
+}
+
+export function CustomerReservationDetail({ reservationId, embedded = false }: { reservationId: string | null; embedded?: boolean }) {
   const { i18n: translation } = useTranslation()
   const language = translation.resolvedLanguage || translation.language
   const auth = useAuth(), { user } = auth
-  const [searchParams] = useSearchParams()
-  const reservationId = searchParams.get('reservationId')
   const [reloadKey, setReloadKey] = useState(0)
   useEffect(() => {
     const onRefresh = () => setReloadKey((value) => value + 1)
@@ -130,13 +134,15 @@ export function ConfirmationPage() {
     : null
   const extraDetails = reservation && (reservation.expectedArrivalAt || reservation.departureReason || arrivalDeadline ||
     reservation.mustVacateAt || reservation.reservationArrivalCutoffAt || reservation.holdExpiresAt)
+  const Container = embedded ? 'div' : 'main'
+  const Heading = embedded ? 'h2' : 'h1'
   return (
-    <main className="center-page reservation-confirmation-page customer-reservation-page">
-      <Link className="customer-reservation-back" to="/reservations"><ArrowLeft size={16} aria-hidden="true" />{i18n.t('ui.bookingJourney.backToReservations')}</Link>
+    <Container className={embedded ? 'customer-reservation-page customer-reservation-page--embedded' : 'center-page reservation-confirmation-page customer-reservation-page'}>
+      {!embedded ? <Link className="customer-reservation-back" to="/reservations"><ArrowLeft size={16} aria-hidden="true" />{i18n.t('ui.bookingJourney.backToReservations')}</Link> : null}
       <header className="customer-reservation-context">
         <div>
           {reservation?.restaurantName ? <p>{i18n.t('ui.customerPreselection.reservationTitle', { id: reservation.id })}</p> : null}
-          <h1>{reservation?.restaurantName || i18n.t('ui.customerPreselection.reservationTitle', { id: reservationId || '—' })}</h1>
+          <Heading>{reservation?.restaurantName || i18n.t('ui.customerPreselection.reservationTitle', { id: reservationId || '—' })}</Heading>
         </div>
         {reservationPresentation ? <Badge tone={reservationPresentation.tone}>{reservationPresentation.label}</Badge> : null}
         {nextStep && !error ? <p className="customer-reservation-next">{i18n.t(nextStep)}</p> : null}
@@ -185,7 +191,7 @@ export function ConfirmationPage() {
           <summary>{i18n.t('ui.features.reservations.reservation_history_timeline.rezervasiya_tarixcesi_9a2c1c')}</summary>
           {historyLoading ? <p role="status">{i18n.t('ui.bookingJourney.historyLoading')}</p>
             : historyError ? <p role="alert">{i18n.t('ui.bookingJourney.historyFailed')}</p>
-            : <ReservationHistoryTimeline items={history?.items || []} currentStatus={reservation.status} arrivedAt={history?.arrivedAt ?? reservation.arrivedAt} seatedAt={history?.seatedAt ?? reservation.seatedAt} requiresReceptionReview={reservation.requiresReceptionReview} timeZone={reservation.timeZone || undefined} />}
+            : <ReservationHistoryTimeline showHeading={false} items={history?.items || []} currentStatus={reservation.status} arrivedAt={history?.arrivedAt ?? reservation.arrivedAt} seatedAt={history?.seatedAt ?? reservation.seatedAt} requiresReceptionReview={reservation.requiresReceptionReview} timeZone={reservation.timeZone || undefined} />}
         </details>
         <div className="customer-reservation-footer">
               <ButtonLink variant="secondary" to={`/tracking/${reservation.id}`}>{i18n.t('ui.pages.customer.confirmation_page.rezervasiyani_izle_829de4')}</ButtonLink>
@@ -233,6 +239,6 @@ export function ConfirmationPage() {
           </section>
         </div>
       ) : null}
-    </main>
+    </Container>
   )
 }

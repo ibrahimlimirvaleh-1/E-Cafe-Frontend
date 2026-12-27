@@ -230,13 +230,26 @@ try {
   }
   for (const drop of ['before', 'after']) {
     const c = await setup({ prepare: s => { s.drop = drop } }); await c.open(); await form(c).waitFor(); await cash(c, '100')
+    const shortcut = c.page.locator('.waiter-bill-shortcut')
+    const balance = shortcut.getByRole('status')
+    const billReads = () => c.state.requests.filter(row => row.method === 'GET' && row.path.endsWith('/bill')).length
+    await balance.getByText('100.00 \u20bc', { exact: true }).waitFor()
     await form(c).locator('button[type=submit]').click(); await panel(c).getByText(c.t('unknown'), { exact: true }).waitFor()
     const original = posts(c)[0].body, uuid = JSON.parse(original).requestId
+    await c.page.getByRole('button', { name: 'Orders', exact: true }).click()
+    await balance.getByText(c.t('unknown'), { exact: true }).waitFor()
+    check(await balance.locator('strong').count(), 0, 'The previous balance is hidden while the payment result is unknown')
+    const reads = billReads()
+    await shortcut.getByRole('button', { name: 'View bill', exact: true }).click()
+    await panel(c).getByRole('button', { name: c.t('checkResult'), exact: true }).waitFor()
+    check([billReads(), posts(c).length], [reads, 1], 'Opening recovery via the shortcut does not send another request')
     check((await pending(c)).length, 1); await c.page.reload(); await panel(c).getByRole('button', { name: c.t('checkResult'), exact: true }).waitFor()
+    await balance.getByText(c.t('unknown'), { exact: true }).waitFor()
     check(posts(c).length, 1, 'Reload never sends a write')
     await panel(c).getByRole('button', { name: c.t('checkResult'), exact: true }).click()
     if (drop === 'before') { await panel(c).getByRole('button', { name: c.t('retrySame'), exact: true }).click() }
     await saved(c)
+    await balance.getByText('0.00 \u20bc', { exact: true }).waitFor()
     check(posts(c).every(row => row.body === original), true, 'Exact original body/UUID on explicit retry only')
     check(c.state.receipts.has(uuid), true); check(c.state.receipts.size, 1); check(c.state.paid, 10000); await c.close()
   }

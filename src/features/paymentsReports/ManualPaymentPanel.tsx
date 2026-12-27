@@ -19,7 +19,7 @@ export function ManualPaymentPanel(props: ManualPaymentPanelProps) {
   return scope ? <ManualPaymentContent key={scope.key} {...props} scope={scope} /> : null
 }
 
-function ManualPaymentContent({ scope, revision, blocked, setLock, onApplied, onAccessLost, timeZone }: ManualPaymentPanelProps & { scope: ManualPaymentScope }) {
+function ManualPaymentContent({ scope, revision, blocked, setLock, onPaymentCheckRequiredChange, onApplied, onAccessLost, timeZone }: ManualPaymentPanelProps & { scope: ManualPaymentScope }) {
   const { t, i18n } = useTranslation()
   const text = (key: string, values?: Record<string, unknown>) => t('ui.paymentsReports.' + key, values)
   const amount = (raw: string) => formatPaymentMoney(parsePaymentMoney(raw)!, i18n.resolvedLanguage || i18n.language, context?.currencyCode || 'AZN')
@@ -49,6 +49,11 @@ function ManualPaymentContent({ scope, revision, blocked, setLock, onApplied, on
   }
   const operation = useManualPaymentOperation(scope, signal => load(signal, true), setLock, () => { setContext(null); onAccessLost() })
   const locked = operation.locked
+  const paymentCheckRequired = operation.phase === 'unknown' && Boolean(operation.pending) && operation.message !== 'accessLost'
+  useEffect(() => {
+    onPaymentCheckRequiredChange?.(paymentCheckRequired)
+  }, [onPaymentCheckRequiredChange, paymentCheckRequired])
+  useEffect(() => () => onPaymentCheckRequiredChange?.(false), [onPaymentCheckRequiredChange])
   const lastId = useRef<string | null>(null)
   useEffect(() => {
     if (!operation.last || lastId.current === operation.last.requestId) return

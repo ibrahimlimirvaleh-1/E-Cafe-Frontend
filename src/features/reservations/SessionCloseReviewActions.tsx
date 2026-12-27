@@ -31,10 +31,12 @@ type Props = {
   onChanged: (message: string) => void
   deferBill?: boolean
   onBillChange?: (bill: SessionBillResponse | null) => void
+  onBillLoadingChange?: (loading: boolean) => void
+  onPaymentCheckRequiredChange?: (required: boolean) => void
   billRevision?: number
 }
 
-export function SessionCloseReviewActions({ id, restaurantId, reservationId, sessionId, canComplete, completeAs, canContinue, requiresReview, reviewDueAt, reviewConfirmedAt, timeZone, onChanged, deferBill = false, onBillChange, billRevision }: Props) {
+export function SessionCloseReviewActions({ id, restaurantId, reservationId, sessionId, canComplete, completeAs, canContinue, requiresReview, reviewDueAt, reviewConfirmedAt, timeZone, onChanged, deferBill = false, onBillChange, onBillLoadingChange, onPaymentCheckRequiredChange, billRevision }: Props) {
   const { user, scopeRevision, isCurrentSession } = useAuth()
   const canCompleteSession = canComplete && (reservationId !== null || user?.roleId === '3' || user?.roleId === '4')
   const scope = `${user?.userId}:${scopeRevision}:${restaurantId}:${sessionId}`
@@ -55,6 +57,10 @@ export function SessionCloseReviewActions({ id, restaurantId, reservationId, ses
     setBill(next)
     setBillRevisionAtLoad(billRevision)
     onBillChange?.(next)
+  }
+  function updateBillLoading(loading: boolean) {
+    setBillLoading(loading)
+    onBillLoadingChange?.(loading)
   }
   const canCloseBill = Boolean(bill && sessionId !== null && bill.tableSessionId === sessionId && bill.isOpen &&
     bill.canClose && bill.remainingAmount <= 0 && !bill.hasUnservedOrders && !billLoading && billRevisionAtLoad === billRevision)
@@ -135,7 +141,7 @@ export function SessionCloseReviewActions({ id, restaurantId, reservationId, ses
       </div>
     </div> : null}
     {reviewConfirmedAt ? <p className="session-close-review-confirmed">{i18n.t('ui.features.reservations.session_close_review_actions.xidmetin_davami_qeyd_edilib_44287b')} {formatReservationDateTime(reviewConfirmedAt, timeZone || undefined)}</p> : null}
-    {sessionId !== null && showBill ? <SessionBillPanel key={scope} restaurantId={restaurantId} sessionId={sessionId} revision={billRevision} timeZone={timeZone || undefined} blockNewPayments={busy || closeUncertain} onBillChange={updateBill} onLoadingChange={setBillLoading} /> : null}
+    {sessionId !== null && showBill ? <SessionBillPanel key={scope} restaurantId={restaurantId} sessionId={sessionId} revision={billRevision} timeZone={timeZone || undefined} blockNewPayments={busy || closeUncertain} onBillChange={updateBill} onLoadingChange={updateBillLoading} onPaymentCheckRequiredChange={onPaymentCheckRequiredChange} /> : null}
     {canCompleteSession || canContinue ? <div className="session-close-review-buttons">
       {canCompleteSession && !showBill ? <Button type="button" variant="secondary" onClick={() => setShowBill(true)}><CheckCircle2 size={17} />{i18n.t('ui.features.reservations.session_close_review_actions.hesabi_yoxla_f100b8')}</Button> : null}
       {canCompleteSession && showBill ? <Button type="button" disabled={busy || (!canCloseBill && !closeUncertain)} onClick={() => { setError(''); if (closeUncertain) void complete(); else setDialog('complete') }} title={!canCloseBill && !closeUncertain ?i18n.t('ui.features.reservations.session_close_review_actions.yalniz_hesablasma_tamamlandiqdan_sonra_26733c') : undefined}><CheckCircle2 size={17} />{i18n.t(closeUncertain ? 'ui.walkIn.retryClose' : 'ui.features.reservations.session_close_review_actions.xidmeti_bitir_4c724c')}</Button> : null}

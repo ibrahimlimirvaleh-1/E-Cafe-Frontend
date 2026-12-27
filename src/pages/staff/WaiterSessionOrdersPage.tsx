@@ -150,6 +150,9 @@ function SessionOrderWorkspace({ userId, restaurantId, sessionId }: { userId: st
   const [requestOrders, setRequestOrders] = useState<Record<number, SessionOrderResponse>>({})
   const [serveAccessDenied, setServeAccessDenied] = useState(false)
   const [bill, setBill] = useState<SessionBillResponse | null>(null)
+  const [billLoading, setBillLoading] = useState(true)
+  const [paymentCheckRequired, setPaymentCheckRequired] = useState(false)
+  const billTabRef = useRef<HTMLButtonElement>(null)
   const inFlightRef = useRef(false)
   const sendInFlightRef = useRef(false)
   const serveInFlightRef = useRef(false)
@@ -269,6 +272,10 @@ function SessionOrderWorkspace({ userId, restaurantId, sessionId }: { userId: st
 
   const sessionUnavailable = closed || serveAccessDenied || (session.hasData && !session.data && !session.error) || (orders.hasData && !orders.data && !orders.error)
   const billPaymentPending = bill?.latestPayment?.statusId === paymentStatusId.pending
+  const currentBill = !session.error && !billLoading && !paymentCheckRequired && bill?.tableSessionId === sessionId && bill.restaurantId === Number(restaurantId) ? bill : null
+  const billStatusKey = !session.error && paymentCheckRequired ? 'ui.paymentsReports.unknown'
+    : !session.error && billLoading ? 'ui.features.settlement.session_bill_panel.hesab_yuklenir_d11ae9'
+      : 'ui.orderDetailState.payment.unavailable'
   const canEdit = Boolean(session.hasData && session.data && !session.error && bill?.isOpen && !billPaymentPending && !pendingIntent && !busy && !sessionUnavailable)
   const visibleItems = useMemo(() => menu.hasData && !menu.error
     ? menu.data.items.filter((item) => item.isActive && (categoryId === 'all' || item.categoryId === categoryId) &&
@@ -536,14 +543,26 @@ function SessionOrderWorkspace({ userId, restaurantId, sessionId }: { userId: st
       {session.data.reservationId === null && session.data.mustVacateAt ? <span>{i18n.t('ui.walkIn.departBy')} {formatReservationDateTime(session.data.mustVacateAt, session.data.timeZone)}</span> : null}
       {bill?.isOpen && !session.error ? <Badge tone="success">{i18n.t('ui.bookingJourney.inService')}</Badge> : null}
     </div> : null}
+    {session.data && !sessionUnavailable ? <section className="waiter-bill-shortcut" aria-labelledby="waiter-bill-shortcut-label">
+      <div className="waiter-bill-shortcut-balance">
+        <h2 id="waiter-bill-shortcut-label">{i18n.t('ui.workspace.remaining')}</h2>
+        <div role="status">
+          {currentBill ? <strong>{currentBill.remainingAmount.toFixed(2)} {currentBill.currencyCode === 'AZN' ? '\u20bc' : currentBill.currencyCode}</strong>
+            : <span>{i18n.t(billStatusKey)}</span>}
+        </div>
+      </div>
+      <Button type="button" variant="secondary" aria-controls="waiter-session-bill" onClick={() => { setActiveTab('bill'); billTabRef.current?.focus({ preventScroll: true }) }}>
+        <Wallet size={17} aria-hidden="true" />{i18n.t('ui.workspace.viewBill')}
+      </Button>
+    </section> : null}
     {session.data && !sessionUnavailable ? <div className="waiter-workspace-tabs" role="group" aria-label={i18n.t('ui.waiter.workspaceTabs')}>
       <button type="button" aria-pressed={activeTab === 'orders'} className={activeTab === 'orders' ? 'is-active' : ''} onClick={() => setActiveTab('orders')}><ReceiptText size={16} aria-hidden="true" /><span>{i18n.t('ui.pages.staff.waiter_session_orders_page.sifarisler_0b5f10')}</span></button>
       <button type="button" aria-pressed={activeTab === 'new'} className={activeTab === 'new' ? 'is-active' : ''} onClick={() => setActiveTab('new')}><Plus size={16} aria-hidden="true" /><span>{i18n.t('ui.pages.staff.waiter_session_orders_page.yeni_sifaris_aac4a7')}{itemCount ? ` · ${itemCount}` : ''}</span></button>
-      <button type="button" aria-pressed={activeTab === 'bill'} className={activeTab === 'bill' ? 'is-active' : ''} onClick={() => setActiveTab('bill')}><Wallet size={16} aria-hidden="true" /><span>{i18n.t('ui.waiter.bill')}</span></button>
+      <button ref={billTabRef} type="button" aria-controls="waiter-session-bill" aria-pressed={activeTab === 'bill'} className={activeTab === 'bill' ? 'is-active' : ''} onClick={() => setActiveTab('bill')}><Wallet size={16} aria-hidden="true" /><span>{i18n.t('ui.waiter.bill')}</span></button>
     </div> : null}
     <div className={`waiter-orders-layout${activeTab !== 'orders' ? ' is-wide' : ''}`}><div className="waiter-orders-main">
-    {session.data && !sessionUnavailable ? <section className="waiter-orders-bill" hidden={activeTab !== 'bill'} aria-label={i18n.t('ui.waiter.bill')}>
-      <SessionCloseReviewActions restaurantId={restaurantId} reservationId={session.data.reservationId} sessionId={sessionId} canComplete={session.data.reservationId !== null || session.data.statusId === walkInSessionStatus.open} completeAs="waiter" canContinue={false} requiresReview={session.data.requiresCloseReview} reviewDueAt={session.data.closeReviewDueAt} reviewConfirmedAt={session.data.closeReviewConfirmedAt} timeZone={session.data.timeZone} billRevision={ordersRevision} onBillChange={setBill} onChanged={() => navigate('/waiter?view=tables')} />
+    {session.data && !sessionUnavailable ? <section id="waiter-session-bill" className="waiter-orders-bill" hidden={activeTab !== 'bill'} aria-label={i18n.t('ui.waiter.bill')}>
+      <SessionCloseReviewActions restaurantId={restaurantId} reservationId={session.data.reservationId} sessionId={sessionId} canComplete={session.data.reservationId !== null || session.data.statusId === walkInSessionStatus.open} completeAs="waiter" canContinue={false} requiresReview={session.data.requiresCloseReview} reviewDueAt={session.data.closeReviewDueAt} reviewConfirmedAt={session.data.closeReviewConfirmedAt} timeZone={session.data.timeZone} billRevision={ordersRevision} onBillChange={setBill} onBillLoadingChange={setBillLoading} onPaymentCheckRequiredChange={setPaymentCheckRequired} onChanged={() => navigate('/waiter?view=tables')} />
     </section> : null}
     {billPaymentPending ? <StatusMessage tone="warning" autoHideMs={false}>{i18n.t('ui.pages.staff.waiter_session_orders_page.odenis_gozlemededir_yeni_sifaris_ucun__fe73dd')}</StatusMessage> : null}
     {activeTab === 'new' && session.data && !sessionUnavailable && !bill ? <StatusMessage tone="warning" autoHideMs={false}>{i18n.t('ui.waiter.billUnavailable')}</StatusMessage> : null}
@@ -614,8 +633,7 @@ function SessionOrderWorkspace({ userId, restaurantId, sessionId }: { userId: st
       <dl><div><dt><UsersRound size={15} />{i18n.t('ui.walkIn.guests')}</dt><dd>{session.data.peopleCount ?? '—'}</dd></div><div><dt><Clock3 size={15} />{i18n.t('ui.workspace.opened')}</dt><dd>{formatReservationDateTime(session.data.openedAt, session.data.timeZone)}</dd></div><div><dt><ReceiptText size={15} />{i18n.t('ui.pages.staff.waiter_session_orders_page.sifarisler_0b5f10')}</dt><dd>{orderPage?.totalCount ?? '—'}</dd></div></dl>
       {session.data.mustVacateAt ? <div className="waiter-rail-deadline"><Clock3 size={17} /><div>{i18n.t('ui.walkIn.departBy')}<strong>{formatReservationDateTime(session.data.mustVacateAt, session.data.timeZone)}</strong></div></div> : null}
       <div className="waiter-rail-amount"><span>{i18n.t('ui.workspace.total')}</span><strong>{bill ? `${bill.totalAmount.toFixed(2)} ${bill.currencyCode}` : '—'}</strong></div>
-      <div className="waiter-rail-balance"><span>{i18n.t('ui.workspace.remaining')}</span><strong>{bill ? `${bill.remainingAmount.toFixed(2)} ${bill.currencyCode}` : '—'}</strong></div>
-      <Button type="button" onClick={() => setActiveTab('new')}><Plus size={17} />{i18n.t('ui.workspace.addOrder')}</Button><Button type="button" variant="secondary" onClick={() => setActiveTab('bill')}><Wallet size={17} />{i18n.t('ui.workspace.viewBill')}</Button>
+      <Button type="button" onClick={() => setActiveTab('new')}><Plus size={17} />{i18n.t('ui.workspace.addOrder')}</Button>
     </aside> : null}
     </div>
     {cancel.intent?.visible ? <OrderCancellationDialog key={cancel.intent.order.id} order={cancel.intent.order} tableName={cancel.intent.tableName} busy={cancel.busy} error={cancel.error} uncertainReason={cancel.intent.uncertainReason} onClose={cancel.close} onConfirm={(reason) => void cancel.submit(reason)} /> : null}

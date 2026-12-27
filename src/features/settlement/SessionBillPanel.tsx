@@ -17,7 +17,7 @@ function money(amount: number, currency: string) {
   return `${amount.toFixed(2)} ${currency}`
 }
 
-export function SessionBillPanel({ restaurantId, sessionId, revision = 0, onBillChange, onLoadingChange, blockNewPayments = false, timeZone }: SessionBillPanelProps) {
+export function SessionBillPanel({ restaurantId, sessionId, revision = 0, onBillChange, onLoadingChange, onPaymentCheckRequiredChange, blockNewPayments = false, timeZone }: SessionBillPanelProps) {
   const { user } = useAuth()
   const scope = `${user?.userId || ''}:${restaurantId}:${sessionId}`
   const scopeRef = useRef(scope)
@@ -164,6 +164,6 @@ export function SessionBillPanel({ restaurantId, sessionId, revision = 0, onBill
         : i18n.t('ui.features.settlement.session_bill_panel.elave_odenis_teleb_olunmur_5491cb')}</p> : null}
       {feedback ? <StatusMessage tone="warning" autoHideMs={false}>{feedback}</StatusMessage> : null}
     </> : null}
-    <ManualPaymentPanel restaurantId={Number(restaurantId)} tableSessionId={sessionId} revision={revision + manualContextRevision} timeZone={timeZone} blocked={blockNewPayments || fetching || Boolean(error) || syncRequired || busy} setLock={setManualLock} onApplied={() => loadBill(true)} onAccessLost={() => { requestIdRef.current++; latestBill.current = null; setBill(null); setError(i18n.t('ui.paymentsReports.accessLost')); onBillChangeRef.current?.(null) }} />
+    <ManualPaymentPanel restaurantId={Number(restaurantId)} tableSessionId={sessionId} revision={revision + manualContextRevision} timeZone={timeZone} blocked={blockNewPayments || fetching || Boolean(error) || syncRequired || busy} setLock={setManualLock} onPaymentCheckRequiredChange={onPaymentCheckRequiredChange} onApplied={() => loadBill(true)} onAccessLost={() => { requestIdRef.current++; latestBill.current = null; setBill(null); setError(i18n.t('ui.paymentsReports.accessLost')); onBillChangeRef.current?.(null) }} />
   </section>
 }
