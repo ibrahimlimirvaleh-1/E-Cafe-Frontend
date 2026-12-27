@@ -6,6 +6,7 @@ export type SessionBillPanelProps = {
   revision?: number
   onBillChange?: (bill: SessionBillResponse | null) => void
   onLoadingChange?: (loading: boolean) => void
+  onPaymentCheckRequiredChange?: (required: boolean) => void
   blockNewPayments?: boolean
   timeZone?: string
 }

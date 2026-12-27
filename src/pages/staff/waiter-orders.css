@@ -7,6 +7,14 @@
 .waiter-orders-session span { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
 .waiter-orders-session svg { flex: 0 0 auto; color: var(--secondary); }
 .waiter-orders-session strong { color: var(--on-surface); }
+.waiter-bill-shortcut { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 20px; min-width: 0; padding: 14px; border: 1px solid var(--outline-variant); border-radius: 8px; background: var(--surface-lowest); }
+.waiter-bill-shortcut-balance { display: grid; gap: 5px; min-width: 0; overflow-wrap: anywhere; }
+.waiter-bill-shortcut-balance h2 { margin: 0; color: var(--on-surface); font-size: 15px; line-height: 1.35; }
+.waiter-bill-shortcut-balance strong { color: var(--on-surface); font-size: 22px; font-variant-numeric: tabular-nums; line-height: 1.25; }
+.waiter-bill-shortcut-balance span { color: var(--on-surface-variant); font-size: 13px; }
+.waiter-bill-shortcut .ui-button { min-width: 0; min-height: 44px; white-space: normal; border-color: var(--outline-variant); background: var(--surface-lowest); color: var(--on-surface); }
+.waiter-bill-shortcut .ui-button:hover { background: var(--surface-low); }
+.waiter-bill-shortcut .ui-button svg { flex: none; }
 .waiter-workspace-tabs { display: flex; gap: 4px; width: max-content; max-width: 100%; padding: 4px; border: 1px solid var(--outline-variant); border-radius: 7px; background: var(--surface-low); }
 .waiter-workspace-tabs button { display: flex; justify-content: center; align-items: center; gap: 6px; min-height: 44px; min-width: 0; padding: 8px 16px; border: 0; border-radius: 5px; background: transparent; color: var(--on-surface-variant); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .waiter-workspace-tabs button > svg { flex: none; }
@@ -111,6 +119,8 @@
   .waiter-orders-menu-list, .waiter-orders-cart-lines { max-height: 300px; }
 }
 @media (max-width: 600px) {
+  .waiter-bill-shortcut { grid-template-columns: minmax(0, 1fr); }
+  .waiter-bill-shortcut .ui-button { width: 100%; }
   .waiter-orders-detail { right: 8px; bottom: max(8px, env(safe-area-inset-bottom)); width: calc(100vw - 16px); max-height: min(62vh, 560px); }
   .waiter-workspace-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
   .waiter-workspace-tabs button { min-width: 0; padding-inline: 5px; font-size: 12px; }

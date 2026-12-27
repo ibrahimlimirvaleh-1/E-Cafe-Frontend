@@ -20,9 +20,8 @@
 .waiter-rail-deadline { display: flex; gap: 9px; color: var(--secondary); font-size: 12px; }
 .waiter-rail-deadline svg { flex: 0 0 auto; }
 .waiter-rail-deadline strong { display: block; margin-top: 4px; color: var(--on-surface); font-weight: 600; }
-.waiter-rail-amount, .waiter-rail-balance { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; color: var(--on-surface-variant); font-size: 13px; }
+.waiter-rail-amount { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; color: var(--on-surface-variant); font-size: 13px; }
 .waiter-rail-amount strong { color: var(--on-surface); font-size: 22px; text-align: right; overflow-wrap: anywhere; }
-.waiter-rail-balance strong { color: var(--on-surface); font-size: 14px; text-align: right; }
 .waiter-session-rail > .ui-button { width: 100%; min-width: 0; white-space: normal; }
 .waiter-session-rail > .ui-button-primary { background: var(--secondary-container); color: var(--on-secondary-container); border-color: var(--secondary-container); }
 .waiter-orders-page .waiter-orders-history { border-top: 0; margin: 0; padding: 0; gap: 16px; }

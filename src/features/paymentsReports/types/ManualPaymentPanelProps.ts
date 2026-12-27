@@ -5,6 +5,7 @@ export type ManualPaymentPanelProps = {
   blocked?: boolean
   timeZone?: string
   setLock: (locked: boolean) => void
+  onPaymentCheckRequiredChange?: (required: boolean) => void
   onApplied: () => Promise<unknown>
   onAccessLost: () => void
 }
