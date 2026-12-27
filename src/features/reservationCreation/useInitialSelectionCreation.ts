@@ -13,7 +13,7 @@ import type { InitialSelectionReceipt } from './types/InitialSelectionReceipt'
 import { validSelectionRequestId } from '../reservationSelection/selectionContracts'
 const denied = (e: unknown) => e instanceof ApiError && [401, 403].includes(e.statusCode)
 const missing = (e: unknown) => e instanceof ApiError && e.statusCode === 404
-export function useInitialSelectionCreation(scope: InitialSelectionScope, onSaved: (receipt: InitialSelectionReceipt) => void, onRejected: () => void) {
+export function useInitialSelectionCreation(scope: InitialSelectionScope, onSaved: (receipt: InitialSelectionReceipt) => void, onRejected: () => void, recoveryRequestId?: string) {
   const auth = useAuth(), epoch = auth.scopeRevision.split(':')[0], callbacks = useRef({ onSaved, onRejected }); callbacks.current = { onSaved, onRejected }
   const [phase, setPhase] = useState<'idle' | 'unknown' | 'blocked' | 'denied'>('idle'), [busy, setBusy] = useState(false), [errorKey, setErrorKey] = useState(''), [retryBody, setRetryBody] = useState<InitialSelectionRequest | null>(null)
   const owner = useRef<symbol | null>(null), mounted = useRef(false), controllers = useRef(new Set<AbortController>())
@@ -44,7 +44,7 @@ export function useInitialSelectionCreation(scope: InitialSelectionScope, onSave
       if (!current()) return false
       if (denied(e)) throw e
       setErrorKey('unknown')
-      if (missing(e)) { setRetryBody(body || null); return true }
+      if (missing(e)) { if (recoveryRequestId === undefined) setRetryBody(body || null); return true }
       return false
     }
     // A found UUID proves application. A later missing snapshot cannot authorize another POST or clear this intent.
@@ -68,17 +68,29 @@ export function useInitialSelectionCreation(scope: InitialSelectionScope, onSave
       } else setErrorKey('unknown')
     }
   }
+  async function checkPending(signal: AbortSignal, current: () => boolean) {
+    const storedId = readInitialPointer(scope)
+    if (recoveryRequestId !== undefined && storedId !== recoveryRequestId) {
+      setPhase('unknown')
+      setRetryBody(null)
+      setErrorKey('unknown')
+      return
+    }
+    const requestId = storedId || pendingRequest.current
+    if (requestId) await recover(requestId, signal, current)
+  }
   useEffect(() => {
-    mounted.current = true; void run(async (signal, current) => { const id = readInitialPointer(scope); if (id) await recover(id, signal, current) })
+    mounted.current = true; void run(checkPending)
     return () => { mounted.current = false; owner.current = null; for (const controller of controllers.current) controller.abort(); controllers.current.clear() }
   }, [])
   useEffect(() => {
+    if (recoveryRequestId !== undefined) return
     const onStorage = (event: StorageEvent) => { if (event.key !== initialSelectionKey(scope) || owner.current || !currentSession()) return; void run(async (signal, current) => { const id = readInitialPointer(scope) || (validSelectionRequestId(event.oldValue) ? event.oldValue : null); if (id) await recover(id, signal, current) }) }
     window.addEventListener('storage', onStorage); return () => window.removeEventListener('storage', onStorage)
   }, [])
   return { phase, busy, errorKey, canRetry: Boolean(retryBody),
-    create: (draft: InitialSelectionDraftRequest) => { if (phase !== 'idle') return; void run((signal, current) => withInitialSelectionLock(scope, async () => { if (!current()) return; const pending = readInitialPointer(scope); if (pending) await recover(pending, signal, current); else await send(parseInitialSelectionRequest({ ...draft, preselectionRequestId: crypto.randomUUID() }), signal, current) })) },
-    check: () => void run(async (signal, current) => { const id = readInitialPointer(scope) || pendingRequest.current; if (id) await recover(id, signal, current) }),
-    retry: () => { if (!retryBody || phase !== 'unknown') return; void run((signal, current) => withInitialSelectionLock(scope, async () => { if (!current() || readInitialPointer(scope) !== retryBody.preselectionRequestId) return; const notApplied = await recover(retryBody.preselectionRequestId, signal, current); if (current() && notApplied) await send(retryBody, signal, current) })) },
+    create: (draft: InitialSelectionDraftRequest) => { if (recoveryRequestId !== undefined || phase !== 'idle') return; void run((signal, current) => withInitialSelectionLock(scope, async () => { if (!current()) return; const pending = readInitialPointer(scope); if (pending) await recover(pending, signal, current); else await send(parseInitialSelectionRequest({ ...draft, preselectionRequestId: crypto.randomUUID() }), signal, current) })) },
+    check: () => void run(checkPending),
+    retry: () => { if (recoveryRequestId !== undefined || !retryBody || phase !== 'unknown') return; void run((signal, current) => withInitialSelectionLock(scope, async () => { if (!current() || readInitialPointer(scope) !== retryBody.preselectionRequestId) return; const notApplied = await recover(retryBody.preselectionRequestId, signal, current); if (current() && notApplied) await send(retryBody, signal, current) })) },
   }
 }

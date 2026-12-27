@@ -8,6 +8,7 @@ const { PNG } = createRequire(import.meta.url)(process.env.PNG_MODULE || 'pngjs'
 const origin = 'http://127.0.0.1:59983', dist = path.resolve('dist'), output = path.resolve(process.env.PANORAMA_OUTPUT || 'dist/panorama-browser')
 fs.mkdirSync(output, { recursive: true })
 const catalog = JSON.parse(fs.readFileSync('docs/table-panorama-ui-messages.json', 'utf8'))
+const feedbackCopy = language => JSON.parse(fs.readFileSync(`src/shared/i18n/catalog/${language}.json`, 'utf8'))
 const productionCsp = fs.readFileSync('nginx.prod.conf', 'utf8').match(/add_header Content-Security-Policy "([^"]+)" always;/)?.[1]
 assert.ok(productionCsp, 'Read the actual shipped production CSP for the built-app document')
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined, args: ['--enable-webgl', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
@@ -15,7 +16,7 @@ let checks = 0, shots = 0, active
 function check(value, message) { assert.ok(value, message); checks++ }
 async function setup({ role = 5, language = 'en', width = 1440, theme = 'light', prepare = () => {} } = {}) {
   const fixture = panoramaFixture(role, language); prepare(fixture.state)
-  const context = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 1000 }, hasTouch: width < 600, colorScheme: theme, reducedMotion: 'reduce' })
+  const context = await browser.newContext({ viewport: { width, height: width === 393 ? 852 : width < 600 ? 844 : 1000 }, hasTouch: width < 600, colorScheme: theme, reducedMotion: 'reduce' })
   await context.addInitScript(({ language, theme, role }) => {
     localStorage.setItem('ecafe.language', language); localStorage.setItem('ecafe.theme', theme)
     if (role && ![1, 5].includes(role)) localStorage.setItem('ecafe.activeProfile.42', `1:${role}`)
@@ -76,7 +77,113 @@ async function refreshSameSession(c) {
   const claims = value => { const p = JSON.parse(Buffer.from(value.split('.')[1], 'base64url')); return [p.userId, p.roleId, p.sessionId, p.sessionVersion] }
   assert.deepEqual(claims(before), claims(after)); checks++
 }
+
+async function bookingHelpClearance(width, language, theme) {
+  const mobile = width <= 640, copy = feedbackCopy(language)
+  const c = await setup({ width, language, theme, prepare: state => {
+    state.booking = {
+      message: 'Uyğun masalar tapıldı. Məhdud vaxtlı masalar seçildikdə çıxış vaxtı ayrıca göstəriləcək.',
+      tables: Array.from({ length: 6 }, (_, index) => ({
+        id: index + 1, tableNo: index + 1,
+        name: index === 3 ? 'Long window-side table for families with a terrace view' : `Masa-${index + 1}`,
+        capacity: 2, status: 'Available',
+      })),
+    }
+    for (const id of [2, 4, 5]) { state.media.set(id, 1); state.versions.set(id, 1) }
+  } })
+  const page = c.page
+  const help = page.getByRole('button', { name: copy['ui.feedback.helpCenter'], exact: true })
+  const cards = page.locator('.reservation-table-card')
+  const route = '/restaurants/1/reserve?' + new URLSearchParams({ reservedAt: '2027-01-10T14:00:00Z', peopleCount: '2' })
+  const actualHit = locator => locator.evaluate(button => {
+    const r = button.getBoundingClientRect(), y = r.top + r.height / 2
+    const points = [r.left + 5, r.left + r.width / 2, r.right - 5]
+    return r.width >= 44 && r.height >= 44 && points.every(x => button.contains(document.elementFromPoint(x, y)))
+  })
+  const alignWithHelp = async card => {
+    await card.locator('.reservation-table-card-action').evaluate(button => {
+      const launcher = document.querySelector('.feedback-launcher')
+      const a = button.getBoundingClientRect(), b = launcher.getBoundingClientRect()
+      window.scrollTo({ top: window.scrollY + (a.top + a.height / 2) - (b.top + b.height / 2), behavior: 'instant' })
+    })
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  }
+  try {
+    await c.open(route)
+    const time = page.locator('.reservation-time-submit')
+    await time.waitFor()
+    await help.waitFor()
+    const launcherAtTime = await help.boundingBox()
+    await time.click()
+    await cards.nth(5).waitFor()
+    await cards.nth(1).locator('.table-panorama-entry').waitFor()
+    check(await cards.count() === 6, 'Live-like availability shows all six cards')
+    const first = await cards.first().locator('.reservation-table-card-action').boundingBox()
+    const launcher = await help.boundingBox()
+    check(launcher.x === launcherAtTime.x && launcher.width === 56 && launcher.height === 56, 'Help stays in its established bottom-right position')
+    check(first.y >= 0 && first.y + first.height <= page.viewportSize().height, `${width}/${language}: first Select fits: ${JSON.stringify(first)}`)
+    check(heavy(c).length === 0, 'Availability and launcher do not prefetch panorama bytes')
+    for (const index of [1, 2, 3, 5]) {
+      const card = cards.nth(index)
+      await alignWithHelp(card)
+      const select = card.locator('.reservation-table-card-action')
+      const view = card.locator('.table-panorama-entry')
+      const hit = await select.boundingBox(), fab = await help.boundingBox()
+      if (mobile) check(hit.x + hit.width <= fab.x - 6, `${width}/${language} card ${index + 1}: Select intersects the help lane: Select ${JSON.stringify(hit)}, Help ${JSON.stringify(fab)}`)
+      check(await actualHit(select), `${width}/${language} card ${index + 1}: the left, center and right of Select hit the button`)
+      if (await view.count()) {
+        const viewBox = await view.boundingBox()
+        if (mobile) check(viewBox.x + viewBox.width <= fab.x - 6, '360 stays outside the help lane')
+        check(await actualHit(view), '360 is separately pointer-accessible')
+      }
+      check(await actualHit(help), 'The launcher itself remains pointer-accessible')
+      check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'No horizontal overflow after scrolling or wrapping the long name')
+    }
+
+    const second = cards.nth(1)
+    await alignWithHelp(second)
+    if (language === 'az' && mobile) {
+      await page.screenshot({ path: path.join(output, `booking-help-${width}-${theme}.png`), animations: 'disabled' }); shots++
+    }
+    await help.click()
+    const helpDialog = page.getByRole('dialog', { name: copy['ui.feedback.helpTitle'] })
+    await helpDialog.waitFor()
+    for (const [choice, destination] of [['contactAdmin', 'support'], ['contactRestaurant', 'restaurant']]) {
+      await helpDialog.getByRole('button', { name: new RegExp(copy['ui.feedback.' + choice], 'i') }).click()
+      check(await page.locator('.feedback-recipient strong').innerText() === copy['ui.feedback.' + destination], 'Help still opens the original destination form')
+      await page.getByRole('button', { name: copy['ui.feedback.changeRecipient'], exact: true }).click()
+    }
+    await page.keyboard.press('Escape')
+    await helpDialog.waitFor({ state: 'detached' })
+    check(await help.evaluate(button => button === document.activeElement), 'Closing help with Escape restores focus')
+    const view = second.locator('.table-panorama-entry')
+    await alignWithHelp(second)
+    await view.click()
+    await page.locator('dialog.table-panorama-dialog .panorama-renderer canvas').waitFor()
+    check(await page.locator('.reservation-booking-review').count() === 0, 'Opening 360 never chooses a table')
+    await page.keyboard.press('Escape')
+    await help.waitFor()
+    await alignWithHelp(second)
+    const selection = await second.locator('.reservation-table-card-action').boundingBox()
+    await page.mouse.click(selection.x + selection.width - 5, selection.y + selection.height / 2)
+    await page.locator('.reservation-booking-review').waitFor()
+    check(new URL(page.url()).searchParams.get('reviewTable') === '2', 'Clicking the right edge of the second Select opens the correct inline review')
+    check(c.state.requests.every(r => !(r.method === 'POST' && /\/reservations$|\/feedback(?:\/|$)/.test(r.path))), 'Preview and selecting a table do not create a reservation or feedback')
+  } catch (error) {
+    await page.screenshot({ path: path.join(output, `booking-help-failure-${width}-${theme}.png`), animations: 'disabled' }).catch(() => {})
+    throw error
+  } finally {
+    await c.close()
+  }
+}
 try {
+  for (const language of ['az', 'en', 'ru']) for (const width of [320, 390]) for (const theme of ['light', 'dark']) await bookingHelpClearance(width, language, theme)
+  for (const theme of ['light', 'dark']) await bookingHelpClearance(393, 'az', theme)
+  for (const width of [375, 414, 768]) await bookingHelpClearance(width, 'en', 'light')
+  await bookingHelpClearance(1440, 'en', 'light')
+  if (process.argv.includes('--reservation-help-only')) {
+    console.log(`PASS ${checks} booking help clearance checks, ${shots} screenshots; mock API, real Chrome hit testing and WebGL`)
+  } else {
 
   {
     const c = await setup(); await c.open(); await entry(c); await refreshSameSession(c)
@@ -254,5 +361,6 @@ try {
     const bodies = writes(c).map(r => JSON.parse(r.body)); check(bodies.every(b => b.requestId === JSON.parse(original).requestId && b.expectedVersion === 1), 'Recovery never changes UUID or expected version'); await c.close()
   }
   console.log(`PASS ${checks} built-app mocked API checks, ${shots} screenshots, actual Chrome/Pannellum WebGL. No real API/DB/device/provider claim.`)
-} catch (error) { if (active) { await active.page.screenshot({ path: path.join(output, 'failure.png'), fullPage: true }).catch(() => {}); console.error((await active.page.locator('body').innerText()).slice(-7000)) }; throw error }
+  }
+} catch (error) { if (active && !active.page.isClosed()) { await active.page.screenshot({ path: path.join(output, 'failure.png'), fullPage: true }).catch(() => {}); console.error((await active.page.locator('body').innerText()).slice(-7000)) }; throw error }
 finally { await browser.close() }

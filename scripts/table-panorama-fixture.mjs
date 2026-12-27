@@ -27,7 +27,11 @@ export function panoramaFixture(role = 5, language = 'en') {
     if (p === '/api/v1/user/mfa/status') return json({ enabled: true, required: true, recoveryCodesRemaining: 10 })
     if (/^\/api\/v1\/public\/restaurants\/\d+$/.test(p)) return json({ id: Number(p.split('/').at(-1)), name: 'Synthetic restaurant', isActive: true, hasActiveContract: true, fileUrl: '/fixture-ordinary.jpg', workingHours: [], campaigns: { activeCount: 0, latest: null }, rating: null, ratingCount: 0 })
     if (p === '/api/v1/restaurants/getAll') return json([{ id: 1, name: 'Synthetic restaurant', isActive: true, hasActiveContract: true }])
-    if (p.endsWith('/tables/availability')) return json({ reservedAt: '2027-01-10T14:00:00Z', depositAmount: 10, isRestaurantOpen: true, hasAvailableTable: true, availableCount: 2, tables: tables() })
+    if (state.booking && p.endsWith('/reservation-preselection')) return json({ restaurantId: 1, enabled: false, ready: true, canCreateSelection: false, existingSelectionSupported: true, unavailableReasonCode: null })
+    if (p.endsWith('/tables/availability')) {
+      const available = state.booking?.tables ?? tables()
+      return json({ reservedAt: '2027-01-10T14:00:00Z', depositAmount: state.booking ? 0 : 10, isRestaurantOpen: true, hasAvailableTable: true, availableCount: available.length, tables: available, message: state.booking?.message })
+    }
     if (/\/restaurants\/1\/tables$/.test(p)) return json(tables())
     if (p === '/api/v1/file/upload') { if (state.uploadFailure) return { abort: true }; return json({ id: ++state.uploadId }) }
     const route = p.match(/^\/api\/v1\/(?:(admin|manager)\/)?restaurants\/(\d+)\/table-panoramas(.*)$/)

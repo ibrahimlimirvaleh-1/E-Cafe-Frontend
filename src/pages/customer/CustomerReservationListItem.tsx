@@ -6,7 +6,7 @@ import { formatReservationDateTime } from '../../shared/lib/dateFormatting'
 import { getReservationStatusPresentation, isReservationAwaitingPayment } from '../../shared/lib/reservationStatus'
 import { Badge } from '../../shared/ui/Badge'
 
-export function CustomerReservationListItem({ reservation, selected }: { reservation: ReservationResponse; selected: boolean }) {
+export function CustomerReservationListItem({ reservation, selected, to, returnSearch }: { reservation: ReservationResponse; selected: boolean; to: string; returnSearch?: string }) {
   const presentation = getReservationStatusPresentation(reservation.status)
   const arrival = reservation.expectedArrivalAt || reservation.reservedAt
   const formatTime = (value: string) => formatReservationDateTime(value, reservation.timeZone || undefined)
@@ -15,7 +15,7 @@ export function CustomerReservationListItem({ reservation, selected }: { reserva
   const deadline = paymentDeadline || responseDeadline
 
   return <li>
-    <Link className="my-reservation-row" to={`/reservations?reservationId=${reservation.id}`}
+    <Link className="my-reservation-row" to={to} state={returnSearch === undefined ? undefined : { reservationListSearch: returnSearch }}
       aria-current={selected ? 'true' : undefined}>
       <div className="my-reservation-row-heading">
         <strong>#{reservation.id} · {reservation.restaurantName || i18n.t('ui.myReservations.restaurantFallback')}</strong>

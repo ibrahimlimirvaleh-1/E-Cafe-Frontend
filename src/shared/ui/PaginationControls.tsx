@@ -8,6 +8,7 @@ type PaginationControlsProps = {
   pageIndex: number
   pageSize?: number
   pageSizeOptions?: number[]
+  compact?: boolean
   showOnSinglePage?: boolean
   totalCount?: number
   totalPages: number
@@ -40,6 +41,7 @@ export function PaginationControls({
   pageIndex,
   pageSize,
   pageSizeOptions = [10, 20, 50],
+  compact = false,
   showOnSinglePage = false,
   totalCount,
   totalPages,
@@ -53,7 +55,7 @@ export function PaginationControls({
 
   // One shared paginator keeps list pages predictable and prevents page-specific drift.
   return (
-    <section className="pagination-row pagination-modern" aria-label={ariaLabel}>
+    <section className={`pagination-row pagination-modern${compact ? ' pagination-compact' : ''}`} aria-label={ariaLabel}>
       <button
         className="pagination-arrow"
         disabled={!hasPreviousPage}
@@ -64,7 +66,9 @@ export function PaginationControls({
         <ChevronLeft size={16} />
       </button>
       <div className="pagination-pages">
-        {pages.map((page) =>
+        {compact ? <span className="pagination-position" aria-current="page">
+          {i18n.t('ui.pagination.position', { page: pageIndex, total: Math.max(1, totalPages) })}
+        </span> : pages.map((page) =>
           typeof page === 'number' ? (
             <button
               key={page}
