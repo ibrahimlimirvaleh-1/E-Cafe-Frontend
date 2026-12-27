@@ -36,8 +36,6 @@
 .walk-in-dialog :is(button,input):focus-visible { outline: 2px solid var(--secondary); outline-offset: 3px; }
 .walk-in-dialog .form-message { margin: 16px 0 0; }
 .walk-in-dialog .pagination-row { margin-top: 14px; }
-.walk-in-dialog .pagination-pages { flex-wrap: wrap; }
-.walk-in-dialog .pagination-size-select { display: none; }
 .walk-in-open-action { display: inline-flex; align-items: center; gap: 10px; }
 .waiter-sessions-toolbar .walk-in-open-action > .ui-button:last-child { width: 46px; padding: 0; }
 .waiter-sessions-toolbar:has(.walk-in-open-action) { grid-template-columns: minmax(0, 1fr) auto; }
@@ -54,5 +52,4 @@
   .waiter-sessions-toolbar:has(.walk-in-open-action) { grid-template-columns: minmax(0, 1fr); }
   .walk-in-open-action { justify-content: space-between; }
   .walk-in-open-action > .ui-button:first-child { flex: 1; }
-  .walk-in-dialog .pagination-summary { flex-basis: 100%; }
 }

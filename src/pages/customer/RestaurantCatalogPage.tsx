@@ -140,7 +140,7 @@ export function RestaurantCatalogPage() {
             </article>
           })}
         </div>
-        {page ? <PaginationControls showOnSinglePage ariaLabel={t('ui.pages.customer.restaurant_catalog_page.restoran_sehifeleme_01a408')} pageIndex={page.pageIndex} pageSize={pageSize} totalCount={page.totalCount} totalPages={page.totalPages} hasNextPage={page.hasNextPage} hasPreviousPage={page.hasPreviousPage} onPageChange={setPageNumber} onPageSizeChange={value => { setPageSize(value); setPageNumber(1) }} /> : null}
+        {page ? <PaginationControls ariaLabel={t('ui.pages.customer.restaurant_catalog_page.restoran_sehifeleme_01a408')} pageIndex={page.pageIndex} pageSize={pageSize} totalCount={page.totalCount} totalPages={page.totalPages} hasNextPage={page.hasNextPage} hasPreviousPage={page.hasPreviousPage} onPageChange={setPageNumber} onPageSizeChange={value => { setPageSize(value); setPageNumber(1) }} /> : null}
       </section>
     </div>
     {mapRestaurant ? <RestaurantMapDialog restaurant={mapRestaurant} onClose={() => setMapRestaurant(null)} /> : null}

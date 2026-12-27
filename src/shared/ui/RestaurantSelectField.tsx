@@ -1,8 +1,9 @@
-import { ChevronDown, ChevronLeft, ChevronRight, Store } from 'lucide-react'
+import { ChevronDown, Store } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { canAccessRestaurant } from '../auth/authz'
 import { restaurantOptionLabel } from './RestaurantContextCard'
+import { PaginationControls } from './PaginationControls'
 
 import type { RestaurantSelectFieldProps } from './types/RestaurantSelectFieldProps'
 
@@ -147,7 +148,16 @@ export function RestaurantSelectField({
             )
           })}
           </div>
-          {remote ? <div className="restaurant-select-remote-footer">{remote.error ? <p role="alert">{remote.error}</p> : null}{remote.error ? <button type="button" onClick={remote.onRetry}>{remote.retryLabel}</button> : <><button type="button" aria-label={remote.previousLabel} title={remote.previousLabel} disabled={remote.loading || !remote.hasPreviousPage} onClick={() => remote.onPageChange(Math.max(1, remote.pageIndex - 1))}><ChevronLeft size={16} /></button><span role="status">{remote.loading ? remote.loadingLabel : remote.pageIndex + ' / ' + Math.max(1, remote.totalPages)}</span><button type="button" aria-label={remote.nextLabel} title={remote.nextLabel} disabled={remote.loading || !remote.hasNextPage} onClick={() => remote.onPageChange(remote.pageIndex + 1)}><ChevronRight size={16} /></button></>}</div> : null}
+          {remote && (remote.error || remote.loading || remote.pagination?.totalCount) ? <div className="restaurant-select-remote-footer">
+            {remote.error ? <>
+              <p role="alert">{remote.error}</p>
+              <button type="button" onClick={remote.onRetry}>{remote.retryLabel}</button>
+            </> : <>
+              {remote.loading ? <span role="status">{remote.loadingLabel}</span> : null}
+              {remote.pagination ? <PaginationControls {...remote.pagination} pageSize={remote.pageSize}
+                ariaLabel={remote.paginationLabel} busy={remote.loading} onPageChange={remote.onPageChange} /> : null}
+            </>}
+          </div> : null}
         </div>
       ) : null}
       {error ? <small className="ui-field-error">{error}</small> : null}

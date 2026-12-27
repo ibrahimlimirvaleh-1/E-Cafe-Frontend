@@ -5,7 +5,7 @@ import { createRequire } from 'node:module'
 import { catalogGroups, catalogRestaurants, catalogFixturePage } from './catalog-filters-fixtures.mjs'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe' })
-const origin = 'http://127.0.0.1:59991', dist = path.resolve('dist'), shots = path.resolve(process.env.CATALOG_OUTPUT || 'dist/catalog-rating-filters')
+const origin = 'http://127.0.0.1:59991', dist = path.resolve(process.env.CATALOG_DIST || 'dist'), shots = path.resolve(process.env.CATALOG_OUTPUT || 'dist/catalog-rating-filters')
 fs.mkdirSync(shots, { recursive: true })
 const catalogs = Object.fromEntries(['az', 'en', 'ru'].map(l => [l, JSON.parse(fs.readFileSync('src/shared/i18n/catalog/' + l + '.json'))]))
 let checks = 0, screenshots = 0
@@ -99,8 +99,12 @@ try {
     check(await f.page.locator('.restaurant-card').count(), 10); check((await f.page.locator('.catalog-filter-count').innerText()).includes('13'), true)
     await f.page.locator('.catalog-filter-results .pagination-arrow').last().click(); await f.page.locator('.pagination-page[aria-current="page"]').filter({ hasText: '2' }).waitFor()
     check(await f.page.locator('.restaurant-card').count(), 3); check(new URLSearchParams(f.state.requests.at(-1)).get('OpenNow'), 'true')
-    await f.page.locator('.pagination-size-select').selectOption('20'); await f.page.locator('.pagination-page[aria-current="page"]').filter({ hasText: '1' }).waitFor()
+    await f.page.locator('.pagination-size-select').selectOption('20')
+    await f.page.locator('.restaurant-card').nth(12).waitFor()
     check(await f.page.locator('.restaurant-card').count(), 13)
+    check(new URLSearchParams(f.state.requests.at(-1)).get('PageNumber'), '1', 'Page size changes reset the page')
+    check(await f.page.locator('.pagination-arrow').count(), 0, 'One page keeps the size selector but not arrows')
+    check(await f.page.locator('.pagination-size-select').inputValue(), '20')
     await f.page.locator('.catalog-filter-fields .catalog-clear').click(); await f.page.locator('.restaurant-card').nth(19).waitFor()
     await f.page.locator('#catalog-group').selectOption('99'); await apply(f); check(await f.page.locator('.restaurant-card').count(), 1)
     check((await f.page.locator('.restaurant-card h2').innerText()).includes('25'), true)

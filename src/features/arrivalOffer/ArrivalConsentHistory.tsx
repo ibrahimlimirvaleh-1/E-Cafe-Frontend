@@ -13,6 +13,6 @@ export function ArrivalConsentHistory({ scope, viewer, revision, timeZone }: { s
   const result = useWorkspaceOrderRead(`arrival-history:${viewer}:${scope.restaurantId}:${scope.reservationId}:${page}:${revision}:${i18n.resolvedLanguage}`, true, retry, signal => arrivalOfferApi.history(scope, viewer, page, signal))
   return <section aria-label={tr('history')}>{result.loading ? <p role="status">{tr('loading')}</p> : null}{result.error ? <StatusMessage tone="danger" autoHideMs={false} dismissible={false}><p>{tr(result.denied ? 'denied' : 'loadFailed')}</p><Button type="button" variant="secondary" onClick={() => setRetry(n => n + 1)}>{tr('refresh')}</Button></StatusMessage> : null}
     {result.data?.items.map(h => <div className="arrival-history-record" key={h.consent.id}><ArrivalConsentResult consent={h.consent} isCurrent={h.isCurrent} timeZone={timeZone} /></div>)}{result.data?.items.length === 0 ? <p>{tr('historyEmpty')}</p> : null}
-    {result.data ? <PaginationControls {...result.data} ariaLabel={tr('historyPages')} onPageChange={setPage} /> : null}
+    {result.data ? <PaginationControls {...result.data} pageSize={20} ariaLabel={tr('historyPages')} onPageChange={setPage} /> : null}
   </section>
 }
