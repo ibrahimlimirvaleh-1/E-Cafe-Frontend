@@ -4,7 +4,9 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe' })
-const origin = 'https://menu-scope.test', dist = path.resolve('dist'), shots = path.join(dist, 'menu-preselection-visibility'), baseline = process.argv.includes('--baseline')
+const origin = 'https://menu-scope.test', dist = path.resolve(process.env.MENU_SMOKE_DIST || 'dist')
+const shots = path.resolve(process.env.MENU_SMOKE_SHOTS || 'dist/menu-preselection-visibility')
+const baseline = process.argv.includes('--baseline'), bookingChromeOnly = process.argv.includes('--booking-chrome-only')
 fs.mkdirSync(shots, { recursive: true })
 const catalogs = Object.fromEntries(['az', 'en', 'ru'].map(l => [l, JSON.parse(fs.readFileSync('src/shared/i18n/catalog/' + l + '.json'))]))
 const reservedAt = '2026-12-18T18:00:00+04:00', tableUrl = '/restaurants/1/tables?' + new URLSearchParams({ reservedAt, peopleCount: '2' })
@@ -59,11 +61,105 @@ async function fixture({ role = 3, globalRole = role, language = 'az', route = '
 const capabilities = f => f.state.requests.filter(r => r.path.endsWith('/reservation-preselection'))
 async function shot(f, name) { await f.page.screenshot({ path: path.join(shots, name + '.png'), fullPage: true }); screenshots++; check(await f.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true) }
 async function menuLoaded(f, rid = 1) { try { await f.page.waitForFunction(rid => new URL(location.href).searchParams.get('restaurantId') === String(rid), rid); await f.page.getByText('Item ' + rid, { exact: true }).waitFor() } catch (e) { console.error(JSON.stringify({ url: f.page.url(), requests: f.state.requests, errors: f.state.errors, body: (await f.page.locator('body').innerText()).slice(0, 4000) })); throw e } }
+
+async function bookingChrome() {
+  for (const language of ['az', 'en', 'ru']) {
+    const f = await fixture({ role: 5, language, enabled: true, route: tableUrl })
+    try {
+      const { page } = f
+      await page.locator('.reservation-table-card-action').click()
+      const nav = page.getByRole('navigation', { name: f.tr('ui.nav.site'), includeHidden: true })
+      const toggle = page.locator('.booking-nav-toggle')
+      const productButton = page.getByRole('button', { name: f.tr('ui.reservationCreate.chooseProducts') })
+      const dialog = page.locator('.reservation-product-dialog[open]')
+      for (const [width, height, theme] of [[320, 844, 'light'], [390, 844, 'light'], [393, 852, 'dark'], [1440, 900, 'light']]) {
+        await page.setViewportSize({ width, height })
+        await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme)
+        const mobile = width <= 520
+        check(await nav.isVisible(), !mobile, 'Desktop links remain visible; mobile booking starts collapsed')
+        check(await toggle.isVisible(), mobile)
+        if (mobile) {
+          const bounds = await toggle.boundingBox()
+          check(bounds.width >= 44 && bounds.height >= 44, true, 'Mobile menu has a full touch target')
+          const header = page.locator('.site-topbar')
+          const collapsedHeight = (await header.boundingBox()).height
+          check(await toggle.getAttribute('aria-expanded'), 'false')
+          check(await toggle.getAttribute('aria-controls'), await nav.getAttribute('id'))
+          await toggle.press('Enter')
+          await nav.waitFor()
+          check(await toggle.getAttribute('aria-expanded'), 'true')
+          check((await header.boundingBox()).height - collapsedHeight >= 88, true, 'Closed header reclaims two rows of links')
+          const links = nav.locator('a')
+          check(await links.evaluateAll(nodes => nodes.map(a => a.pathname)), ['/', '/reservations', '/orders', '/mobile-app'])
+          check(await links.evaluateAll(nodes => nodes.every(a => {
+            const r = a.getBoundingClientRect()
+            return r.width >= 44 && r.height >= 44 && r.left >= 0 && r.right <= innerWidth + 1 && a.scrollWidth <= a.clientWidth + 1
+          })), true, 'All four localized links fit, with separate touch targets')
+          if (language === 'az' && width === 390) await header.screenshot({ path: path.join(shots, 'booking-nav-expanded-390.png') })
+          await page.keyboard.press('Tab')
+          check(await links.first().evaluate(a => a === document.activeElement), true, 'Tab enters the revealed navigation')
+          await page.keyboard.press('Escape')
+          await nav.waitFor({ state: 'hidden' })
+          check(await toggle.evaluate(button => button === document.activeElement), true, 'Escape restores focus')
+          check(await toggle.getAttribute('aria-expanded'), 'false')
+        } else {
+          await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+          await page.locator('.site-topbar .brand').focus()
+          for (const path of ['/', '/reservations', '/orders', '/mobile-app']) {
+            await page.keyboard.press('Tab')
+            check(await nav.locator('a[href="' + path + '"]').evaluate(link => link === document.activeElement), true,
+              'Desktop Tab follows the visible navigation after the brand')
+          }
+          await page.keyboard.press('Tab')
+          check(await page.locator('.site-topbar .site-actions').evaluate(actions => actions.contains(document.activeElement)), true,
+            'Desktop Tab reaches the action buttons after the navigation')
+        }
+        if (language === 'az') await shot(f, `booking-chrome-${width}-${theme}`)
+        await productButton.click()
+        const facts = dialog.locator('.selection-create-summary .reservation-booking-facts')
+        const label = facts.locator('dt').first()
+        const value = facts.locator('time')
+        await value.waitFor()
+        if (language === 'az') await value.evaluate(time => { time.textContent = '27 dekabr 2026/21:00' })
+        check(await label.innerText(), f.tr('ui.pages.customer.confirmation_page.tarix_ve_saat_d1a058'))
+        check(await facts.evaluate(node => {
+          const label = node.querySelector('dt'), value = node.querySelector('dd'), cell = label.parentElement
+          const labelBox = label.getBoundingClientRect(), valueBox = value.getBoundingClientRect()
+          const lineHeight = parseFloat(getComputedStyle(label).lineHeight)
+          return labelBox.width >= cell.clientWidth - 1 && labelBox.height <= lineHeight * 2 + 1
+            && valueBox.top >= labelBox.bottom && node.scrollWidth <= node.clientWidth + 1
+        }), true, 'Date label occupies the full fact cell and does not wrap letter by letter')
+        if (language === 'az') {
+          await facts.screenshot({ path: path.join(shots, `product-facts-${width}-${theme}.png`) })
+          screenshots++
+        }
+        await page.keyboard.press('Escape')
+        await dialog.waitFor({ state: 'detached' })
+      }
+      await page.setViewportSize({ width: 393, height: 852 })
+      await toggle.click()
+      await nav.getByRole('link', { name: f.tr('ui.nav.myReservations') }).click()
+      await page.waitForURL('**/reservations')
+      await toggle.waitFor({ state: 'detached' })
+      await nav.waitFor()
+      check(await toggle.count(), 0, 'The rest of the site retains its existing navigation')
+      await page.goBack()
+      await page.waitForURL(url => url.searchParams.has('reviewTable'))
+      await toggle.waitFor()
+      check(await toggle.getAttribute('aria-expanded'), 'false', 'Returning to the booking starts collapsed')
+    } finally { await f.close() }
+  }
+}
+
 try {
-  if (baseline) {
+  if (bookingChromeOnly) {
+    await bookingChrome()
+    console.log(`PASS ${checks} booking chrome checks; ${screenshots} screenshots; mock HTTP/WS only`)
+  } else if (baseline) {
     const menu = await fixture(); await menu.page.getByText(menu.tr('ui.pages.admin.menu_management_page.restoran_secilmeyib_63199c'), { exact: true }).waitFor(); check(await menu.page.locator('.restaurant-select-readonly').count(), 1); console.log('REPRO: single bound manager restaurant renders readonly with no selected ID'); await menu.close()
     const booking = await fixture({ role: 5, route: tableUrl }); await booking.page.locator('.reservation-table-card').waitFor(); await booking.page.waitForTimeout(100); const count = capabilities(booking).length; booking.state.enabled = true; await booking.page.evaluate(() => window.dispatchEvent(new Event('focus'))); await booking.page.waitForTimeout(250); check(capabilities(booking).length, count); check(await booking.page.locator('.reservation-step').count(), 3); console.log('REPRO: mounted customer booking does not revalidate after the setting changes'); await booking.close()
   } else {
+    await bookingChrome()
     for (const language of ['az', 'en', 'ru']) {
       const f = await fixture({ language, stored: '2' }); await menuLoaded(f); check(await f.page.locator('.restaurant-select-readonly').innerText(), 'Restaurant 1 - Branch 1'); check(f.state.requests.some(r => r.path.endsWith('/category/2')), false)
       for (const width of [390, 1440]) for (const theme of ['light', 'dark']) { await f.page.setViewportSize({ width, height: 950 }); await f.page.evaluate(t => document.documentElement.dataset.theme = t, theme); await shot(f, `manager-${language}-${width}-${theme}`) }

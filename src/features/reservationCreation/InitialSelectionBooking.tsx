@@ -98,7 +98,7 @@ export function InitialSelectionBooking({ scope, onClose }: InitialSelectionBook
     </section><aside className="selection-create-summary"><h2>{tr('summary')}</h2>
       <ReservationBookingFacts reservedAt={scope.reservedAt} timeZone={tables.data?.restaurantTimeZone} peopleCount={scope.peopleCount}
         tableName={table ? table.name || table.number : undefined} depositAmount={!tables.error && !tables.loading && !tables.refreshing ? metadata?.deposit : undefined} />
-      <dl>{lines.map(l => <div key={l.itemId}><dt>{l.name} × {l.quantity}</dt><dd>{l.lineAmount.toFixed(2)} AZN</dd></div>)}</dl><div className="selection-total"><span>{tr('total')}</span><strong>{total.toFixed(2)} AZN</strong></div><p className="selection-hint">{tr('priceHint')}</p><p className="selection-hint">{tr('depositHint')}</p><p className="selection-hint"><ShieldCheck size={17} />{tr('noOrder')}</p>
+      <dl className="selection-create-ledger">{lines.map(l => <div key={l.itemId}><dt>{l.name} × {l.quantity}</dt><dd>{l.lineAmount.toFixed(2)} AZN</dd></div>)}</dl><div className="selection-total"><span>{tr('total')}</span><strong>{total.toFixed(2)} AZN</strong></div><p className="selection-hint">{tr('priceHint')}</p><p className="selection-hint">{tr('depositHint')}</p><p className="selection-hint"><ShieldCheck size={17} />{tr('noOrder')}</p>
       {draft.length ? <p className="selection-hint">{tr('unsaved')}</p> : null}
       <div className="selection-create-actions">
         {!review && allowed ? <Button data-review-selection type="button" disabled={!canReview} onClick={() => { if (metadata) { setReviewMeta(metadata); setReview(true); setLimitedAccepted(false); setPageError('') } }}>{tr('review')}</Button> : null}
