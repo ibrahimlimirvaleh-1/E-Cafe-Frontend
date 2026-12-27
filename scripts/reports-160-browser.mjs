@@ -10,9 +10,9 @@ const origin = 'http://127.0.0.1:59974', dist = path.resolve('dist'), output = p
 fs.mkdirSync(output, { recursive: true })
 let checks = 0, shots = 0, active
 const check = (a, b, label) => { assert.deepEqual(a, b, label); checks++ }
-async function setup(role = 2, language = 'en', edit = false, prepare) {
+async function setup(role = 2, language = 'en', edit = false, prepare, hasTouch = false) {
   const fixture = reports160Fixture(role, language); prepare?.(fixture.state)
-  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce', acceptDownloads: true })
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce', acceptDownloads: true, hasTouch })
   await context.addInitScript(({ role, language }) => { localStorage.setItem('ecafe.language', language); if (role !== 1) localStorage.setItem('ecafe.activeProfile.42', `1:${role}`) }, { role, language })
   await context.routeWebSocket('**/hubs/user-events*', socket => socket.onMessage(message => { if (String(message).includes('protocol')) socket.send('{}\x1e') }))
   await context.route('**/*', async route => {
@@ -156,8 +156,8 @@ async function existingReports() {
   await waiter.selectOption('71'); await mainTable(commission).locator('tbody tr').first().waitFor()
   await commission.page.locator('.role-dashboard-toolbar fieldset').first().getByRole('button').nth(periods.indexOf('year')).click()
   await settled(commission, () => last(commission)?.kind === 'waiter-commission' && last(commission)?.period === 'year')
-  check(await commission.page.locator('.payments-v2-months tbody tr').count(), 12)
-  check(await commission.page.locator('.payments-v2-months th').filter({ hasText: commission.t('paymentsReports.metric.commissionOrders') }).count(), 1)
+  check(await commission.page.locator('.payments-v2-months [data-month]').count(), 12)
+  check(await commission.page.locator('.finance-months-desktop-detail dt').filter({ hasText: commission.t('paymentsReports.metric.commissionOrders') }).count(), 1)
   const commissionCsv = commission.page.waitForEvent('download'); await commission.page.locator('.role-dashboard-report-export').click(); await commissionCsv
   const commissionExport = commission.state.requests.filter(row => row.path.endsWith('/export')).at(-1).query
   check([commissionExport.kind, commissionExport.period, commissionExport.from, commissionExport.to, commissionExport.salesWaiterId], ['waiter-commission', 'year', '2026-01-01', '2026-12-31', '71'])
@@ -174,7 +174,8 @@ async function existingReports() {
   check(await commissionTotal.textContent(), '₼0.01')
   await exact.page.locator('.role-dashboard-toolbar fieldset').first().getByRole('button').nth(periods.indexOf('year')).click()
   await settled(exact, () => last(exact)?.period === 'year' && last(exact)?.kind === 'waiter-commission')
-  check(await exact.page.locator('.payments-v2-months tbody tr').last().locator('td').last().textContent(), '₼0.01')
+  await exact.page.locator('.payments-v2-months [data-month="12"]').click()
+  check(await exact.page.locator('.finance-months-desktop-detail [data-month-detail="amount"]').textContent(), '₼0.01')
   const precisionDownload = exact.page.waitForEvent('download'); await exact.page.locator('.role-dashboard-report-export').click()
   check(fs.readFileSync(await (await precisionDownload).path(), 'utf8'), 'feeAmount\r\n0.005\r\n0.005\r\n')
   await exact.close()
@@ -271,7 +272,7 @@ async function existingReports() {
     check([exported.period, exported.from, exported.to, exported.dayStartHour], [pinned, from, to, '0'])
     await mainTable(s).locator('.report-detail-trigger').first().click(); await dialog(s).locator('tbody tr').first().waitFor()
     check([last(s).period, last(s).from, last(s).to, last(s).dayStartHour, last(s).restaurantId, last(s).dataRestaurantId], [pinned, from, to, '0', undefined, '2'])
-    if (period === 'year') check(await s.page.locator('.payments-v2-months tbody tr').count(), 12)
+    if (period === 'year') check(await s.page.locator('.payments-v2-months [data-month]').count(), 12)
     await s.close()
   }
   for (const role of [1, 3]) {
@@ -328,10 +329,152 @@ async function existingReports() {
     await s.close()
   }
 }
+async function correctionFormLayout() {
+  for (const language of ['az', 'en', 'ru']) {
+    const c = await setup(3, language, '/admin/orders/1048?restaurantId=1')
+    const panel = c.page.locator('.closed-sale-correction')
+    const mode = panel.locator('select').nth(1)
+    const quantity = panel.getByRole('spinbutton', { name: c.t('saleCorrection.quantity'), exact: true })
+    const reason = panel.getByLabel(c.t('saleCorrection.reason'), { exact: true })
+    const review = panel.getByRole('button', { name: c.t('saleCorrection.review'), exact: true })
+    const reviewHeading = panel.getByRole('heading', { name: c.t('saleCorrection.reviewHeading'), exact: true })
+    const confirm = panel.getByRole('button', { name: c.t('saleCorrection.confirm'), exact: true })
+    const body = 'Duplicate sale reference ' + 'detail '.repeat(48).trim()
+    await reason.fill(body)
+    check(await quantity.evaluate(input => {
+      const id = input.getAttribute('aria-describedby')
+      return id ? document.getElementById(id)?.textContent?.trim() : null
+    }), `${c.t('saleCorrection.remaining')}: 2`)
+    await quantity.fill('2')
+    await mode.selectOption('duplicate-sale')
+    for (const width of [1440, 390, 320]) {
+      await c.page.setViewportSize({ width, height: 960 })
+      for (const theme of ['light', 'dark']) {
+        await c.page.evaluate(value => document.documentElement.dataset.theme = value, theme)
+        const layout = await panel.evaluate(el => {
+          const inputs = [...el.querySelectorAll('fieldset :is(select, input)')].map(control => control.getBoundingClientRect())
+          const bounds = el.getBoundingClientRect()
+          const action = el.querySelector('button[type=submit]').getBoundingClientRect()
+          return { columns: new Set(inputs.slice(0, 3).map(cell => Math.round(cell.left))).size,
+            heights: inputs.map(cell => cell.height), reasonFull: Math.abs(inputs[3].right - inputs[2].right) <= 1,
+            widthOK: bounds.right <= innerWidth + 1 && action.right <= bounds.right, fullButton: Math.abs(action.width - inputs[3].width) <= 1 }
+        })
+        check(layout, { columns: width === 1440 ? 3 : 1, heights: [44, 44, 44, 44],
+          reasonFull: true, widthOK: true, fullButton: width !== 1440 }, `${language}/${width}/${theme}`)
+        if (language === 'az' && width === 1440 && theme === 'light') {
+          await panel.screenshot({ path: path.join(output, 'correction-form-desktop.png') }); shots++
+        }
+        await reason.focus()
+        await c.page.keyboard.press('Tab')
+        check(await review.evaluate(el => document.activeElement === el), true)
+        check(await review.evaluate(el => el.matches(':focus-visible') && getComputedStyle(el).outlineStyle === 'solid'), true)
+        await review.press('Enter')
+        check(await reviewHeading.evaluate(el => document.activeElement === el), true)
+        check(await panel.locator('.closed-sale-correction-summary dd').allTextContents(),
+          ['Tea & dessert', '2', c.t('operationalReports.value.duplicate-sale'), body])
+        check(await confirm.isEnabled(), true)
+        check(await panel.locator('.closed-sale-correction-review').evaluate(el => el.scrollWidth <= el.clientWidth + 1), true)
+        if (language === 'az' && width === 390 && theme === 'dark') {
+          await panel.screenshot({ path: path.join(output, 'correction-form-mobile-review.png') }); shots++
+        }
+        await panel.getByRole('button', { name: c.t('saleCorrection.back'), exact: true }).click()
+        check(await panel.locator('select').first().evaluate(el => document.activeElement === el), true)
+        check(await reason.inputValue(), body)
+        check(await quantity.inputValue(), '2')
+        check(await mode.inputValue(), 'duplicate-sale')
+      }
+    }
+    check(c.state.requests.filter(row => row.method === 'POST' && row.path.endsWith('/closed-sale-corrections')).length, 0)
+    await c.close()
+  }
+}
+async function monthlyChart() {
+  const names = {
+    az: 'Yanvar Fevral Mart Aprel May İyun İyul Avqust Sentyabr Oktyabr Noyabr Dekabr',
+    en: 'January February March April May June July August September October November December',
+    ru: 'Январь Февраль Март Апрель Май Июнь Июль Август Сентябрь Октябрь Ноябрь Декабрь',
+  }
+  const amounts = [3480, 5650, 0, 6980, 6230, -1360, 8240, 7620, null, 9340, 8640, 10840]
+  for (const language of Object.keys(names)) {
+    const c = await setup(2, language, false, state => {
+      state.chartMonths = amounts.map((amount, i) => ({ month: i + 1, amount,
+        quantity: amount === null || amount < 0 ? null : i === 2 ? 0 : i + 1, incomplete: i === 8 || i === 10 }))
+    }, language === 'az')
+    await choose(c, 'sales')
+    const chart = c.page.locator('.finance-months')
+    check(await chart.count(), 0, 'Monthly chart is not shown for the daily report')
+    const year = c.page.locator('.role-dashboard-toolbar fieldset').first().getByRole('button').nth(periods.indexOf('year'))
+    await c.page.emulateMedia({ reducedMotion: 'no-preference' })
+    await year.click()
+    await chart.waitFor()
+    const month = n => chart.locator(`button[data-month="${n}"]`)
+    const reading = chart.locator('.finance-months-reading:visible')
+    const currency = reading.locator('[data-month-detail="amount"]')
+    check(await chart.locator('.finance-months-name').allTextContents(), names[language].split(' '))
+    check(await chart.getByRole('group').count(), 4)
+    check(await month(12).getAttribute('aria-pressed'), 'true')
+    check(await chart.locator('.finance-months-grid [data-zero]').evaluateAll(lines => new Set(lines.map(line => line.style.getPropertyValue('--tick'))).size), 1)
+    const stem = month(6).locator('.finance-months-stem')
+    const point = month(6).locator('.finance-months-point')
+    check(await stem.evaluate(el => { const css = getComputedStyle(el); return [css.animationName, css.animationIterationCount, css.animationDelay, css.transformOrigin.split(' ')[1]] }),
+      ['finance-months-stem-in', '1', '0.12s', '0px'])
+    check(await point.evaluate(el => getComputedStyle(el).animationName), 'finance-months-point-in')
+    check(await chart.locator('.finance-months-highlight').evaluate(el => getComputedStyle(el).transitionDuration), '0.25s')
+    await c.page.emulateMedia({ reducedMotion: 'reduce' })
+    check(await stem.evaluate(el => getComputedStyle(el).animationName), 'none')
+    check(await point.evaluate(el => getComputedStyle(el).animationName), 'none')
+    check(await chart.locator('.finance-months-highlight').evaluate(el => getComputedStyle(el).transitionDuration), '0s')
+    await month(6).focus()
+    await month(6).press('Enter')
+    check(await month(6).getAttribute('aria-pressed'), 'true')
+    check(await month(6).evaluate(el => el.matches(':focus-visible') && getComputedStyle(el).outlineStyle === 'solid'), true)
+    check(await currency.getAttribute('data-negative'), 'true')
+    check((await currency.textContent()).includes('1360') || /1\D360/.test(await currency.textContent()), true)
+    check(await reading.locator('[data-month-detail="quantity"]').count(), 0)
+    await month(3).click()
+    check(await month(3).getAttribute('data-state'), 'zero')
+    check(await month(3).locator('.finance-months-stem').count(), 0)
+    check(await reading.locator('[data-month-detail="quantity"]').textContent(), '0')
+    await month(9).click()
+    check(await month(9).getAttribute('data-state'), 'missing')
+    check(await month(9).getAttribute('aria-label').then(label => label.includes(c.t('paymentsReports.incomplete'))), true)
+    check(await currency.textContent(), c.t('paymentsReports.incomplete'))
+    await month(11).click()
+    check(await reading.locator('small').textContent(), c.t('paymentsReports.incomplete'))
+    for (const width of [1440, 390, 320]) {
+      await c.page.setViewportSize({ width, height: 900 })
+      for (const theme of ['light', 'dark']) {
+        await c.page.evaluate(theme => document.documentElement.dataset.theme = theme, theme)
+        if (language === 'az' && width < 1440) await month(6).tap()
+        else await month(width === 1440 ? 12 : 6).click()
+        check(await reading.count(), 1)
+        check(await chart.locator('.finance-months-quarter-detail:visible').count(), width === 1440 ? 0 : 1)
+        const geometry = await chart.evaluate(el => {
+          const labels = [...el.querySelectorAll('.finance-months-name')]
+          return {
+            fits: el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth + 1,
+            readable: labels.every(label => label.scrollWidth <= label.clientWidth + 1 && label.scrollHeight <= label.clientHeight + 1),
+            targets: labels.every(label => label.parentElement.getBoundingClientRect().width >= 44),
+            columns: new Set([...el.querySelectorAll('.finance-months-quarter')].map(quarter => Math.round(quarter.getBoundingClientRect().left))).size,
+          }
+        })
+        check(geometry, { fits: true, readable: true, targets: true, columns: width === 1440 ? 4 : 1 }, `${language}/${width}/${theme}`)
+        if (width < 1440) check(await chart.locator('.finance-months-quarter[data-active] [data-month-detail="name"]').textContent(), names[language].split(' ')[5])
+        if (language === 'az' && (width === 1440 || width === 390) && theme === (width === 1440 ? 'light' : 'dark')) {
+          await chart.screenshot({ path: path.join(output, `months-${width}-${theme}.png`), animations: 'disabled' }); shots++
+        }
+      }
+    }
+    check(c.state.requests.filter(req => req.method === 'GET' && req.query.kind === 'sales' && req.query.period === 'year').length, 1,
+      'Month selection does not refetch the report')
+    await c.close()
+  }
+}
 try {
   const focused = process.env.REPORTS_160_PAYMENT_FILTER_ONLY === '1'
-  if (focused) await correctionFilterFollowup()
-  else await existingReports()
+  if (process.env.REPORTS_160_MONTHS_ONLY === '1') await monthlyChart()
+  else if (focused) await correctionFilterFollowup()
+  else { await correctionFormLayout(); await existingReports() }
   fs.writeFileSync(path.join(output, 'result.json'), JSON.stringify({ passed: true, checks, screenshots: shots, focused, boundary: 'compiled real application; synthetic API/auth/financial data; no real SQL or financial writes' }, null, 2))
   console.log(`PASS ${checks} #160 built-app mocked browser checks / ${shots} screenshots; no real SQL/auth/payment write claim`)
 } catch (error) { if (active) { await active.shot('failure').catch(() => {}); console.error((await active.page.locator('body').innerText()).slice(-6000)) }; throw error }

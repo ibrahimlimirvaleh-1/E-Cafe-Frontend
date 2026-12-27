@@ -1,9 +1,77 @@
-.closed-sale-correction { margin-top: 16px; }
-.closed-sale-correction fieldset { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 12px; padding: 0; border: 0; min-width: 0; }
-.closed-sale-correction label { display: grid; align-content: start; gap: 6px; min-width: 0; }
-.closed-sale-correction label > :is(input, select) { width: 100%; min-width: 0; min-height: 44px; }
-.closed-sale-correction-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.closed-sale-correction-actions button { min-height: 44px; max-width: 100%; white-space: normal; }
+.closed-sale-correction {
+  --correction-padding: 16px;
+  --correction-muted: var(--on-surface-variant);
+  --correction-border: var(--outline-variant);
+  --correction-inset: var(--surface-low);
+  container-type: inline-size;
+  min-width: 0;
+  margin-top: 16px;
+  border: 1px solid var(--correction-border);
+  border-radius: 8px;
+  background: var(--surface-lowest);
+  color: var(--on-surface);
+}
+.closed-sale-correction-heading {
+  display: flex; align-items: center; gap: 10px;
+  padding: 14px var(--correction-padding);
+  border-bottom: 1px solid var(--correction-border);
+}
+.closed-sale-correction-heading > span {
+  display: grid; place-items: center; flex: 0 0 36px; height: 36px;
+  border-radius: 8px; background: var(--warning-bg); color: var(--secondary);
+}
+.closed-sale-correction .closed-sale-correction-heading h2 { margin: 0; font-size: 16px; line-height: 1.35; overflow-wrap: anywhere; }
+.closed-sale-correction form { margin: 0; }
+.closed-sale-correction fieldset {
+  display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, .95fr) minmax(0, 1.5fr);
+  gap: 12px; margin: 0; padding: var(--correction-padding); border: 0; min-width: 0;
+}
+.closed-sale-correction label {
+  display: grid; grid-template-rows: subgrid; grid-row: span 3;
+  gap: 5px; min-width: 0; font-size: 13px; font-weight: 600; overflow-wrap: anywhere;
+}
+.closed-sale-correction label > :is(input, select) {
+  width: 100%; min-width: 0; height: 44px; margin: 0; padding: 0 10px;
+  border: 1px solid var(--outline); border-radius: 7px; background: var(--surface-lowest);
+  color: var(--on-surface); font: inherit; font-size: 16px; font-weight: 400;
+}
+.closed-sale-correction label small { color: var(--correction-muted); font-weight: 400; }
+.closed-sale-correction .closed-sale-correction-reason { grid-column: 1 / -1; }
+.closed-sale-correction-actions {
+  display: flex; justify-content: end; flex-wrap: wrap; gap: 8px;
+  padding: 10px var(--correction-padding); border-top: 1px solid var(--correction-border);
+  border-radius: 0 0 7px 7px; background: var(--correction-inset);
+}
+.closed-sale-correction-actions button { min-height: 44px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; gap: 8px; }
+.closed-sale-correction-actions button > svg { flex: none; }
+.closed-sale-correction-actions .ui-button-primary { background: var(--on-surface); color: var(--surface-lowest); border-color: var(--on-surface); }
+.closed-sale-correction-actions .ui-button-secondary { border-color: var(--outline); background: var(--surface-lowest); }
+.closed-sale-correction-actions button:not(:disabled):hover { box-shadow: inset 0 0 0 1px currentColor; }
+.closed-sale-correction :is(button, select, input, h3):focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
+.closed-sale-correction-status, .closed-sale-correction-review, .closed-sale-correction-receipt { padding: var(--correction-padding); }
+.closed-sale-correction-review h3 { margin: 0 0 12px; font-size: 14px; }
+.closed-sale-correction-summary {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 16px;
+  margin: 0; padding: 12px; border: 1px solid var(--correction-border); border-radius: 7px;
+  background: var(--correction-inset);
+}
+.closed-sale-correction-summary dt { color: var(--correction-muted); font-size: 12px; }
+.closed-sale-correction-summary dd { margin: 4px 0 0; font-size: 14px; font-weight: 600; }
+.closed-sale-correction-summary :is(dt, dd) { overflow-wrap: anywhere; }
+.closed-sale-correction-notice {
+  display: flex; align-items: start; gap: 8px; margin: 10px 0 0; padding: 10px;
+  border-radius: 7px; background: var(--warning-bg); color: var(--secondary);
+  font-size: 13px; line-height: 1.5;
+}
+.closed-sale-correction-notice svg { flex: none; margin-top: 2px; }
 .closed-sale-correction-receipt > span { margin-inline-start: 12px; }
 .closed-sale-correction-receipt dl { display: flex; flex-wrap: wrap; gap: 12px 22px; }
 .closed-sale-correction-receipt dd { margin: 4px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+@container (max-width: 480px) {
+  .closed-sale-correction fieldset { grid-template-columns: minmax(0, 1fr); }
+  .closed-sale-correction label { grid-template-rows: auto; grid-row: auto; }
+  .closed-sale-correction-actions { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .closed-sale-correction-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .closed-sale-correction-summary-kind { grid-column: 1 / -1; }
+}
