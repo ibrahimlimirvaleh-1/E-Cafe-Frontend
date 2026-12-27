@@ -10,8 +10,8 @@ const catalogs = Object.fromEntries(['az', 'en', 'ru'].map(l => [l, JSON.parse(f
 let checks = 0, screenshots = 0
 const check = (a, b, m) => { assert.deepEqual(a, b, m); checks++ }, defer = () => { let resolve; const promise = new Promise(r => resolve = r); return { promise, resolve } }
 const time = '2026-12-13T18:00:00+04:00', url = '/restaurants/1/menu?' + new URLSearchParams({ tableId: '7', peopleCount: '2', reservedAt: time })
-async function fixture({ language = 'az', ready = true, enabled = true, free = false, missingMenu = false } = {}) {
-  const state = { user: '42', ready, enabled, deposit: 0, saved: null, canonical: null, posts: [], errors: [], loss: '', lookupStatus: 0, reject: '', badReceipt: false, badMoney: false, snapshotStatus: 0, hold: null }
+async function fixture({ language = 'az', ready = true, enabled = true, free = false, missingMenu = false, seatingDeadline = null } = {}) {
+  const state = { user: '42', ready, enabled, deposit: 0, seatingDeadline, saved: null, canonical: null, posts: [], errors: [], loss: '', lookupStatus: 0, reject: '', badReceipt: false, badMoney: false, snapshotStatus: 0, hold: null }
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' })
   const json = (r, data) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ data }) }), error = (r, status, code) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ code, message: 'Synthetic' }) })
   const profile = () => ({ userId: state.user, name: 'QA', surname: state.user, roleId: 5, restaurantId: null, isActive: true, profiles: [], permissions: [] })
@@ -34,7 +34,7 @@ async function fixture({ language = 'az', ready = true, enabled = true, free = f
     if (p.endsWith('/unread-count')) return json(r, { count: 0 })
     if (p.endsWith('/reservation-preselection')) return json(r, { restaurantId: 1, enabled: state.enabled && state.ready, ready: state.ready, canCreateSelection: state.enabled && state.ready, existingSelectionSupported: state.ready, unavailableReasonCode: state.ready ? null : 'PreselectionFlowNotReady' })
     if (p.endsWith('/restaurants/1/menu')) return json(r, [{ id: 1, name: 'Meals', items: [{ id: 1, name: 'Meal', basePrice: free ? 0 : 3, fileUrl: null, description: 'Local' }, { id: 2, name: 'Soup', basePrice: 2, fileUrl: null }] }])
-    if (p.endsWith('/tables/availability')) return json(r, { reservedAt: time, restaurantTimeZone: 'Asia/Baku', isRestaurantOpen: true, isReservationArrivalAllowed: true, hasAvailableTable: true, depositAmount: state.deposit, tables: [{ id: 7, name: 'Table 7', capacity: 4, isAvailable: true, mustVacateAt: null }] })
+    if (p.endsWith('/tables/availability')) return json(r, { reservedAt: time, restaurantTimeZone: 'Asia/Baku', isRestaurantOpen: true, isReservationArrivalAllowed: true, hasAvailableTable: true, depositAmount: state.deposit, tables: [{ id: 7, name: 'Table 7', capacity: 4, isAvailable: true, mustVacateAt: state.seatingDeadline }] })
     if (p === '/api/v1/restaurants/1/reservations' && req.method() === 'POST') {
       const body = req.postDataJSON(); state.posts.push(body)
       if (state.hold) { const h = state.hold; state.hold = null; h.started.resolve(); await h.release.promise }
@@ -133,6 +133,27 @@ try {
   }
   {
     const f = await fixture(); await draft(f); await review(f); f.state.deposit = 10; await f.page.getByRole('button', { name: f.tr('save'), exact: true }).click(); await f.page.getByText(f.tr('termsChanged'), { exact: true }).waitFor(); check(f.state.posts.length, 0); await f.close()
+  }
+  for (const change of ['same-instant', 'shortened']) {
+    const f = await fixture({ seatingDeadline: '2026-12-13T15:00:00Z' })
+    await draft(f); await review(f)
+    const consent = f.page.locator('.selection-limited-consent'), save = f.page.getByRole('button', { name: f.tr('save'), exact: true })
+    await consent.locator('input').check()
+    f.state.seatingDeadline = change === 'same-instant' ? '2026-12-13T19:00:00+04:00' : '2026-12-13T14:30:00Z'
+    await save.click()
+    if (change === 'shortened') {
+      await f.page.getByText(f.tr('termsChanged'), { exact: true }).waitFor()
+      check(f.state.posts.length, 0, 'Product selection does not write with old seating terms')
+      await review(f)
+      check((await consent.innerText()).includes('18:30'), true)
+      check(await consent.locator('input').isChecked(), false)
+      check(await save.isDisabled(), true)
+      await consent.locator('input').check()
+      await save.click()
+    }
+    await f.page.waitForURL('**/confirmation?reservationId=208')
+    check(f.state.posts.map(r => r.acceptsLimitedSeating), [true])
+    await f.close()
   }
   for (const options of [{ ready: false }, { enabled: false }]) { const f = await fixture(options); check(await f.page.locator('.selection-product-choice button,textarea').count(), 0); check(f.state.posts.length, 0); await f.close() }
   {

@@ -4,16 +4,7 @@ import { Check, CircleAlert, Clock3, ShieldCheck, Store, UserRound } from 'lucid
 import type { ReservationHistoryItem } from '../../shared/api/ecafeApi'
 import { formatReservationDateTime } from '../../shared/lib/dateFormatting'
 import { getReservationStatusPresentation } from '../../shared/lib/reservationStatus'
-
-type ReservationHistoryTimelineProps = {
-  items: ReservationHistoryItem[]
-  viewer?: 'customer' | 'manager'
-  currentStatus?: string
-  arrivedAt?: string | null
-  seatedAt?: string | null
-  requiresReceptionReview?: boolean
-  timeZone?: string
-}
+import type { ReservationHistoryTimelineProps } from './types/ReservationHistoryTimelineProps'
 
 type TimelineEvent =
   | { kind: 'status'; item: ReservationHistoryItem; changedAt: string }
@@ -87,7 +78,7 @@ function eventLabel(item: ReservationHistoryItem) {
   return getReservationStatusPresentation(item.toStatus).label
 }
 
-export function ReservationHistoryTimeline({ items, viewer = 'customer', currentStatus, arrivedAt, seatedAt, requiresReceptionReview, timeZone }: ReservationHistoryTimelineProps) {
+export function ReservationHistoryTimeline({ items, viewer = 'customer', currentStatus, arrivedAt, seatedAt, requiresReceptionReview, timeZone, showHeading = true }: ReservationHistoryTimelineProps) {
   useTranslation()
   const events: TimelineEvent[] = items.map((item) => ({ kind: 'status', item, changedAt: item.changedAt }))
   if (arrivedAt && (!seatedAt || new Date(arrivedAt).getTime() !== new Date(seatedAt).getTime())) {
@@ -99,13 +90,13 @@ export function ReservationHistoryTimeline({ items, viewer = 'customer', current
 
   return (
     <section className="reservation-history-panel" aria-label={i18n.t('ui.features.reservations.reservation_history_timeline.rezervasiya_tarixcesi_9a2c1c')}>
-      <div className="reservation-history-heading">
+      {showHeading ? <div className="reservation-history-heading">
         <Clock3 size={19} aria-hidden="true" />
         <div>
           <span className="section-eyebrow">{i18n.t('ui.features.reservations.reservation_history_timeline.proses_329cb5')}</span>
           <h2>{i18n.t('ui.features.reservations.reservation_history_timeline.rezervasiya_tarixcesi_9a2c1c')}</h2>
         </div>
-      </div>
+      </div> : null}
 
       {viewer === 'manager' && lastEvent ? (
         <div className="reservation-history-summary">

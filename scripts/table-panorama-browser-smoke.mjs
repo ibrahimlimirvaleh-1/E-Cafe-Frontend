@@ -177,7 +177,11 @@ try {
     const c = await setup(); await c.open('/restaurants/1/tables?reservedAt=2027-01-10T14%3A00%3A00Z&peopleCount=2'); await c.page.locator('.reservation-table-card').first().waitFor()
     check(await c.page.locator('button button').count() === 0, 'Reservation cards contain no nested buttons'); const url = c.page.url(), initial = writes(c).length
     await view(c); await c.page.keyboard.press('Escape'); check(c.page.url() === url && writes(c).length === initial, '360 view preserves date/guest URL and sends no booking write')
-    check(await c.page.locator('.reservation-preorder-dialog').count() === 0, 'View never opens product selection'); await c.page.locator('.reservation-table-card-action').first().click(); await c.page.locator('.reservation-preorder-dialog').waitFor(); check(true, 'Separate selection button still opens existing preselection'); await c.close()
+    check(await c.page.locator('.reservation-booking-review').count() === 0, 'View never selects the table')
+    await c.page.locator('.reservation-table-card-action').first().click()
+    await c.page.locator('.reservation-booking-review').waitFor()
+    check(await c.page.getByRole('dialog').count() === 0, 'Separate selection button opens the inline booking review')
+    await c.close()
   }
   {
     const c = await setup(); const held = c.hold((p, m) => m === 'GET' && /\/panorama\/1$/.test(p)); await c.open(); await (await entry(c)).click(); await held.started; await c.go('/restaurants/2'); held.releaseResolve(); await c.page.getByRole('heading', { name: 'Synthetic restaurant', exact: true }).waitFor(); check(await c.page.locator('.table-panorama-dialog').count() === 0, 'Context change closes loading viewer'); check(await c.page.evaluate(() => window.__blobURLs.size) === 0, 'Late old context does not create Blob URL'); await c.close()

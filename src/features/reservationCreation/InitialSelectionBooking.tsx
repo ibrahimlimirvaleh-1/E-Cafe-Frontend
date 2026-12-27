@@ -7,6 +7,7 @@ import { ecafeApi } from '../../shared/api/ecafeApi'
 import { useWorkspaceOrderRead } from '../workspaceOrders/useWorkspaceOrderRead'
 import { preselectionApi } from '../preselection/preselectionApi'
 import { isAvailabilityBookable, getAvailabilityMessage } from '../menu/reservationAvailability'
+import { parseSeatingDeadline } from '../menu/reservationLocalTime'
 import { ReservationStepper } from '../menu/ReservationStepper'
 import { ReservationBookingFacts } from '../menu/ReservationBookingFacts'
 import { SelectionRows } from '../reservationSelection/SelectionRows'
@@ -30,7 +31,7 @@ export function InitialSelectionBooking({ scope }: InitialSelectionBookingProps)
   const draftKey = initialSelectionKey(scope) + ':' + scope.sessionId + ':draft'
   const [initial] = useState(() => { try { const raw = sessionStorage.getItem(draftKey); return { items: raw === null ? [] : parseInitialDraftItems(JSON.parse(raw)), error: false } } catch { return { items: [], error: true } } })
   const [draft, setDraft] = useState<SelectionDraftLine[]>(initial.items), [storageError, setStorageError] = useState(initial.error), [revision, setRevision] = useState(0), [category, setCategory] = useState('all')
-  const [review, setReview] = useState(false), [limitedAccepted, setLimitedAccepted] = useState(false), [reviewMeta, setReviewMeta] = useState<{ deposit: number; deadline: string | null } | null>(null)
+  const [review, setReview] = useState(false), [limitedAccepted, setLimitedAccepted] = useState(false), [reviewMeta, setReviewMeta] = useState<{ deposit: number; deadline: number | null } | null>(null)
   const [checking, setChecking] = useState(false), [pageError, setPageError] = useState('')
   const mounted = useRef(false), checkOwner = useRef<symbol | null>(null), checkAbort = useRef<AbortController | null>(null), reviewHeading = useRef<HTMLHeadingElement>(null)
   const root = useRef<HTMLElement>(null), wasReview = useRef(false)
@@ -45,7 +46,8 @@ export function InitialSelectionBooking({ scope }: InitialSelectionBookingProps)
   const items = menu.data || [], missing = draft.filter(l => !items.some(item => item.itemId === l.itemId)), total = draft.reduce((sum, l) => sum + (items.find(item => item.itemId === l.itemId)?.price || 0) * l.quantity, 0)
   const busy = checking || creation.busy, locked = busy || creation.phase !== 'idle'
   const table = tables.data?.tables.find(item => item.id === String(scope.tableId)), deposit = tables.data?.depositAmount
-  const metadata = typeof deposit === 'number' && Number.isFinite(deposit) && deposit >= 0 && table && table.status === 'Available' && table.capacity >= scope.peopleCount && isAvailabilityBookable(tables.data!) ? { deposit, deadline: table.mustVacateAt || null } : null
+  const deadline = parseSeatingDeadline(table?.mustVacateAt)
+  const metadata = typeof deposit === 'number' && Number.isFinite(deposit) && deposit >= 0 && table && table.status === 'Available' && table.capacity >= scope.peopleCount && isAvailabilityBookable(tables.data!) && deadline !== undefined ? { deposit, deadline } : null
   const categories = [...new Map(items.map(item => [item.categoryId, { id: item.categoryId, name: item.categoryName }])).values()]
   const canReview = allowed && !menu.error && !menu.loading && !menu.refreshing && metadata && !tables.error && !tables.loading && !tables.refreshing && !missing.length && draft.length > 0 && !storageError && !locked
   function change(value: SelectionDraftLine[]) {
@@ -57,24 +59,26 @@ export function InitialSelectionBooking({ scope }: InitialSelectionBookingProps)
     try { const next = draft.filter(d => d.itemId !== itemId); sessionStorage.setItem(draftKey, JSON.stringify(next)); setDraft(next); setStorageError(false); setReview(false) } catch { setStorageError(true) }
   }
   async function confirm() {
-    if (!canReview || !review || !reviewMeta || reviewMeta.deadline && !limitedAccepted || checkOwner.current) return
+    if (!canReview || !review || !reviewMeta || (reviewMeta.deadline !== null && !limitedAccepted) || checkOwner.current) return
     const owner = Symbol(), controller = new AbortController(); checkOwner.current = owner; checkAbort.current = controller; setChecking(true); setPageError('')
     const active = () => current() && checkOwner.current === owner && !controller.signal.aborted
     try {
       const cap = await preselectionApi.availability(scope.restaurantId, controller.signal)
       if (!active()) return
       if (!cap.canCreateSelection || !cap.enabled || !cap.ready) { setRevision(v => v + 1); setReview(false); setPageError(tr('disabled')); return }
-      const availability: TableAvailabilityResponse = await ecafeApi.tables.checkAvailability(String(scope.restaurantId), scope.reservedAt)
+      const availability: TableAvailabilityResponse = await ecafeApi.tables.checkAvailability(String(scope.restaurantId), scope.reservedAt, controller.signal)
       if (!active()) return
       const fresh = availability.tables.find(item => item.id === String(scope.tableId))
-      if (!isAvailabilityBookable(availability) || !fresh || fresh.status !== 'Available' || fresh.capacity < scope.peopleCount || availability.depositAmount === undefined) { setReview(false); setRevision(v => v + 1); setPageError(isAvailabilityBookable(availability) ? tr('invalidBooking') : getAvailabilityMessage(availability)); return }
-      if (availability.depositAmount !== reviewMeta.deposit || (fresh.mustVacateAt || null) !== reviewMeta.deadline) { setReview(false); setLimitedAccepted(false); setRevision(v => v + 1); setPageError(tr('termsChanged')); return }
-      creation.create({ tableId: scope.tableId, reservedAt: scope.reservedAt, peopleCount: scope.peopleCount, note: null, acceptsLimitedSeating: Boolean(reviewMeta.deadline && limitedAccepted), expectedDepositAmount: reviewMeta.deposit, preselectionItems: draft })
+      const freshDeadline = parseSeatingDeadline(fresh?.mustVacateAt)
+      if (!isAvailabilityBookable(availability) || !fresh || fresh.status !== 'Available' || fresh.capacity < scope.peopleCount || availability.depositAmount === undefined || freshDeadline === undefined) { setReview(false); setRevision(v => v + 1); setPageError(isAvailabilityBookable(availability) ? tr('invalidBooking') : getAvailabilityMessage(availability)); return }
+      if (availability.depositAmount !== reviewMeta.deposit || freshDeadline !== reviewMeta.deadline) { setReview(false); setLimitedAccepted(false); setRevision(v => v + 1); setPageError(tr('termsChanged')); return }
+      creation.create({ tableId: scope.tableId, reservedAt: scope.reservedAt, peopleCount: scope.peopleCount, note: null, acceptsLimitedSeating: reviewMeta.deadline !== null && limitedAccepted, expectedDepositAmount: reviewMeta.deposit, preselectionItems: draft })
     } catch { if (active()) setPageError(tr('failed')) }
     finally { if (checkOwner.current === owner) { checkOwner.current = null; checkAbort.current = null; if (current()) setChecking(false) } }
   }
   const back = new URLSearchParams({ reservedAt: scope.reservedAt, peopleCount: String(scope.peopleCount), tableId: String(scope.tableId) })
   const lines = draft.flatMap(l => { const item = items.find(i => i.itemId === l.itemId); return item ? [{ ...l, name: item.name, initialUnitPrice: item.price, excluded: false, lineAmount: item.price * l.quantity }] : [] })
+  const limitedDeadline = reviewMeta?.deadline ?? null
   return <main ref={root} className="page reservation-menu-page reservation-selection-create" onKeyDown={event => { if (event.key === 'Escape' && review && !busy && creation.phase === 'idle') { event.preventDefault(); setReview(false) } }}>
     <Link className="preselection-back" to={`/restaurants/${scope.restaurantId}/tables?${back}`}><ArrowLeft size={16} />{t('ui.preselection.backToTables')}</Link>
     <ReservationStepper activeStep={3} />
@@ -87,7 +91,7 @@ export function InitialSelectionBooking({ scope }: InitialSelectionBookingProps)
     {creation.phase === 'unknown' ? <StatusMessage tone="warning" autoHideMs={false} dismissible={false}><p>{tr(busy ? 'saving' : 'unknown')}</p>{!busy ? <div className="selection-actions"><Button type="button" variant="secondary" onClick={creation.check}>{tr('check')}</Button>{creation.canRetry ? <Button type="button" onClick={creation.retry}>{tr('retry')}</Button> : null}</div> : null}</StatusMessage> : null}
     {menu.loading ? <p role="status">{tr('loading')}</p> : null}
     <div className="selection-create-layout"><section>
-      {review ? <section className="selection-create-review"><h2 ref={reviewHeading} tabIndex={-1}>{tr('review')}</h2><SelectionRows lines={lines} /><p className="selection-hint">{tr('priceHint')}</p>{reviewMeta?.deadline ? <label className="selection-limited-consent"><input type="checkbox" checked={limitedAccepted} disabled={locked} onChange={event => setLimitedAccepted(event.target.checked)} /><span>{t('ui.reservationCreate.limitedUntil', { time: formatReservationDateTime(reviewMeta.deadline, tables.data?.restaurantTimeZone) })}</span></label> : null}<div className="selection-actions"><Button type="button" variant="secondary" disabled={locked} onClick={() => setReview(false)}>{tr('back')}</Button><Button type="button" disabled={!canReview || Boolean(reviewMeta?.deadline && !limitedAccepted)} onClick={() => void confirm()}><Check size={16} />{tr(busy ? 'saving' : 'save')}</Button></div></section> : <><div className="category-tabs"><button type="button" className={category === 'all' ? 'active' : ''} onClick={() => setCategory('all')}>{t('ui.pages.customer.menu_selection_page.hamisi_fba8f8')}</button>{categories.map(c => <button key={c.id} type="button" className={category === c.id ? 'active' : ''} onClick={() => setCategory(c.id)}>{c.name}</button>)}</div><SelectionProductPicker items={items.filter(item => category === 'all' || item.categoryId === category)} draft={draft} readOnly={!allowed} disabled={locked} maxNoteLength={selectionNoteLimit} onChange={change} />{missing.map(l => <div className="selection-create-missing" key={l.itemId}><span>#{l.itemId} · {tr('unavailable')}</span><Button type="button" variant="secondary" disabled={locked} onClick={() => removeMissing(l.itemId)}>{tr('remove')}</Button></div>)}</>}
+      {review ? <section className="selection-create-review"><h2 ref={reviewHeading} tabIndex={-1}>{tr('review')}</h2><SelectionRows lines={lines} /><p className="selection-hint">{tr('priceHint')}</p>{limitedDeadline !== null ? <label className="selection-limited-consent"><input type="checkbox" checked={limitedAccepted} disabled={locked} onChange={event => setLimitedAccepted(event.target.checked)} /><span>{t('ui.reservationCreate.limitedUntil', { time: formatReservationDateTime(new Date(limitedDeadline).toISOString(), tables.data?.restaurantTimeZone) })}</span></label> : null}<div className="selection-actions"><Button type="button" variant="secondary" disabled={locked} onClick={() => setReview(false)}>{tr('back')}</Button><Button type="button" disabled={!canReview || (limitedDeadline !== null && !limitedAccepted)} onClick={() => void confirm()}><Check size={16} />{tr(busy ? 'saving' : 'save')}</Button></div></section> : <><div className="category-tabs"><button type="button" className={category === 'all' ? 'active' : ''} onClick={() => setCategory('all')}>{t('ui.pages.customer.menu_selection_page.hamisi_fba8f8')}</button>{categories.map(c => <button key={c.id} type="button" className={category === c.id ? 'active' : ''} onClick={() => setCategory(c.id)}>{c.name}</button>)}</div><SelectionProductPicker items={items.filter(item => category === 'all' || item.categoryId === category)} draft={draft} readOnly={!allowed} disabled={locked} maxNoteLength={selectionNoteLimit} onChange={change} />{missing.map(l => <div className="selection-create-missing" key={l.itemId}><span>#{l.itemId} · {tr('unavailable')}</span><Button type="button" variant="secondary" disabled={locked} onClick={() => removeMissing(l.itemId)}>{tr('remove')}</Button></div>)}</>}
     </section><aside className="selection-create-summary"><h2>{tr('summary')}</h2>
       <ReservationBookingFacts reservedAt={scope.reservedAt} timeZone={tables.data?.restaurantTimeZone} peopleCount={scope.peopleCount}
         tableName={table ? table.name || table.number : undefined} depositAmount={!tables.error && !tables.loading && !tables.refreshing ? metadata?.deposit : undefined} />
