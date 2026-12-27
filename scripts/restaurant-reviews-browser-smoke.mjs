@@ -96,7 +96,93 @@ try {
     check(writeCalls(f).length, 0, 'Read reconciliation never submits a mutation')
     await f.close()
   }
-  for (const target of ['299', '298', '297']) {
+  {
+    const f = await fixture({ prepare: state => { state.visits.find(visit => visit.visitId === 299).visitId = 301 } }), p = f.page
+    const write = p.getByRole('button', { name: f.tr('write'), exact: true })
+    await write.waitFor()
+    const picker = p.locator('.reviews-visit-panel select')
+    check(await picker.inputValue(), '300', 'The newest open account is skipped; the completed visit on the same day is selected')
+    check(await picker.locator('option').evaluateAll(options => options.map(option => option.value)), ['300', '298', '297'])
+    await write.click()
+    check(await p.locator('.review-dialog select option[value="301"]').count(), 0, 'The composer also excludes open accounts')
+    check(writeCalls(f).length, 0)
+    await f.close()
+  }
+  {
+    const f = await fixture({ prepare: state => { state.visits = state.visits.filter(visit => visit.visitId === 299) } }), p = f.page
+    const write = p.getByRole('button', { name: f.tr('write'), exact: true })
+    await p.getByText(f.tr('eligibility.AccountOpen'), { exact: true }).waitFor()
+    check(await p.locator('.reviews-visit-panel select').count(), 0, 'A customer with only an open account has no picker')
+    check(await write.count(), 0)
+    Object.assign(f.state.visits[0], { closedAt: reviewTime, eligibilityCode: 'Eligible', canCreate: true })
+    await p.evaluate(() => dispatchEvent(new Event('focus')))
+    await write.waitFor()
+    check(await p.locator('.reviews-visit-panel select').inputValue(), '299', 'The visit becomes selectable after the account closes and the data refreshes')
+    check(writeCalls(f).length, 0)
+    await f.close()
+  }
+  {
+    const f = await fixture({ prepare: state => {
+      const openVisit = state.visits.find(visit => visit.visitId === 299)
+      state.visits = [...Array.from({ length: 20 }, (_, index) => ({ ...openVisit, visitId: 301 + index })), state.visits[0]]
+    } }), p = f.page
+    await p.getByText(f.tr('eligibility.AccountOpen'), { exact: true }).waitFor()
+    check(await p.locator('.reviews-visit-panel select').count(), 0)
+    await p.getByRole('button', { name: f.tr('moreVisits'), exact: true }).click()
+    await p.getByRole('button', { name: f.tr('write'), exact: true }).waitFor()
+    check(await p.locator('.reviews-visit-panel select').inputValue(), '300', 'A completed visit can still be found on the next page')
+    check(f.state.reviewCalls.some(request => request.query === '?beforeVisitId=301'), true)
+    check(writeCalls(f).length, 0)
+    await f.close()
+  }
+  {
+    const f = await fixture({ prepare: state => {
+      const openVisit = state.visits.find(visit => visit.visitId === 299)
+      state.visits = [...Array.from({ length: 20 }, (_, index) => ({ ...openVisit, visitId: 301 + index })), state.visits[0]]
+    } }), p = f.page
+    try {
+      const picker = p.locator('.reviews-visit-panel select')
+      const more = p.getByRole('button', { name: f.tr('moreVisits'), exact: true })
+      const write = p.getByRole('button', { name: f.tr('write'), exact: true })
+      const openAccount = p.getByText(f.tr('eligibility.AccountOpen'), { exact: true })
+      const pagedVisitResponse = response => {
+        const url = new URL(response.url())
+        return url.pathname === '/api/v1/restaurants/1/reviews/me' && url.searchParams.get('beforeVisitId') === '301' && response.ok()
+      }
+      await openAccount.waitFor()
+      await more.click()
+      await write.waitFor()
+      check(await picker.inputValue(), '300')
+
+      const offPageRead = p.waitForResponse(pagedVisitResponse)
+      await p.evaluate(() => dispatchEvent(new Event('focus')))
+      await offPageRead
+      await p.waitForFunction(() => Boolean(document.querySelector('.reviews-visit-panel [data-review-entry="text"]:enabled')))
+      check(await picker.inputValue(), '300', 'The refreshed page keeps the eligible selection outside the first page')
+
+      const visit = f.state.visits.find(row => row.visitId === 300)
+      Object.assign(visit, { closedAt: null, eligibilityCode: 'AccountOpen', canCreate: false })
+      const newPage = p.waitForResponse(pagedVisitResponse)
+      await more.click()
+      const result = await (await newPage).json()
+      check(result.visits.items.find(row => row.visitId === 300).eligibilityCode, 'AccountOpen')
+      await more.waitFor({ state: 'hidden' })
+      check(await picker.count(), 0, 'The new page overrides the cached eligible visit and removes the picker')
+      check(await write.count(), 0, 'An open account cannot leave the old write action active')
+      await openAccount.waitFor()
+      check(writeCalls(f).length, 0)
+
+      Object.assign(visit, { closedAt: reviewTime, eligibilityCode: 'Eligible', canCreate: true })
+      await p.evaluate(() => dispatchEvent(new Event('focus')))
+      await more.click()
+      await write.waitFor()
+      check(await picker.inputValue(), '300', 'The same visit can be selected once the server confirms it closed')
+      check(writeCalls(f).length, 0)
+    } finally {
+      await f.close()
+    }
+  }
+  for (const target of ['298', '297']) {
     const f = await fixture(), p = f.page
     await p.getByRole('button', { name: f.tr('write'), exact: true }).click()
     await chooseRating(p, 3.4); await p.locator('.review-composer textarea').fill('Draft belongs to the previous visit')
@@ -111,7 +197,7 @@ try {
       check(await p.getByRole('slider').inputValue(), '4', 'An existing review requires an explicit edit action with its own rating')
       check(await p.locator('.review-composer textarea').inputValue(), f.state.visits.find(v => v.visitId === 297).review.comment)
     } else {
-      check(await p.getByText(f.tr(target === '299' ? 'eligibility.AccountOpen' : 'eligibility.ServiceNotReceived'), { exact: true }).count(), 1)
+      check(await p.getByText(f.tr('eligibility.ServiceNotReceived'), { exact: true }).count(), 1)
       check(await p.getByRole('button', { name: f.tr('write'), exact: true }).count(), 0, 'Ineligible visits have no create action')
     }
     await f.close()
@@ -146,7 +232,7 @@ try {
     check(created.likeCount, 7); check(created.reply.body, 'Manager retained reply'); check(created.rating, 3.7); check(writeCalls(f)[1].path.endsWith('/' + created.id), true, 'Decimal edit keeps the same review identity')
     await ownAction(f, 'delete'); await p.locator('.reviews-confirm button').first().click()
     await p.getByRole('button', { name: f.tr('write'), exact: true }).waitFor(); check(created.deleted, true)
-    await p.locator('.reviews-visit-panel select').selectOption('299'); await p.getByText(f.tr('eligibility.AccountOpen'), { exact: true }).waitFor()
+    check(await p.locator('.reviews-visit-panel select option[value="299"]').count(), 0, 'Open visits remain hidden after a review mutation refresh')
     check(await p.locator('.review-composer').count(), 0)
     await p.locator('.reviews-visit-panel select').selectOption('298'); await p.getByText(f.tr('eligibility.ServiceNotReceived'), { exact: true }).waitFor()
     await p.locator('.reviews-visit-panel select').selectOption('297'); check(await p.getByRole('button', { name: f.tr('write'), exact: true }).count(), 0)
