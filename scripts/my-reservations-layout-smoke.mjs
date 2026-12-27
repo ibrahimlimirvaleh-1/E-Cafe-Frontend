@@ -9,8 +9,9 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const dist = path.resolve(process.env.RESERVATION_LAYOUT_DIST || 'dist')
 const origin = 'http://ecafe.test'
 const paginationHelpOnly = process.argv.includes('--pagination-help-only')
+const customerHeaderOnly = process.argv.includes('--customer-header-only') || process.argv.includes('--reservation-header-only')
 const token = `header.${Buffer.from(JSON.stringify({ userId: '42', name: 'Test', surname: 'Customer', roleId: '5',
-  ...(paginationHelpOnly ? { sessionId: 'qa-pagination-help', sessionVersion: 1 } : {}) })).toString('base64url')}.signature`
+  ...(paginationHelpOnly || customerHeaderOnly ? { sessionId: 'qa-customer-layout', sessionVersion: 1 } : {}) })).toString('base64url')}.signature`
 const statuses = ['Completed', 'Completed', 'PendingPayment', 'Confirmed', 'Cancelled', 'NoShow', 'Expired', 'PaymentSubmitted', 'AwaitingPaymentInstruction', 'Seated']
 const records = Array.from({ length: 51 }, (_, i) => ({
   id: 109 - i, restaurantId: 1, tableId: i + 1, restaurantName: i === 3 ? 'Dolce Vita Port Baku Neftchilar Avenue Private Dining Restaurant' : 'Dolce Vita Port Baku', tableName: `Masa-${i + 1}`,
@@ -113,9 +114,103 @@ async function verifyPaginationHelp(page, state, language) {
   }
 }
 
+async function verifyCustomerHeader(page, language) {
+  const header = page.locator('.site-topbar')
+  const nav = header.locator('.site-nav')
+  const toggle = header.locator('.booking-nav-toggle')
+  const paths = ['/', '/reservations', '/orders', '/mobile-app']
+  const shots = path.resolve(process.env.CUSTOMER_HEADER_SHOTS || 'dist/customer-header')
+  fs.mkdirSync(shots, { recursive: true })
+  for (const [width, height, theme] of [[1440, 900, 'light'], [320, 760, 'light'], [390, 844, 'light'], [393, 852, 'dark']]) {
+    await page.setViewportSize({ width, height })
+    await page.goto(origin)
+    await nav.waitFor({ state: 'attached' })
+    await page.evaluate(theme => { document.documentElement.dataset.theme = theme }, theme)
+    const mobile = width <= 520
+    const label = `${language}, ${width}px`
+    const collapsedHeight = (await header.boundingBox()).height
+    assert.equal(await nav.isVisible(), !mobile, `${label}: initial customer navigation visibility`)
+    if (mobile) {
+      await page.locator('.restaurant-grid .restaurant-card').first().waitFor()
+      if (language === 'az') await page.screenshot({ path: path.join(shots, `catalog-header-${width}.png`) })
+    }
+    for (const pathname of [...paths.slice(1), paths[0]]) {
+      if (mobile) {
+        assert.equal(await toggle.getAttribute('aria-expanded'), 'false', label)
+        await toggle.press('Enter')
+        await nav.waitFor()
+        assert.equal(await toggle.getAttribute('aria-controls'), await nav.getAttribute('id'))
+        assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), paths)
+        assert.equal(await nav.locator('a').evaluateAll(links => links.every(link => {
+          const rect = link.getBoundingClientRect()
+          return rect.height >= 44 && rect.left >= 0 && rect.right <= innerWidth && link.scrollWidth <= link.clientWidth
+        })), true)
+        await page.keyboard.press('Tab')
+        assert.equal(await nav.locator('a').first().evaluate(link => link === document.activeElement), true)
+        if (language === 'az' && width === 390 && pathname === '/orders') {
+          await header.screenshot({ path: path.join(shots, 'mobile-menu-open-390.png') })
+        }
+      }
+      const link = nav.locator(`a[href="${pathname}"]`)
+      if (mobile) await page.evaluate(pathname => {
+        let expandedOnArrival = false
+        const observer = new MutationObserver(() => {
+          const activeLink = document.querySelector('.site-topbar .site-nav a[aria-current="page"]')
+          const nav = activeLink?.closest('nav')
+          if (activeLink?.pathname === pathname && nav?.getClientRects().length) expandedOnArrival = true
+        })
+        observer.observe(document.querySelector('.site-topbar'), {
+          subtree: true, childList: true, attributes: true, attributeFilter: ['aria-current', 'data-mobile-nav-open'],
+        })
+        window.readCustomerHeaderProbe = () => { observer.disconnect(); return expandedOnArrival }
+      }, pathname)
+      await link.click()
+      await page.waitForURL(origin + pathname)
+      await page.locator(`.site-nav a[href="${pathname}"][aria-current="page"]`).waitFor({ state: 'attached' })
+      assert.equal(await nav.isVisible(), !mobile, `${label}: menu state on ${pathname}`)
+      if (mobile) {
+        assert.equal(await page.evaluate(() => window.readCustomerHeaderProbe()), false, `${label}: no open-menu flash on ${pathname}`)
+      }
+      assert.equal(await toggle.isVisible(), mobile, label)
+      assert.equal((await header.boundingBox()).height, collapsedHeight, `${label}: same header height on ${pathname}`)
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, label)
+      if (pathname === '/reservations' && language === 'az' && mobile) {
+        await page.locator('.my-reservation-row').first().waitFor()
+        await page.screenshot({ path: path.join(shots, `my-reservations-header-${width}.png`) })
+      }
+      if (!mobile) {
+        await header.locator('.brand').focus()
+        for (const target of paths) {
+          await page.keyboard.press('Tab')
+          assert.equal(await nav.locator(`a[href="${target}"]`).evaluate(element => element === document.activeElement), true, label)
+        }
+        if (language === 'az') {
+          const bounds = await header.boundingBox()
+          console.log(`Desktop ${pathname}: ${bounds.width}x${bounds.height}px`)
+        }
+      }
+    }
+    if (mobile) {
+      await toggle.press('Enter')
+      await nav.waitFor()
+      await page.keyboard.press('Escape')
+      await nav.waitFor({ state: 'hidden' })
+      assert.equal(await toggle.evaluate(button => button === document.activeElement), true)
+    }
+    if (language === 'az' && (width === 320 || width === 390)) {
+      for (const target of ['/restaurants/1', '/restaurants/1/reserve', '/confirmation?reservationId=106', '/notifications', '/account', '/requests']) {
+        await page.goto(origin + target)
+        await toggle.waitFor()
+        assert.equal(await nav.isVisible(), false, `${label}: ${target} starts collapsed`)
+        assert.equal((await header.boundingBox()).height, collapsedHeight, `${label}: shared header on ${target}`)
+      }
+    }
+  }
+}
+
 try {
   for (const language of ['az', 'en', 'ru']) {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce', timezoneId: 'America/Los_Angeles', hasTouch: paginationHelpOnly })
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce', timezoneId: 'America/Los_Angeles', hasTouch: paginationHelpOnly || customerHeaderOnly })
     await context.addInitScript(language => localStorage.setItem('ecafe.language', language), language)
     const page = await context.newPage()
     page.setDefaultTimeout(12000)
@@ -132,7 +227,7 @@ try {
         if (pathname === '/api/v1/profile') return json(route, { userId: '42', name: 'Test', surname: 'Customer', roleId: 5, isActive: true })
         if (pathname === '/api/v1/localization/preference') return json(route, { language })
         if (pathname.includes('/localization/dictionaries/')) return json(route, { language, version: 'v1', fallbackLanguage: 'az', messages: {} })
-        if (paginationHelpOnly) {
+        if (paginationHelpOnly || customerHeaderOnly) {
           if (pathname === '/api/v1/feedback/capabilities') return json(route, { audience: 'customer', restaurantId: null, canCreate: true, canRead: true, maximumRequestBytes: 16384, pageSize: 20, image: null })
           if (pathname === '/api/v1/public/restaurants/groups') return json(route, catalogGroups)
           if (pathname === '/api/v1/public/restaurants') {
@@ -170,8 +265,9 @@ try {
       if (!file.startsWith(dist) || !fs.existsSync(file)) return route.fulfill({ status: 404, body: '' })
       return route.fulfill({ status: 200, body: fs.readFileSync(file), contentType: { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml' }[path.extname(file)] || 'application/octet-stream' })
     })
-    if (paginationHelpOnly) {
-      await verifyPaginationHelp(page, state, language)
+    if (paginationHelpOnly || customerHeaderOnly) {
+      if (paginationHelpOnly) await verifyPaginationHelp(page, state, language)
+      else await verifyCustomerHeader(page, language)
       await context.close()
       continue
     }
@@ -336,7 +432,11 @@ try {
     await context.close()
   }
   assert.deepEqual(errors, [])
-  console.log(paginationHelpOnly
-    ? `Pagination Help clearance passed: ${helpViewports.length} viewports across three pages and three locales, real pointer hit tests, Help dialog and reservation page-size reset with filters preserved`
-    : 'My reservations layout smoke passed: AZ/EN/RU, eight viewports, both themes, desktop detail, mobile deep links and restored list, pagination, filters, status, empty/error states and silent refresh')
+  if (paginationHelpOnly) {
+    console.log(`Pagination Help clearance passed: ${helpViewports.length} viewports across three pages and three locales, real pointer hit tests, Help dialog and reservation page-size reset with filters preserved`)
+  } else if (customerHeaderOnly) {
+    console.log('Customer header passed: 48 primary route/viewport/locale combinations and 12 secondary route checks')
+  } else {
+    console.log('My reservations layout smoke passed: AZ/EN/RU, eight viewports, both themes, desktop detail, mobile deep links and restored list, pagination, filters, status, empty/error states and silent refresh')
+  }
 } finally { await browser.close() }

@@ -15,6 +15,7 @@ import { CustomerFeedbackProvider } from '../../features/customerFeedback/Custom
 import './site-reservation-nav.css'
 
 const stackedHeaderQuery = '(max-width: 1080px)'
+const compactHeaderQuery = '(max-width: 520px)'
 
 export function SiteShell() {
   const { pathname } = useLocation()
@@ -25,25 +26,36 @@ function SiteShellContent() {
   const { t } = useTranslation()
   const { isAuthenticated, user } = useAuth()
   const isCustomer = isInRole(user, [RoleIds.Customer])
+  const hasSiteNav = isAuthenticated && isCustomer
   const { pathname, search, key } = useLocation()
-  const isReservationRoute = pathname === '/reservations' || pathname === '/confirmation' || /^\/restaurants\/[^/]+\/(reserve|tables)$/.test(pathname)
   const bookingParams = new URLSearchParams(search)
-  const isBookingRoute = (isReservationRoute && pathname.startsWith('/restaurants/'))
+  // Keep the existing Tab order between the compact and full-width headers.
+  const usesStackedNavOrder = pathname === '/reservations' || /^\/restaurants\/[^/]+\/(reserve|tables)$/.test(pathname)
     || (/^\/restaurants\/[^/]+\/menu$/.test(pathname) && bookingParams.has('reservedAt') && bookingParams.has('tableId'))
   const [stackedHeader, setStackedHeader] = useState(() => window.matchMedia(stackedHeaderQuery).matches)
-  const navAfterActions = isBookingRoute && stackedHeader
-  const [openBookingNav, setOpenBookingNav] = useState(false)
-  const bookingNavButton = useRef<HTMLButtonElement>(null)
+  const [compactHeader, setCompactHeader] = useState(() => window.matchMedia(compactHeaderQuery).matches)
+  const navAfterActions = compactHeader || (stackedHeader && usesStackedNavOrder)
+  const [openNavKey, setOpenNavKey] = useState<string | null>(null)
+  const openNav = openNavKey === key
+  const navButton = useRef<HTMLButtonElement>(null)
   const navRef = useRef<HTMLElement>(null)
 
-  useEffect(() => setOpenBookingNav(false), [key, isCustomer])
+  useEffect(() => setOpenNavKey(null), [key, hasSiteNav, compactHeader])
 
   useEffect(() => {
-    const media = window.matchMedia(stackedHeaderQuery)
-    const update = () => setStackedHeader(media.matches)
+    const stacked = window.matchMedia(stackedHeaderQuery)
+    const compact = window.matchMedia(compactHeaderQuery)
+    const update = () => {
+      setStackedHeader(stacked.matches)
+      setCompactHeader(compact.matches)
+    }
     update()
-    media.addEventListener('change', update)
-    return () => media.removeEventListener('change', update)
+    stacked.addEventListener('change', update)
+    compact.addEventListener('change', update)
+    return () => {
+      stacked.removeEventListener('change', update)
+      compact.removeEventListener('change', update)
+    }
   }, [])
 
   useEffect(() => {
@@ -59,11 +71,10 @@ function SiteShellContent() {
     return () => window.removeEventListener('resize', alignActive)
   }, [pathname, isCustomer])
 
-  const hasSiteNav = isAuthenticated && isCustomer
-  const bookingNavLabel = t(openBookingNav ? 'ui.nav.closeSidebar' : 'ui.nav.openSidebar')
+  const navLabel = t(openNav ? 'ui.nav.closeSidebar' : 'ui.nav.openSidebar')
   const siteNav = hasSiteNav ? (
     <nav className="site-nav" aria-label={t('ui.nav.site')} ref={navRef}
-      id={isBookingRoute ? 'booking-site-nav' : undefined} data-booking-nav-open={isBookingRoute ? openBookingNav : undefined}>
+      id="mobile-site-nav" data-mobile-nav-open={openNav}>
       <NavLink to="/">{t('ui.nav.restaurants')}</NavLink>
       <NavLink to="/reservations">{t('ui.nav.myReservations')}</NavLink>
       <NavLink to="/orders">{t('ui.nav.myOrders')}</NavLink>
@@ -72,12 +83,12 @@ function SiteShellContent() {
   ) : null
 
   return (
-    <div className={`app-shell${isReservationRoute ? ' app-shell--reservation' : ''}${isBookingRoute && hasSiteNav ? ' app-shell--booking' : ''}`}>
+    <div className={`app-shell${hasSiteNav ? ' app-shell--customer-nav' : ''}`}>
       <header className="site-topbar" onKeyDown={event => {
-        const button = bookingNavButton.current
-        if (event.defaultPrevented || event.key !== 'Escape' || !openBookingNav || !button?.getClientRects().length) return
+        const button = navButton.current
+        if (event.defaultPrevented || event.key !== 'Escape' || !openNav || !button?.getClientRects().length) return
         event.preventDefault()
-        setOpenBookingNav(false)
+        setOpenNavKey(null)
         button.focus()
       }}>
         <div className="site-topbar-inner">
@@ -89,11 +100,11 @@ function SiteShellContent() {
             <WorkspaceSwitcher mode="site" />
             <NotificationBell />
             <UserMenu />
-            {isBookingRoute && hasSiteNav ? (
-              <button className="icon-action booking-nav-toggle" type="button" ref={bookingNavButton}
-                aria-label={bookingNavLabel} title={bookingNavLabel} aria-expanded={openBookingNav} aria-controls="booking-site-nav"
-                onClick={() => setOpenBookingNav(open => !open)}>
-                {openBookingNav ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}
+            {hasSiteNav ? (
+              <button className="icon-action booking-nav-toggle" type="button" ref={navButton}
+                aria-label={navLabel} title={navLabel} aria-expanded={openNav} aria-controls="mobile-site-nav"
+                onClick={() => setOpenNavKey(openKey => openKey === key ? null : key)}>
+                {openNav ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}
               </button>
             ) : null}
           </div>
