@@ -4,6 +4,7 @@ import { normalizeCaughtApiError } from '../../shared/api/httpClient'
 import type { CurrentUser } from '../../shared/auth/jwt'
 import { RoleIds } from '../../shared/auth/authz'
 import type { DashboardTranslate } from './dashboardFormatting'
+import type { RestaurantOption } from './types/RestaurantOption'
 import { useAuth } from '../../shared/auth/AuthContext'
 
 type ScopedResult = { key: string; identityKey: string; data: DashboardResponse }
@@ -36,29 +37,43 @@ export function useDashboardData(user: CurrentUser | null, t: DashboardTranslate
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [paymentMode, setPaymentMode] = useState<DashboardPaymentMode>('real')
-  const [restaurantId, setRestaurantId] = useState<number | null>(null)
+  const [selection, setSelection] = useState<{ key: string; id: number | null; option?: RestaurantOption } | null>(null)
   const [pageIndex, setPageIndex] = useState(1)
   const [reloadKey, setReloadKey] = useState(0)
   const [result, setResult] = useState<ScopedResult | null>(null)
-  const [error, setError] = useState('')
+  const [overviewError, setOverviewError] = useState<{ key: string; message: string } | null>(null)
+  const [metadataFailure, setMetadataFailure] = useState<{ key: string; message: string; blocked: boolean } | null>(null)
   const [loading, setLoading] = useState(true)
   const [metadata, setMetadata] = useState<{ key: string; data: DashboardResponse } | null>(null)
 
-  const managerRestaurantId = Number(user?.restaurantId)
-  const effectiveRestaurantId = view === 'manager' ? managerRestaurantId : restaurantId ?? undefined
+  const profileRestaurantId = user?.restaurantId ?? ''
+  // Platform admin is a global profile in accessProfiles.ts; only staff profiles carry a restaurant scope.
+  const fixedRestaurantScope = view === 'manager' || (view === 'owner' && Boolean(profileRestaurantId))
+  const parsedRestaurantId = /^[1-9]\d*$/.test(profileRestaurantId) ? Number(profileRestaurantId) : 0
+  const invalidRestaurantScope = fixedRestaurantScope && (parsedRestaurantId <= 0 || parsedRestaurantId > 2147483647)
+  const missingRestaurantScope = auth.isProfileVerified && invalidRestaurantScope
+  const scopeReady = auth.isProfileVerified && !invalidRestaurantScope
+  const identityKey = JSON.stringify([auth.scopeRevision, user?.userId, view, user?.restaurantId])
+  const currentSelection = selection?.key === identityKey ? selection : null
+  const restaurantId = fixedRestaurantScope
+    ? (invalidRestaurantScope ? null : parsedRestaurantId)
+    : currentSelection?.id ?? null
   const effectivePaymentMode = view === 'manager' ? 'real' : paymentMode
   const dateError = customRangeError(period, from, to)
   const validCustomRange = dateError === null
-  const hasManagerScope = Number.isSafeInteger(managerRestaurantId) && managerRestaurantId > 0
-  const canLoad = Boolean(view && (view !== 'manager' || hasManagerScope) && validCustomRange)
-  const identityKey = JSON.stringify([auth.scopeRevision, user?.userId, view, user?.restaurantId])
-  const queryKey = JSON.stringify([identityKey, effectiveRestaurantId, period, from, to, effectivePaymentMode, pageIndex])
-  const data = result?.identityKey === identityKey && result.key === queryKey ? result.data : null
-  const options = data?.restaurants ?? (metadata?.key === identityKey ? metadata.data.restaurants : result?.identityKey === identityKey ? result.data.restaurants : [])
+  const canLoad = Boolean(view && scopeReady && validCustomRange)
+  const queryKey = JSON.stringify([identityKey, restaurantId, period, from, to, effectivePaymentMode, pageIndex])
+  const currentMetadataFailure = !enabled && scopeReady && !fixedRestaurantScope && metadataFailure?.key === identityKey ? metadataFailure : null
+  const reportMetadataBlocked = currentMetadataFailure?.blocked === true
+  const error = enabled && overviewError?.key === queryKey
+    ? overviewError.message
+    : currentMetadataFailure?.blocked ? currentMetadataFailure.message : ''
+  const data = canLoad && result?.key === queryKey ? result.data : null
+  const options = scopeReady && !reportMetadataBlocked ? data?.restaurants ?? (metadata?.key === identityKey ? metadata.data.restaurants : result?.identityKey === identityKey ? result.data.restaurants : []) : []
+  const selectedOption = reportMetadataBlocked ? undefined : currentSelection?.option
   const refresh = useCallback(() => setReloadKey((value) => value + 1), [])
 
   useEffect(() => {
-    setRestaurantId(null)
     setPageIndex(1)
     setPeriod(currentView(user?.roleId) === 'manager' ? 'today' : 'week')
   }, [user?.userId, user?.roleId, user?.restaurantId])
@@ -76,11 +91,11 @@ export function useDashboardData(user: CurrentUser | null, t: DashboardTranslate
     if (!view || !canLoad || !enabled || period === 'quarter' || period === 'year') return
     const controller = new AbortController()
     setLoading(true)
-    setError('')
+    setOverviewError(null)
 
     void getDashboard({
       view,
-      restaurantId: effectiveRestaurantId,
+      restaurantId: restaurantId ?? undefined,
       period,
       from: period === 'custom' ? from : undefined,
       to: period === 'custom' ? to : undefined,
@@ -94,29 +109,46 @@ export function useDashboardData(user: CurrentUser | null, t: DashboardTranslate
       setResult({ key: queryKey, identityKey, data: response })
     }).catch((caught) => {
       if (!controller.signal.aborted) {
-        setError(normalizeCaughtApiError(caught, t('dashboard.error.load')).message)
+        setOverviewError({ key: queryKey, message: normalizeCaughtApiError(caught, t('dashboard.error.load')).message })
       }
     }).finally(() => {
       if (!controller.signal.aborted) setLoading(false)
     })
 
     return () => controller.abort()
-  }, [view, canLoad, enabled, effectiveRestaurantId, period, from, to, effectivePaymentMode, pageIndex, queryKey, identityKey, reloadKey, t])
+  }, [view, canLoad, enabled, restaurantId, period, from, to, effectivePaymentMode, pageIndex, queryKey, identityKey, reloadKey, t])
 
   useEffect(() => {
-    if (enabled || !view || view === 'manager') return
+    if (enabled || !view || !scopeReady || fixedRestaurantScope) return
     const controller = new AbortController()
-    setError('')
     void getDashboard({ view, period: 'today', paymentMode: 'real', pageIndex: 1 }, controller.signal).then(response => {
       if (controller.signal.aborted) return
       if (response.view !== view || response.paymentMode !== 'real') throw Error(t('dashboard.error.mismatch'))
       setMetadata({ key: identityKey, data: response })
-    }).catch(caught => { if (!controller.signal.aborted) { setMetadata(null); setError(normalizeCaughtApiError(caught, t('dashboard.error.load')).message) } })
+      setMetadataFailure(null)
+      setSelection(previous => {
+        if (previous?.key !== identityKey) return previous
+        const option = response.restaurants.find(item => item.id === previous.id)
+        return option ? { ...previous, option } : previous
+      })
+    }).catch(caught => {
+      if (controller.signal.aborted) return
+      const { statusCode, message } = normalizeCaughtApiError(caught, t('dashboard.error.load'))
+      const blocked = statusCode === undefined || statusCode < 500 || statusCode >= 600
+      // A server outage is not evidence that a previous access denial was lifted.
+      setMetadataFailure(previous => !blocked && previous?.key === identityKey && previous.blocked ? previous : { key: identityKey, message, blocked })
+      if (blocked) {
+        setMetadata(null)
+        setResult(previous => previous?.identityKey === identityKey ? null : previous)
+        setSelection(previous => previous?.key === identityKey ? { key: identityKey, id: previous.id } : previous)
+      }
+    })
     return () => controller.abort()
-  }, [enabled, view, identityKey, t, reloadKey])
+  }, [enabled, view, scopeReady, fixedRestaurantScope, identityKey, t, reloadKey])
 
   function changeRestaurant(id: number | null) {
-    setRestaurantId(id)
+    if (fixedRestaurantScope || !scopeReady || reportMetadataBlocked) return
+    setSelection({ key: identityKey, id, option: options.find(option => option.id === id) })
     setPageIndex(1)
   }
 
@@ -145,13 +177,17 @@ export function useDashboardData(user: CurrentUser | null, t: DashboardTranslate
     identityKey,
     data,
     options,
+    selectedOption,
     error,
+    metadataUnavailable: Boolean(currentMetadataFailure && !reportMetadataBlocked),
+    reportMetadataBlocked,
     loading,
     canLoad,
+    scopeReady,
+    fixedRestaurantScope,
+    missingRestaurantScope,
     validCustomRange,
     dateError,
-    hasManagerScope,
-    managerRestaurantId,
     filters: { period, from, to, paymentMode, restaurantId },
     changeRestaurant,
     changePeriod,

@@ -136,10 +136,12 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  height: auto;
+  min-height: 40px;
+  padding-block: 6px;
+  overflow-wrap: anywhere;
 }
+.role-dashboard-fixed-scope strong svg { flex: none; }
 
 .role-dashboard-segments {
   display: flex;

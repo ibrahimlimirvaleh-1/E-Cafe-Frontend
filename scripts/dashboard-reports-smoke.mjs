@@ -354,11 +354,11 @@ try {
       }
       await page.setViewportSize({ width: 1440, height: 900 })
     }
-    await page.locator('.role-dashboard-report-day-start select').selectOption('4')
-    await page.locator('.role-dashboard-report-table-scroll tbody tr').first().waitFor()
-    assert.equal(requests.at(-1).params.get('dayStartHour'), '4')
-    await page.getByText('Hesabat günü başlanğıcı: 04:00').waitFor()
     if (view === 'platform') {
+      await page.locator('.role-dashboard-report-day-start select').selectOption('4')
+      await page.locator('.role-dashboard-report-table-scroll tbody tr').first().waitFor()
+      assert.equal(requests.at(-1).params.get('dayStartHour'), '4')
+      await page.getByText('Hesabat günü başlanğıcı: 04:00').waitFor()
       await page.locator('.role-dashboard-report-kind-select select').selectOption('stock')
       const operationalDownload = page.waitForEvent('download')
       await page.getByRole('button', { name: 'CSV endir' }).click()
@@ -376,6 +376,10 @@ try {
       await page.locator('.role-dashboard-report-table-scroll tbody tr').first().waitFor()
       await page.waitForTimeout(650)
       assert.equal(staleDownloads, 0)
+    } else {
+      assert.equal(await page.locator('.role-dashboard-report-day-start select').count(), 0)
+      assert.equal(requests.at(-1).params.get('dayStartHour'), null)
+      assert.equal(requests.at(-1).params.get('restaurantId'), '1')
     }
     if (view === 'platform') {
       await page.locator('.role-dashboard-report-kind-select select').selectOption('reservation-outcomes')

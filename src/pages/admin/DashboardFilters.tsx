@@ -16,26 +16,34 @@ type Props = {
 const periods: DashboardPeriod[] = ['today', 'week', 'month', 'custom']
 const paymentModes: DashboardPaymentMode[] = ['real', 'test']
 
+function restaurantLabel(option: DashboardState['options'][number]) {
+  return option.branchName ? `${option.name} · ${option.branchName}` : option.name
+}
+
 export function DashboardFilters({ state, user, t, showPaymentMode = true, financePeriods = false, hidePeriod = false }: Props) {
   const { view, filters, options } = state
-  const managerRestaurant = user?.profiles.find((profile) => profile.restaurantId === user.restaurantId)?.restaurantName
-    || options.find((option) => option.id === state.managerRestaurantId)?.name
-    || t('dashboard.currentRestaurant')
+  const missingSelectedId = options.some(option => option.id === filters.restaurantId) ? null : filters.restaurantId
+  const activeProfileName = state.scopeReady && state.fixedRestaurantScope
+    ? user?.profiles.find(profile => profile.restaurantId === user.restaurantId && profile.roleId === user.roleId && profile.isActive !== false)?.restaurantName
+      || options.find(option => option.id === filters.restaurantId)?.name
+    : undefined
 
   return (
     <>
       <div className="role-dashboard-toolbar">
-        {view !== 'manager' ? (
+        {state.scopeReady && !state.fixedRestaurantScope ? (
           <label className="role-dashboard-scope">
             <span>{t('dashboard.restaurant')}</span>
             <select
               value={filters.restaurantId ?? ''}
+              disabled={state.reportMetadataBlocked}
               onChange={(event) => state.changeRestaurant(event.target.value ? Number(event.target.value) : null)}
             >
               <option value="">{t('dashboard.allRestaurants')}</option>
+              {missingSelectedId !== null ? <option value={missingSelectedId}>{state.selectedOption ? restaurantLabel(state.selectedOption) : `#${missingSelectedId}`}</option> : null}
               {options.map((option) => (
                 <option key={option.id} value={option.id}>
-                  {option.name}{option.branchName ? ` · ${option.branchName}` : ''}
+                  {restaurantLabel(option)}
                 </option>
               ))}
             </select>
@@ -43,7 +51,7 @@ export function DashboardFilters({ state, user, t, showPaymentMode = true, finan
         ) : (
           <div className="role-dashboard-scope role-dashboard-fixed-scope">
             <span>{t('dashboard.restaurant')}</span>
-            <strong><Store size={17} />{managerRestaurant}</strong>
+            <strong><Store size={17} aria-hidden="true" />{activeProfileName || t('dashboard.currentRestaurant')}</strong>
           </div>
         )}
 
@@ -68,7 +76,7 @@ export function DashboardFilters({ state, user, t, showPaymentMode = true, finan
         ) : null}
       </div>
 
-      {state.data?.hasMoreRestaurants && view !== 'manager' ? (
+      {state.data?.hasMoreRestaurants && !state.fixedRestaurantScope ? (
         <p className="role-dashboard-scope-note" role="status">{t('dashboard.moreRestaurants')}</p>
       ) : null}
 

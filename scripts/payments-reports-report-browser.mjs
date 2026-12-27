@@ -74,10 +74,17 @@ try {
     c.state.fail = true; await c.page.locator('.role-dashboard-refresh').click(); await c.page.getByText('Synthetic access denied', { exact: true }).waitFor()
     check(await detail(c).count(), 0, 'Failed refresh must not retain financial history as current data')
     c.state.fail = false; c.state.failMetadata = true
-    await c.page.locator('.role-dashboard-refresh').click(); await c.page.getByText('Synthetic metadata denied', { exact: true }).waitFor()
-    check(await detail(c).count(), 0, 'Metadata denial closes previously readable report too')
-    c.state.failMetadata = false; await c.page.locator('.role-dashboard-refresh').click(); await detail(c).locator('tbody tr').first().waitFor()
-    check(await c.page.getByText('Synthetic metadata denied', { exact: true }).count(), 0, 'Explicit refresh can recover restored metadata access')
+    await c.page.locator('.role-dashboard-refresh').click()
+    if (role === 1) {
+      await c.page.getByText('Synthetic metadata denied', { exact: true }).waitFor()
+      check(await detail(c).count(), 0, 'Global metadata denial closes previously readable report')
+      c.state.failMetadata = false; await c.page.locator('.role-dashboard-refresh').click(); await detail(c).locator('tbody tr').first().waitFor()
+      check(await c.page.getByText('Synthetic metadata denied', { exact: true }).count(), 0, 'Explicit refresh can recover restored metadata access')
+    } else {
+      await detail(c).locator('tbody tr').first().waitFor()
+      check(c.state.requests.some(row => row.path === '/api/v1/dashboard/owner'), false, 'The active owner does not need global metadata')
+      check(last(c).query.restaurantId, '1')
+    }
     await c.close()
   }
   for (const language of ['az', 'en', 'ru']) {
