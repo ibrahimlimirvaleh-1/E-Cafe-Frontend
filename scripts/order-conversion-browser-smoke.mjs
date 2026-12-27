@@ -77,13 +77,22 @@ async function fixture({ language = 'az', role = 4, globalRole = role, readError
   })
   const prepare = async page => { page.setDefaultTimeout(10000); await page.clock.setFixedTime(new Date('2026-12-11T10:00:00Z')); page.on('pageerror', e => state.errors.push(e.message)) }
   const url = role === 4 ? '/waiter/restaurants/1/sessions/55/orders' : role === 5 ? '/confirmation?reservationId=208' : '/admin/reservations/208?restaurantId=1'
-  const page = await context.newPage(); await prepare(page); await page.goto(origin + url)
+  const page = await context.newPage(); await prepare(page)
+  const initialConversion = empty && role === 4 ? page.waitForResponse(response => response.ok() && new URL(response.url()).pathname.endsWith('/order-conversion')) : null
+  await page.goto(origin + url)
+  await initialConversion
   return { state, page, context, current, create, t: key => catalogs[language]['ui.orderConversion.' + key], hold(match) { const h = { match, started: defer(), release: defer(), used: false }; state.holds.push(h); return h }, async go(url) { await page.evaluate(url => { history.pushState({}, '', url); dispatchEvent(new PopStateEvent('popstate')) }, url) }, async secondPage() { const page = await context.newPage(); await prepare(page); await page.goto(origin + url); return page }, async close() { for (const h of state.holds) h.release.resolve(); clearInterval(ping); await context.close(); check(state.errors, []); check(state.requests.filter(r => !['GET', 'HEAD'].includes(r.method) && !/order-conversion$|send-to-kitchen$|user\/(login|refresh|logout)|localization/.test(r.path)), [], 'No A/B/payment/stock mutation') } }
 }
 const panel = page => page.locator('.order-conversion')
 const posts = f => f.state.requests.filter(r => r.method === 'POST' && r.path.endsWith('/order-conversion'))
 const sends = f => f.state.requests.filter(r => r.method === 'POST' && r.path.endsWith('/send-to-kitchen'))
-async function loaded(f, page = f.page) { try { if (f.state.role === 5) await panel(page).locator('h2').waitFor(); else await panel(page).getByRole('heading', { name: f.t('title'), exact: true }).waitFor() } catch (e) { console.log(JSON.stringify({ errors: f.state.errors, requests: f.state.requests, body: (await page.locator('body').innerText()).slice(0, 2800) })); throw e } }
+async function loaded(f, page = f.page) {
+  try {
+    await panel(page).locator('h2').first().waitFor()
+    const disclosure = panel(page).locator('.conversion-compact-heading h2 button')
+    if (await disclosure.count() && await disclosure.getAttribute('aria-expanded') === 'false') await disclosure.click()
+  } catch (e) { console.log(JSON.stringify({ errors: f.state.errors, requests: f.state.requests, body: (await page.locator('body').innerText()).slice(0, 2800) })); throw e }
+}
 async function review(f, page = f.page) { await panel(page).getByRole('button', { name: f.t('convert'), exact: true }).click(); await panel(page).getByRole('heading', { name: f.t('reviewTitle'), exact: true }).waitFor() }
 async function confirm(f, page = f.page) { await review(f, page); await panel(page).getByRole('button', { name: f.t('confirm'), exact: true }).click() }
 async function result(f, page = f.page) { await panel(page).locator('[data-result-heading]').waitFor() }
@@ -93,7 +102,7 @@ try {
     const f = await fixture({ language, photos: true, existing: true, ordersOnPage: true }); await loaded(f); await result(f)
     const sendLabel = catalogs[language]['ui.pages.staff.waiter_session_orders_page.metbexe_gonder_784c49']
     await f.page.locator('.waiter-order-row').waitFor(); check(await f.page.getByRole('button', { name: sendLabel, exact: true }).count(), 1); check(await panel(f.page).getByRole('button', { name: sendLabel, exact: true }).count(), 0)
-    check(await panel(f.page).locator('.conversion-heading > .ui-badge').innerText(), catalogs[language]['ui.orderStatus.notSent'])
+    check(await panel(f.page).locator('.conversion-compact-heading > .ui-badge').innerText(), catalogs[language]['ui.orderStatus.notSent'])
     await panel(f.page).locator('img[data-product-photo]').first().waitFor(); await f.page.waitForFunction(() => [...document.querySelectorAll('.conversion-terms img')].every(i => i.complete && i.naturalWidth > 0))
     check(await panel(f.page).getByText('Catalog changed name', { exact: true }).count(), 0); check(f.state.saved.accepted.total, 29)
     check(f.state.requests.filter(r => r.path.endsWith('/public/restaurants/1/menu')).length, 2, 'One photo batch plus the existing order-menu read; no per-line requests')
@@ -118,7 +127,16 @@ try {
   {
     const f = await fixture({ free: true }); await loaded(f); await confirm(f); await result(f); check(f.state.saved.accepted.total, 0); check(f.state.created, 1); await f.close()
   }
-  for (const config of [{ eligible: false }, { empty: true }]) { const f = await fixture(config); await loaded(f); const action = panel(f.page).getByRole('button', { name: f.t('convert'), exact: true }); if (config.empty) check(await action.count(), 0); else check(await action.isDisabled(), true); check(posts(f).length, 0); await f.close() }
+  {
+    const f = await fixture({ eligible: false }); await loaded(f)
+    check(await panel(f.page).getByRole('button', { name: f.t('convert'), exact: true }).isDisabled(), true)
+    check(posts(f).length, 0); await f.close()
+  }
+  {
+    const f = await fixture({ empty: true })
+    await f.page.getByRole('group', { name: catalogs.az['ui.waiter.workspaceTabs'] }).waitFor()
+    check(await panel(f.page).count(), 0); check(posts(f).length, 0); await f.close()
+  }
   {
     const f = await fixture({ cancelled: true }); await loaded(f); await result(f); check(await panel(f.page).getByText(f.t('historicalTotal'), { exact: true }).count(), 1); check(f.state.saved.order.subtotal, 0); check(f.state.saved.accepted.total, 29); check(await panel(f.page).getByRole('button', { name: f.t('convert'), exact: true }).count(), 0); check(await panel(f.page).locator('button').filter({ hasText: 'Mətbəxə göndər' }).count(), 0); await capture(f, 'cancelled-replay'); await panel(f.page).getByRole('button', { name: f.t('orderTab'), exact: true }).click(); check(await panel(f.page).locator('.conversion-current-order .conversion-total strong').innerText(), '0.00 AZN'); await f.page.setViewportSize({ width: 320, height: 1000 }); await capture(f, 'cancelled-current-mobile'); await f.close()
   }

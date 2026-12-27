@@ -2322,9 +2322,9 @@ export const ecafeApi = {
       const tableList = await ecafeApi.tables.listPublic(restaurantId)
       return tableList.filter((table) => table.capacity >= guestCount)
     },
-    checkAvailability: async (restaurantId: string, reservedAt: string) => {
+    checkAvailability: async (restaurantId: string, reservedAt: string, signal?: AbortSignal) => {
       return safe(async () => {
-        const result = await httpClient<unknown>(endpoints.publicRestaurant.tableAvailability(restaurantId, reservedAt))
+        const result = await httpClient<unknown>(endpoints.publicRestaurant.tableAvailability(restaurantId, reservedAt), { signal })
         const data = result.data && typeof result.data === 'object' ? result.data as AnyRecord : { tables: result.data }
         return mapTableAvailability(data, restaurantId, reservedAt)
       }, {
@@ -2867,9 +2867,10 @@ export const ecafeApi = {
       const data = result.data && typeof result.data === 'object' ? result.data as AnyRecord : {}
       return mapReservationHistoryResponse(data)
     },
-    create: async (restaurantId: string, request: CreateReservationRequest) => {
+    create: async (restaurantId: string, request: CreateReservationRequest, signal?: AbortSignal) => {
       const result = await httpClient<unknown>(endpoints.reservations.create(restaurantId), {
         method: 'POST',
+        signal,
         body: JSON.stringify({
           tableId: Number(request.tableId),
           reservedAt: request.reservedAt,

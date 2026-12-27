@@ -107,16 +107,19 @@ async function run(browser, language, width, id) {
   try {
     await page.goto(`${origin}/confirmation?reservationId=${id}`)
     const details = page.locator('.reservation-confirmation-details')
-    await details.waitFor()
+    const facts = page.locator('.customer-reservation-context .reservation-booking-facts')
+    await facts.waitFor()
     if (id === 96) {
+      await page.locator('.customer-reservation-details:not(.customer-reservation-history) > summary').click()
       const values = await details.locator('dd').allTextContents()
-      assert.ok(values[0].includes('23:55'), `${language}/${width}: accepted arrival not primary`)
-      assert.ok(values[1].includes('23:39'), `${language}/${width}: original arrival missing`)
-      assert.equal(await details.locator('dt').nth(1).textContent(), {
+      assert.ok((await facts.locator('time').textContent()).includes('23:55'), `${language}/${width}: accepted arrival not primary`)
+      assert.ok(values[0].includes('23:39'), `${language}/${width}: original arrival missing`)
+      assert.equal(await details.locator('dt').first().textContent(), {
         az: 'İlkin rezervasiya vaxtı', en: 'Original reservation time', ru: 'Первоначальное время бронирования',
       }[language])
       assert.ok((await details.textContent()).includes('00:00'), `${language}/${width}: midnight departure missing`)
       assert.ok((await details.textContent()).includes('23:59'), `${language}/${width}: reservation cutoff snapshot missing`)
+      await page.locator('.customer-reservation-history > summary').click()
       assert.equal(await page.locator('.reservation-history-item.is-current .reservation-history-current').textContent(), {
         az: 'Son yenilənmə', en: 'Last updated', ru: 'Последнее обновление',
       }[language])
@@ -175,7 +178,7 @@ async function run(browser, language, width, id) {
       await dialog.locator('footer button').filter({ hasText: /yenidən|Recheck|повторно/i }).click()
       assert.equal(await accept.isDisabled(), false)
       await accept.click()
-      await details.locator('dd').first().getByText('23:20').waitFor()
+      await facts.getByText('23:20').waitFor()
       assert.deepEqual(posted.at(-1)?.body, { consentToken: 'refreshed' })
     }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${language}/${width}: horizontal overflow`)

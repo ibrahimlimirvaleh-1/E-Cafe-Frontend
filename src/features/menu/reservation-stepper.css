@@ -1,8 +1,20 @@
-.reservation-stepper.reservation-stepper--without-menu { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; overflow: visible; margin-inline: 0; padding-inline: 0; }
-.reservation-stepper--without-menu .reservation-step { min-width: 0; flex: initial; }
-.reservation-stepper--without-menu .reservation-step strong { max-width: 100%; overflow-wrap: anywhere; }
-.reservation-stepper.reservation-stepper--with-selection { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; overflow: visible; margin-inline: 0; padding-inline: 0; }
-.reservation-stepper--with-selection .reservation-step { min-width: 0; flex: initial; }
-.reservation-stepper--with-selection .reservation-step strong { max-width: 100%; overflow-wrap: anywhere; white-space: normal; text-overflow: clip; line-height: 1.4; min-height: 2.8em; }
-@media(max-width: 600px) { .reservation-stepper--with-selection .reservation-step strong { font-size: 12px; } }
-@media (max-width: 600px) { .reservation-stepper--without-menu .reservation-step strong { font-size: 12px; } }
+.reservation-stepper.reservation-stepper--without-menu {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;
+  margin: 0; padding: 0; list-style: none; overflow: visible; width: 100%;
+}
+.reservation-stepper--without-menu .reservation-step {
+  display: flex; flex: initial; align-items: center; justify-content: center; flex-direction: row;
+  min-width: 0; min-height: 44px; gap: 6px; padding: 5px 6px;
+  border-radius: 6px; background: var(--surface-low); border: 1px solid var(--outline-variant);
+}
+.reservation-stepper--without-menu .reservation-step::after { content: none; }
+.reservation-stepper--without-menu .reservation-step span {
+  width: 22px; height: 22px; flex: none; font-size: 11px;
+  border: 0; box-shadow: none; color: var(--on-surface-variant); background: var(--surface-lowest);
+}
+.reservation-stepper--without-menu .reservation-step strong { max-width: 100%; font-size: 12px; white-space: normal; overflow-wrap: anywhere; }
+.reservation-stepper--without-menu .reservation-step.active {
+  border-color: var(--primary); background: var(--surface-lowest);
+}
+.reservation-stepper--without-menu .reservation-step.active span { color: var(--on-primary); background: var(--primary); }
+.reservation-page .reservation-time-panel { border-radius: 8px; box-shadow: none; }

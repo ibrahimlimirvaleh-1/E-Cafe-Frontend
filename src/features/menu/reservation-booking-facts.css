@@ -1,0 +1,27 @@
+.reservation-booking-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 144px), 1fr));
+  gap: 10px 18px;
+  margin: 0;
+}
+.reservation-booking-facts > div { min-width: 0; }
+.reservation-booking-facts dt { color: var(--on-surface-variant); font-size: 12px; line-height: 1.4; }
+.reservation-booking-facts dd { margin: 4px 0 0; color: var(--on-surface); font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }
+.reservation-booking-summary {
+  min-width: 0; padding: 14px 16px; margin: 0 0 16px;
+  background: var(--surface-lowest); border: 1px solid var(--outline-variant); border-radius: 8px;
+}
+.reservation-booking-summary > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-bottom: 10px; }
+.reservation-booking-summary h2 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
+.reservation-booking-summary > header a { display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.reservation-booking-summary > header a:focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
+.reservation-preorder-dialog .reservation-booking-facts { margin-block: 12px; }
+.reservation-preorder-dialog .reservation-booking-optional { font-size: 13px; color: var(--on-surface-variant); }
+dialog.reservation-preorder-dialog:not([open]) { display: none; }
+dialog.reservation-preorder-dialog[open] { margin: auto; max-height: calc(100dvh - 32px); overflow: auto; }
+dialog.reservation-preorder-dialog::backdrop { background: rgb(0 0 0 / 48%); }
+.reservation-preorder-dialog .reservation-preorder-dialog-actions > button { min-height: 44px; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.reservation-selection-create .reservation-booking-facts + dl { margin-top: 12px; }
+@media (max-width: 480px) {
+  .reservation-booking-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

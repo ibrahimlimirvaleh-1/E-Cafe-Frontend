@@ -73,6 +73,15 @@ export function isReservationConfirmed(status: string) {
   return normalized.includes('confirmed') || normalized.includes('təsdiqlənib')
 }
 
+export function getReservationNextStep(status: string) {
+  const normalized = normalizeStatus(status)
+  if (normalized.includes('awaitingpaymentinstruction') || normalized.includes('restoran cavabı') || normalized === 'pending') return 'ui.bookingJourney.waitForRestaurant'
+  if (normalized.includes('paymentsubmitted') || normalized.includes('çek göndərilib')) return 'ui.bookingJourney.waitForPaymentReview'
+  if (normalized.includes('pendingpayment') || normalized.includes('ödəniş gözlənilir')) return 'ui.bookingJourney.checkDeposit'
+  if (isReservationConfirmed(status)) return 'ui.bookingJourney.arriveAtTime'
+  return undefined
+}
+
 // Ayrılma səbəbini bütün rezervasiya görünüşlərində eyni mətnlə göstəririk.
 export function getReservationDepartureReasonLabel(reason: 1 | 2 | null | undefined) {
   if (reason === 1) return i18n.t('ui.departure.restaurantCouldNotSeat')

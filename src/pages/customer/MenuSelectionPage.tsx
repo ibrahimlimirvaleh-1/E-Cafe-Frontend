@@ -27,7 +27,7 @@ function MenuBrowsePage() {
   const menu = useWorkspaceOrderRead(`menu-browse:${restaurantId}:${getCurrentLanguage()}`, valid, revision, () => ecafeApi.menu.publicMenuStrict(restaurantId))
   const availability = useWorkspaceOrderRead(`preselection-public:${restaurantId}`, valid && booking, revision, signal => preselectionApi.availability(Number(restaurantId), signal))
   const backParams = new URLSearchParams()
-  for (const key of ['reservedAt', 'peopleCount']) if (params.get(key)) backParams.set(key, params.get(key)!)
+  for (const key of ['reservedAt', 'peopleCount', 'tableId']) if (params.get(key)) backParams.set(key, params.get(key)!)
   useEffect(() => setCategory('all'), [restaurantId])
   const items = (menu.data?.items || []).filter(item => category === 'all' || item.categoryId === category)
   return <main className="page reservation-menu-page menu-browse-page">
