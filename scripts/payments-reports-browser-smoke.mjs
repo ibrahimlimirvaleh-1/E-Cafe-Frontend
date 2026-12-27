@@ -163,7 +163,7 @@ try {
     const shortcut = c.page.locator('.waiter-bill-shortcut')
     const balance = shortcut.getByRole('status')
     const billReads = () => c.state.requests.filter(row => row.method === 'GET' && row.path.endsWith('/bill')).length
-    await balance.getByText('100.00 AZN', { exact: true }).waitFor()
+    await balance.getByText('100.00 \u20bc', { exact: true }).waitFor()
     await form(c).locator('button[type=submit]').click(); await panel(c).getByText(c.t('unknown'), { exact: true }).waitFor()
     const original = posts(c)[0].body, uuid = JSON.parse(original).requestId
     await c.page.getByRole('button', { name: 'Orders', exact: true }).click()
@@ -179,7 +179,7 @@ try {
     await panel(c).getByRole('button', { name: c.t('checkResult'), exact: true }).click()
     if (drop === 'before') { await panel(c).getByRole('button', { name: c.t('retrySame'), exact: true }).click() }
     await saved(c)
-    await balance.getByText('0.00 AZN', { exact: true }).waitFor()
+    await balance.getByText('0.00 \u20bc', { exact: true }).waitFor()
     check(posts(c).every(row => row.body === original), true, 'Exact original body/UUID on explicit retry only')
     check(c.state.receipts.has(uuid), true); check(c.state.receipts.size, 1); check(c.state.paid, 10000); await c.close()
   }

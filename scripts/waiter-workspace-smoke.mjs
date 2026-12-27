@@ -20,8 +20,10 @@ let delayedCreate = false
 let pendingPayment = false
 let completePosts = 0
 let billScenario = 'unpaid10'
+let billCurrency = 'AZN'
 let billResponseGate
 const billOnly = process.env.WAITER_BILL_ONLY === '1'
+const workspaceDictionary = billOnly ? JSON.parse(fs.readFileSync('docs/waiter-workspace-ui-messages.json', 'utf8')) : null
 const uiEvidence = process.env.WAITER_BILL_OUTPUT || dist
 const pageErrors = []
 
@@ -62,7 +64,7 @@ async function checkBillShortcut(page) {
   await balance.getByText('Hesab yüklənir...').waitFor()
   assert.equal(await balance.locator('strong').count(), 0)
   release()
-  await balance.getByText('14.00 AZN', { exact: true }).waitFor()
+  await balance.getByText('14.00 \u20bc', { exact: true }).waitFor()
   assert.equal(await shortcut.getByRole('heading').textContent(), 'Hesabın qalığı')
   assert.equal(await page.getByRole('button', { name: 'Hesaba bax', exact: true }).count(), 1)
 
@@ -99,7 +101,18 @@ async function checkBillShortcut(page) {
   assert.equal(await balance.locator('strong').count(), 0)
   billScenario = 'covered7'
   await billSection.getByRole('button', { name: 'Hesabı yenilə' }).click()
-  await balance.getByText('0.00 AZN', { exact: true }).waitFor()
+  await balance.getByText('0.00 \u20bc', { exact: true }).waitFor()
+  billScenario = 'large'
+  await billSection.getByRole('button', { name: 'Hesabı yenilə' }).click()
+  await balance.getByText('99999999.99 \u20bc', { exact: true }).waitFor()
+  assert.ok(await shortcut.evaluate(element => element.scrollWidth <= element.clientWidth + 1))
+  billScenario = 'showcase14'
+  billCurrency = 'USD'
+  await billSection.getByRole('button', { name: 'Hesabı yenilə' }).click()
+  await balance.getByText('14.00 USD', { exact: true }).waitFor()
+  billCurrency = 'AZN'
+  await billSection.getByRole('button', { name: 'Hesabı yenilə' }).click()
+  await balance.getByText('14.00 \u20bc', { exact: true }).waitFor()
   await page.getByRole('button', { name: 'Sifarişlər', exact: true }).click()
   await billSection.waitFor({ state: 'hidden' })
   assert.equal(await page.getByRole('button', { name: 'Hesaba bax', exact: true }).count(), 1)
@@ -107,11 +120,12 @@ async function checkBillShortcut(page) {
     await page.locator('.language-switcher-trigger').click()
     await page.locator(`.language-switcher-option[lang="${language}"]`).click()
     await shortcut.getByRole('heading', { name: label, exact: true }).waitFor()
+    await balance.getByText('14.00 \u20bc', { exact: true }).waitFor()
     assert.equal(await shortcut.evaluate(element => document.documentElement.scrollWidth <= innerWidth + 1 && element.scrollWidth <= element.clientWidth + 1), true)
   }
   assert.deepEqual(writes, [])
   assert.deepEqual(pageErrors, [])
-  console.log('Waiter bill shortcut: placement, loading/error/actual zero, focus and tab, desktop/390/320 light/dark passed; 6 screenshots; mock GET only')
+  console.log('Waiter bill shortcut: AZN symbol, USD unchanged, large and zero balances, loading/error, runtime AZ/EN/RU copy and desktop/390/320 light/dark passed; 6 screenshots; mock GET only')
 }
 
 const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}) })
@@ -128,7 +142,10 @@ try {
       if (pathname === '/api/v1/profile') return json(route, { userId: '42', name: 'QA', surname: 'Waiter', roleId: 4, restaurantId: 1,
         isActive: true, profiles: [{ restaurantId: 1, restaurantName: 'Test Restaurant', roleId: 4, roleName: 'Waiter', isActive: true }] })
       if (pathname === '/api/v1/localization/preference') return json(route, { language: 'az' })
-      if (/^\/api\/v1\/localization\/dictionaries\//.test(pathname)) return json(route, { language: pathname.split('/').at(-1), version: 'v1', fallbackLanguage: 'az', messages: {} })
+      if (/^\/api\/v1\/localization\/dictionaries\//.test(pathname)) {
+        const language = pathname.split('/').at(-1)
+        return json(route, { language, version: 'v1', fallbackLanguage: 'az', messages: workspaceDictionary?.[language] ?? {} })
+      }
       if (pathname === '/api/v1/restaurants/1/table-sessions/mine') return json(route, { items: [session(11), session(12)], pageIndex: 1, totalPages: 1, totalCount: 2 })
       if (pathname === '/api/v1/restaurants/1/table-sessions/mine/ready-orders') return json(route, { items: [501, 505, 506, 507].map((id) => ({ order: id === 501 && readyServed ? { ...order(501), statusId: 2004, servedAt: null, canMarkServed: true } : order(id), tableName: 'Masa-11', tableNo: 11, timeZone: 'Asia/Baku', readyAt: time })), pageIndex: 1, totalPages: 1, totalCount: 4 })
       if (pathname === '/api/v1/restaurants/1/table-sessions/mine/11') return json(route, session(11))
@@ -166,10 +183,10 @@ try {
         const pending = pathname.includes('/12/')
         await billResponseGate
         if (!pending && billScenario === 'error') return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ message: 'Bill unavailable' }) })
-        const amount = !pending && billScenario === 'showcase14' ? 14 : !pending && billScenario !== 'unpaid10' ? 7 : 10
+        const amount = pending ? 10 : ({ showcase14: 14, large: 99_999_999.99, unpaid10: 10 })[billScenario] ?? 7
         const covered = !pending && billScenario === 'covered7'
         return json(route, { tableSessionId: pending ? 12 : 11, restaurantId: 1, reservationId: pending ? null : 31,
-          currencyCode: 'AZN', totalAmount: amount, depositCreditAmount: covered ? 7 : 0, paidAmount: 0, remainingAmount: covered ? 0 : amount,
+          currencyCode: billCurrency, totalAmount: amount, depositCreditAmount: covered ? 7 : 0, paidAmount: 0, remainingAmount: covered ? 0 : amount,
           hasUnservedOrders: false, isOpen: true, enabled: true, isTest: true, canPay: false, canClose: covered,
           latestPayment: pending && pendingPayment ? { id: 1, tableSessionId: 12, amount: 10, currencyCode: 'AZN', statusId: 3001, status: 'Pending', isTest: true, requiresRefund: false } : null })
       }

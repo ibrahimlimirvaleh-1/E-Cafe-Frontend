@@ -547,7 +547,7 @@ function SessionOrderWorkspace({ userId, restaurantId, sessionId }: { userId: st
       <div className="waiter-bill-shortcut-balance">
         <h2 id="waiter-bill-shortcut-label">{i18n.t('ui.workspace.remaining')}</h2>
         <div role="status">
-          {currentBill ? <strong>{currentBill.remainingAmount.toFixed(2)} {currentBill.currencyCode}</strong>
+          {currentBill ? <strong>{currentBill.remainingAmount.toFixed(2)} {currentBill.currencyCode === 'AZN' ? '\u20bc' : currentBill.currencyCode}</strong>
             : <span>{i18n.t(billStatusKey)}</span>}
         </div>
       </div>
