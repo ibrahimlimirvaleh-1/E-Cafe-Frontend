@@ -11,6 +11,7 @@ import { LanguageSwitcher } from './LanguageSwitcher'
 import { useTranslation } from 'react-i18next'
 import { HolidayPublicProvider } from '../../features/holidayAppearance/HolidayPublicProvider'
 import { CustomerFeedbackProvider } from '../../features/customerFeedback/CustomerFeedbackProvider'
+import './site-reservation-nav.css'
 
 export function SiteShell() {
   const { pathname } = useLocation()
@@ -22,6 +23,7 @@ function SiteShellContent() {
   const { isAuthenticated, user } = useAuth()
   const isCustomer = isInRole(user, [RoleIds.Customer])
   const { pathname } = useLocation()
+  const isReservationRoute = pathname === '/reservations' || pathname === '/confirmation' || /^\/restaurants\/[^/]+\/(reserve|tables)$/.test(pathname)
   const navRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
@@ -38,7 +40,7 @@ function SiteShellContent() {
   }, [pathname, isCustomer])
 
   return (
-    <div className="app-shell">
+    <div className={isReservationRoute ? 'app-shell app-shell--reservation' : 'app-shell'}>
       <header className="site-topbar">
         <div className="site-topbar-inner">
           <Brand />

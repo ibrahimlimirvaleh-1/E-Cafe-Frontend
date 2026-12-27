@@ -1,7 +1,8 @@
 import { i18n } from '../../shared/i18n/i18n'
 import { CalendarDays, Plus, RefreshCw, Search, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import type { ReservationResponse } from '../../shared/api/ecafeApi'
 import { ecafeApi } from '../../shared/api/ecafeApi'
 import { useAuth } from '../../shared/auth/AuthContext'
@@ -26,16 +27,29 @@ const emptyPage: PaginatedResponse<ReservationResponse> = {
   hasPreviousPage: false,
   hasNextPage: false,
 }
+const ReservationDetail = lazy(() => import('./ConfirmationPage').then(module => ({ default: module.CustomerReservationDetail })))
 
 export function MyReservationsPage() {
   useTranslation()
-  const { user } = useAuth()
+  const { user, scopeRevision } = useAuth()
+  const [searchParams] = useSearchParams()
+  const reservationIdParam = searchParams.get('reservationId') || ''
+  const reservationId = /^\d+$/.test(reservationIdParam) && Number(reservationIdParam) > 0 && Number(reservationIdParam) <= 2147483647
+    ? String(Number(reservationIdParam)) : null
+  const detail = useRef<HTMLElement>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [selectedDate, setSelectedDate] = useState('')
   const [searchInput, setSearchInput] = useState('')
   const [restaurantName, setRestaurantName] = useState('')
   const [pageNumber, setPageNumber] = useState(1)
   const [pageSize, setPageSize] = useState(10)
+
+  useEffect(() => {
+    if (!reservationId || !detail.current) return
+    const panel = detail.current
+    panel.focus({ preventScroll: true })
+    if (panel.getBoundingClientRect().top > window.innerHeight - 120) panel.scrollIntoView({ block: 'start' })
+  }, [reservationId])
 
   useEffect(() => {
     const refresh = () => setReloadKey((value) => value + 1)
@@ -52,12 +66,12 @@ export function MyReservationsPage() {
     () => ({ pageNumber, pageSize, reservedDate: selectedDate, restaurantName }),
     [pageNumber, pageSize, selectedDate, restaurantName],
   )
-  const listScope = JSON.stringify([user?.userId, query])
+  const listScope = JSON.stringify([scopeRevision, user?.userId, query])
   const { data, error, hasData, isLoading: listLoading, isRefreshing } = useKeyedAsyncData(
     () => ecafeApi.reservations.listMine(query),
     emptyPage,
     listScope,
-    [user?.userId, query, reloadKey],
+    [listScope, reloadKey],
   )
   const isLoading = listLoading || (!hasData && !error)
 
@@ -81,12 +95,14 @@ export function MyReservationsPage() {
   return (
     <main className="page reservations-page my-reservations-page">
       <PageHeader
-        eyebrow={i18n.t('ui.pages.customer.my_reservations_page.hesab_18adfa')}
         title={i18n.t('ui.pages.customer.my_reservations_page.rezervasiyalarim_52105e')}
         action={<ButtonLink to="/" variant="secondary"><Plus size={17} aria-hidden="true" />{i18n.t('ui.myReservations.new')}</ButtonLink>}
       />
 
-      <section className="reservation-list-toolbar" aria-label={i18n.t('ui.pages.customer.my_reservations_page.rezervasiya_filterleri_4fafc3')}>
+      <div className="my-reservations-tools">
+      <details className="my-reservations-filters">
+      <summary>{i18n.t('ui.pages.customer.my_reservations_page.rezervasiya_filterleri_4fafc3')}</summary>
+      <div className="reservation-list-toolbar">
         <div className="reservation-name-filter">
           <label htmlFor="my-reservations-restaurant-name">{i18n.t('ui.pages.customer.my_reservations_page.restoran_adi_f96b27')}</label>
           <div className="reservation-name-filter-control">
@@ -123,9 +139,9 @@ export function MyReservationsPage() {
           setSelectedDate(value)
           setPageNumber(1)
         }} />
-      </section>
+      </div>
+      </details>
 
-      {error ? <StatusMessage tone="danger" autoHideMs={false}>{error}</StatusMessage> : null}
       <div className="my-reservations-results">
         <div>
           <strong>{hasData ? i18n.t('ui.count.reservations', { count: data.totalCount }) : '\u2014'}</strong>
@@ -136,6 +152,8 @@ export function MyReservationsPage() {
           <button className="my-reservations-refresh" type="button" title={i18n.t('ui.myReservations.refresh')} aria-label={i18n.t('ui.myReservations.refresh')} disabled={isLoading || isRefreshing} onClick={() => setReloadKey(value => value + 1)}><RefreshCw size={17} className={isRefreshing ? 'is-refreshing' : ''} aria-hidden="true" /></button>
         </div>
       </div>
+      </div>
+      {error ? <StatusMessage tone="danger" autoHideMs={false}>{error}</StatusMessage> : null}
       {isLoading ? <div className="my-reservations-loading" role="status" aria-label={i18n.t('ui.pages.customer.my_reservations_page.rezervasiyalar_yuklenir_248f13')}><div aria-hidden="true" /><div aria-hidden="true" /><div aria-hidden="true" /></div> : null}
 
       {!isLoading && (!error || hasData) && data.items.length === 0 ? (
@@ -147,9 +165,16 @@ export function MyReservationsPage() {
         </section>
       ) : null}
 
-      <section className="customer-reservation-list" aria-busy={isLoading || isRefreshing} aria-label={i18n.t('ui.pages.customer.my_reservations_page.rezervasiya_siyahisi_0ae0f1')}>
-        {data.items.map(reservation => <CustomerReservationListItem key={reservation.id} reservation={reservation} />)}
-      </section>
+      <div className={reservationId ? 'my-reservation-workspace has-detail' : 'my-reservation-workspace'}>
+      <ul className="customer-reservation-list" aria-busy={isLoading || isRefreshing} aria-label={i18n.t('ui.pages.customer.my_reservations_page.rezervasiya_siyahisi_0ae0f1')}>
+        {data.items.map(reservation => <CustomerReservationListItem key={reservation.id} reservation={reservation} selected={String(reservation.id) === reservationId} />)}
+      </ul>
+      {reservationId ? <section className="my-reservation-selected" tabIndex={-1} ref={detail}
+        aria-label={i18n.t('ui.myReservations.detailsFor', { id: reservationId })}>
+        <Suspense fallback={<p role="status">{i18n.t('ui.pages.customer.confirmation_page.rezervasiya_detallari_yuklenir_7d166f')}</p>}>
+          <ReservationDetail key={`${scopeRevision}:${reservationId}`} reservationId={reservationId} embedded />
+        </Suspense>
+      </section> : null}
       {!isLoading && (!error || hasData) ? (
         <PaginationControls
           ariaLabel={i18n.t('ui.pages.customer.my_reservations_page.rezervasiyalarim_sehifelemesi_cffce8')}
@@ -167,6 +192,7 @@ export function MyReservationsPage() {
           }}
         />
       ) : null}
+      </div>
     </main>
   )
 }

@@ -1,5 +1,5 @@
 import { i18n } from '../../shared/i18n/i18n'
-import { CalendarClock, Clock, Table2 } from 'lucide-react'
+import { ArrowLeft, Clock, Table2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -16,6 +16,7 @@ import { LocalizedDateInput } from '../../shared/ui/LocalizedDateInput'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { StatusMessage } from '../../shared/ui/StatusMessage'
 import { useBookingPreselection } from '../../features/preselection/useBookingPreselection'
+import './reservation-booking.css'
 
 const hourOptions = Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, '0'))
 const minuteOptions = Array.from({ length: 60 }, (_, minute) => String(minute).padStart(2, '0'))
@@ -34,8 +35,8 @@ export function ReservationTimePage() {
   }, [timeZone])
   if (!restaurant || !formatter) {
     const failed = error || !formatter
-    return <main className="page reservation-page">
-      <PageHeader title={t('ui.pages.customer.reservation_time_page.gelis_vaxtini_sec_60412f')} />
+    return <main className="page reservation-page reservation-booking-page">
+      <PageHeader title={t('ui.pages.customer.reservation_time_page.rezervasiya_9cf147')} />
       <ReservationStepper activeStep={1} />
       {failed ? <StatusMessage tone="danger" autoHideMs={false} dismissible={false}>
         {t('ui.profileRead.failed')} <Button type="button" variant="secondary" onClick={() => setReload(value => value + 1)}>{t('ui.preselection.refresh')}</Button>
@@ -109,7 +110,7 @@ function ReservationTime({ restaurant, formatter }: { restaurant: Restaurant; fo
           availableCount: String(result.availableCount),
           peopleCount,
         })
-        navigate(`/restaurants/${restaurantId}/tables?${params.toString()}`)
+        navigate(`/restaurants/${restaurantId}/tables?${params.toString()}`, { state: { restaurantName: restaurant.name } })
       }
     } catch (apiError) {
       if (selectionVersion.current !== requestVersion) return
@@ -120,41 +121,35 @@ function ReservationTime({ restaurant, formatter }: { restaurant: Restaurant; fo
   }
 
   return (
-    <main className="page reservation-page">
+    <main className="page reservation-page reservation-booking-page">
+      <Link className="reservation-booking-back" to={`/restaurants/${restaurantId}`}><ArrowLeft size={16} aria-hidden="true" />{i18n.t('ui.pages.customer.reservation_time_page.restoran_profiline_qayit_7f2a2c')}</Link>
       <PageHeader
-        eyebrow={restaurant?.name || i18n.t('ui.pages.customer.reservation_time_page.rezervasiya_9cf147')}
-        title={i18n.t('ui.pages.customer.reservation_time_page.gelis_vaxtini_sec_60412f')}
+        description={restaurant.name}
+        title={i18n.t('ui.pages.customer.reservation_time_page.rezervasiya_9cf147')}
       />
       <ReservationStepper activeStep={1} />
       {preselection.error ? <StatusMessage tone="warning" autoHideMs={false} dismissible={false}>{i18n.t('ui.reservationCreate.loadFailed')}<Button type="button" variant="secondary" disabled={preselection.loading || preselection.refreshing} onClick={preselection.refresh}>{i18n.t('ui.preselection.refresh')}</Button></StatusMessage> : null}
 
-      <section className="reservation-time-panel">
-        <div className="reservation-panel-heading">
-          <div className="reservation-panel-icon">
-            <CalendarClock size={22} />
-          </div>
-          <div>
-            <h2>{i18n.t('ui.pages.customer.reservation_time_page.rezervasiya_detallarini_daxil_edin_a55bcd')}</h2>
-          </div>
-        </div>
+      <section className="reservation-time-panel" aria-labelledby="reservation-time-title">
+        <h2 id="reservation-time-title">{i18n.t('ui.pages.customer.reservation_time_page.gelis_vaxtini_sec_60412f')}</h2>
 
         <form className="reservation-time-form" onSubmit={handleSubmit}>
-          <label className="reservation-field">
+          <label className="reservation-field reservation-booking-date">
             <span>{i18n.t('ui.pages.customer.reservation_time_page.tarix_2dc57a')}</span>
             <LocalizedDateInput min={today} onChange={(event) => changeSelection(event.target.value, time)} value={date} />
           </label>
-          <label className="reservation-field">
-            <span>{i18n.t('ui.pages.customer.reservation_time_page.gelis_saati_a2cc3f')}</span>
-            <div className="reservation-time-input" role="group" aria-label={i18n.t('ui.pages.customer.reservation_time_page.gelis_saati_a2cc3f')}>
+          <div className="reservation-field">
+            <span id="reservation-time-label">{i18n.t('ui.pages.customer.reservation_time_page.gelis_saati_a2cc3f')}</span>
+            <div className="reservation-time-input" role="group" aria-labelledby="reservation-time-label">
               <select aria-label={i18n.t('ui.pages.customer.reservation_time_page.saat_6bc5a9')} onChange={(event) => changeSelection(date, `${event.target.value}:${minutes}`)} value={hours}>
                 {hourOptions.map((hour) => <option key={hour} value={hour}>{hour}</option>)}
               </select>
-              <b>:</b>
+              <b aria-hidden="true">:</b>
               <select aria-label={i18n.t('ui.pages.customer.reservation_time_page.deqiqe_349901')} onChange={(event) => changeSelection(date, `${hours}:${event.target.value}`)} value={minutes}>
                 {minuteOptions.map((minute) => <option key={minute} value={minute}>{minute}</option>)}
               </select>
             </div>
-          </label>
+          </div>
           <label className="reservation-field">
             <span>{i18n.t('ui.pages.customer.reservation_time_page.qonaq_sayi_012aa3')}</span>
             <input
@@ -198,7 +193,6 @@ function ReservationTime({ restaurant, formatter }: { restaurant: Restaurant; fo
           </div>
         ) : null}
 
-        <Link className="reservation-secondary-link" to={`/restaurants/${restaurantId}`}>{i18n.t('ui.pages.customer.reservation_time_page.restoran_profiline_qayit_7f2a2c')}</Link>
       </section>
     </main>
   )

@@ -20,7 +20,7 @@ export function CustomerProductsFlow({ reservation, refreshKey, scope }: Custome
     <details className={`customer-offer-container${converted ? ' is-secondary' : ''}`} open={!converted || offerOpen} onToggle={event => { if (converted) setOfferOpen(event.currentTarget.open) }}><summary>{t('ui.customerPreselection.acceptedDetails')}</summary>
       <CustomerOfferPanel state={arrival} scope={scope} depositAmount={reservation.depositAmount} timeZone={reservation.timeZone} readOnly={knownOrder} awaitingConversion={conversion.phase === 'ready' && !conversion.errorKey && Boolean(conversion.context && !conversion.context.conversion)} onRefresh={() => { arrival.refresh(); conversion.refresh() }} />
     </details>
-    <details className={`customer-selection-archive${arrived ? ' is-secondary' : ''}`} open={!arrived || archiveOpen} onToggle={event => { if (arrived) setArchiveOpen(event.currentTarget.open) }}><summary>{t('ui.customerPreselection.originalSelection')}</summary>
+    <details className={`customer-selection-archive${arrived ? ' is-secondary' : ''}`} open={!arrived || archiveOpen} onToggle={event => { if (arrived) setArchiveOpen(event.currentTarget.open) }}><summary>{t('ui.bookingJourney.originalProducts')}</summary>
       <ReservationSelectionPanel reservationId={reservation.id} restaurantId={reservation.restaurantId} depositAmount={reservation.depositAmount} viewer="customer" />
     </details>
   </div>

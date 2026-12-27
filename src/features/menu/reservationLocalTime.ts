@@ -19,6 +19,12 @@ export function readReservationInstant(value: string | null) {
   return value && /(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ? Date.parse(value) : NaN
 }
 
+export function parseSeatingDeadline(value: string | null | undefined) {
+  if (!value) return null
+  const instant = readReservationInstant(value)
+  return Number.isFinite(instant) ? instant : undefined
+}
+
 export function nextReservationLocalHour(formatter: Intl.DateTimeFormat, now: number) {
   const local = getReservationLocalTime(formatter, now)
   const minute = Number(local.time.slice(3))
