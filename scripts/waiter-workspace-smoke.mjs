@@ -20,6 +20,9 @@ let delayedCreate = false
 let pendingPayment = false
 let completePosts = 0
 let billScenario = 'unpaid10'
+let billResponseGate
+const billOnly = process.env.WAITER_BILL_ONLY === '1'
+const uiEvidence = process.env.WAITER_BILL_OUTPUT || dist
 const pageErrors = []
 
 function json(route, data, status = 200) {
@@ -41,6 +44,74 @@ function order(id) {
     sentToKitchenAt: id === 502 && !rowSent ? null : time, servedAt: statusId === 2005 ? time : null,
     canMarkServed: statusId === 2004, subtotal: 5, note: id === 502 ? 'Pəncərə yanında' : null,
     items: [{ id, itemId: 1, name: 'Tea', quantity: 1, unitPrice: 5, lineTotal: 5, note: id === 502 ? 'Şəkərsiz' : null }] }
+}
+
+async function checkBillShortcut(page) {
+  const url = `${origin}/waiter/restaurants/1/sessions/11/orders`
+  const writes = []
+  page.on('request', request => {
+    if (request.method() !== 'GET' && /\/table-sessions\//.test(request.url())) writes.push(request.url())
+  })
+  fs.mkdirSync(uiEvidence, { recursive: true })
+  let release
+  billResponseGate = new Promise(resolve => { release = resolve })
+  billScenario = 'showcase14'
+  await page.goto(url)
+  const shortcut = page.locator('.waiter-bill-shortcut')
+  const balance = shortcut.getByRole('status')
+  await balance.getByText('Hesab yüklənir...').waitFor()
+  assert.equal(await balance.locator('strong').count(), 0)
+  release()
+  await balance.getByText('14.00 AZN', { exact: true }).waitFor()
+  assert.equal(await shortcut.getByRole('heading').textContent(), 'Hesabın qalığı')
+  assert.equal(await page.getByRole('button', { name: 'Hesaba bax', exact: true }).count(), 1)
+
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: width === 320 ? 760 : 844 })
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate(value => { document.documentElement.dataset.theme = value }, theme)
+      assert.deepEqual(await shortcut.evaluate(element => ({
+        afterSession: element.previousElementSibling.classList.contains('waiter-orders-session'),
+        beforeTabs: element.nextElementSibling.classList.contains('waiter-workspace-tabs'),
+        fits: document.documentElement.scrollWidth <= innerWidth + 1 && element.scrollWidth <= element.clientWidth + 1,
+      })), { afterSession: true, beforeTabs: true, fits: true })
+      const button = await shortcut.getByRole('button').boundingBox()
+      const card = await shortcut.boundingBox()
+      assert.ok(button.height >= 44)
+      if (width < 600) assert.ok(button.width >= card.width - 30)
+      await page.screenshot({ path: path.join(uiEvidence, `waiter-bill-${width}-${theme}.png`), animations: 'disabled' })
+    }
+  }
+
+  const open = shortcut.getByRole('button', { name: 'Hesaba bax', exact: true })
+  await open.focus()
+  await page.keyboard.press('Enter')
+  const billTab = page.getByRole('button', { name: 'Hesab', exact: true })
+  const billSection = page.locator('#waiter-session-bill')
+  await billSection.waitFor()
+  assert.equal(await billTab.getAttribute('aria-pressed'), 'true')
+  assert.equal(await billTab.evaluate(button => document.activeElement === button), true)
+  assert.equal(page.url(), url)
+  assert.equal(await page.locator('.waiter-orders-history').count(), 0)
+  billScenario = 'error'
+  await billSection.getByRole('button', { name: 'Hesabı yenilə' }).click()
+  await balance.getByText('Hesab məlumatı yoxdur', { exact: true }).waitFor()
+  assert.equal(await balance.locator('strong').count(), 0)
+  billScenario = 'covered7'
+  await billSection.getByRole('button', { name: 'Hesabı yenilə' }).click()
+  await balance.getByText('0.00 AZN', { exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Sifarişlər', exact: true }).click()
+  await billSection.waitFor({ state: 'hidden' })
+  assert.equal(await page.getByRole('button', { name: 'Hesaba bax', exact: true }).count(), 1)
+  for (const [language, label] of [['en', 'Remaining balance'], ['ru', 'Остаток к оплате']]) {
+    await page.locator('.language-switcher-trigger').click()
+    await page.locator(`.language-switcher-option[lang="${language}"]`).click()
+    await shortcut.getByRole('heading', { name: label, exact: true }).waitFor()
+    assert.equal(await shortcut.evaluate(element => document.documentElement.scrollWidth <= innerWidth + 1 && element.scrollWidth <= element.clientWidth + 1), true)
+  }
+  assert.deepEqual(writes, [])
+  assert.deepEqual(pageErrors, [])
+  console.log('Waiter bill shortcut: placement, loading/error/actual zero, focus and tab, desktop/390/320 light/dark passed; 6 screenshots; mock GET only')
 }
 
 const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}) })
@@ -93,8 +164,9 @@ try {
       if (pathname === '/api/v1/public/restaurants/1/menu') return json(route, [{ id: 1, name: 'Drinks', isActive: true, items: [{ id: 1, name: 'Tea', price: 5, isActive: true }] }])
       if (pathname === '/api/v1/table-sessions/11/bill' || pathname === '/api/v1/table-sessions/12/bill') {
         const pending = pathname.includes('/12/')
+        await billResponseGate
         if (!pending && billScenario === 'error') return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ message: 'Bill unavailable' }) })
-        const amount = !pending && billScenario !== 'unpaid10' ? 7 : 10
+        const amount = !pending && billScenario === 'showcase14' ? 14 : !pending && billScenario !== 'unpaid10' ? 7 : 10
         const covered = !pending && billScenario === 'covered7'
         return json(route, { tableSessionId: pending ? 12 : 11, restaurantId: 1, reservationId: pending ? null : 31,
           currencyCode: 'AZN', totalAmount: amount, depositCreditAmount: covered ? 7 : 0, paidAmount: 0, remainingAmount: covered ? 0 : amount,
@@ -107,9 +179,12 @@ try {
     }
     const file = path.join(dist, pathname === '/' || !path.extname(pathname) ? 'index.html' : pathname.slice(1))
     if (!file.startsWith(dist) || !fs.existsSync(file)) return route.fulfill({ status: 404, body: '' })
-    return route.fulfill({ status: 200, body: fs.readFileSync(file), contentType: { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }[path.extname(file)] || 'application/octet-stream' })
+    return route.fulfill({ status: 200, body: fs.readFileSync(file), contentType: { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg' }[path.extname(file)] || 'application/octet-stream' })
   })
 
+  if (billOnly) {
+    await checkBillShortcut(page)
+  } else {
   await page.goto(`${origin}/waiter?view=tables`)
   await page.locator('.waiter-session-row').first().waitFor()
   assert.equal(await page.locator('.waiter-session-row').count(), 2)
@@ -131,7 +206,8 @@ try {
   await page.waitForURL(/orderId=501/)
   await page.locator('.waiter-orders-detail').waitFor()
   const mainTabs = page.getByRole('group', { name: 'Masa bölmələri' })
-  assert.equal(await mainTabs.evaluate(el => el.previousElementSibling?.classList.contains('waiter-orders-session')), true)
+  assert.equal(await mainTabs.evaluate(el => el.previousElementSibling?.matches('.waiter-bill-shortcut') &&
+    el.previousElementSibling.previousElementSibling?.matches('.waiter-orders-session')), true)
   assert.equal(await mainTabs.getByRole('button').count(), 3)
   assert.equal(await mainTabs.getByRole('button').first().getAttribute('aria-pressed'), 'true')
   const offPageRow = page.locator('.waiter-order-row').filter({ hasText: 'Sifariş #501' })
@@ -295,6 +371,7 @@ try {
   await page.screenshot({ path: path.join(dist, 'waiter-tables-mobile-dark.png'), fullPage: true })
   assert.deepEqual(pageErrors, [])
   console.log('Waiter workspace smoke passed')
+  }
 } catch (error) {
   console.error('Failure URL:', await browser.contexts()[0]?.pages()[0]?.url())
   console.error('Page errors:', pageErrors)
