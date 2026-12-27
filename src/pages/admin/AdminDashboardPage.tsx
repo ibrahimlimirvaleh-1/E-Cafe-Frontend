@@ -87,11 +87,12 @@ export function AdminDashboardPage() {
 
       <DashboardFilters state={state} user={user} t={t} hidePeriod={activeTab === 'reports' && effectiveReportKind === 'product-sales' && productView === 'never-sold'} financePeriods={financePeriods} showPaymentMode={activeTab === 'overview' || ['payments', 'settlements', 'branches'].includes(effectiveReportKind)} />
 
-      {view === 'manager' && !state.hasManagerScope ? (
-        <StatusMessage tone="warning" autoHideMs={false}>{t('dashboard.noRestaurant')}</StatusMessage>
+      {state.missingRestaurantScope ? (
+        <StatusMessage tone="warning" autoHideMs={false}>{t(view === 'manager' ? 'dashboard.noRestaurant' : 'dashboard.restaurantScopeUnavailable')}</StatusMessage>
       ) : null}
       {state.error ? <StatusMessage tone="danger" autoHideMs={false}>{state.error}</StatusMessage> : null}
-      {activeTab === 'overview' && !data && state.loading && state.canLoad ? (
+      {state.metadataUnavailable ? <StatusMessage tone="warning" autoHideMs={false}>{t('dashboard.error.restaurantList')}</StatusMessage> : null}
+      {(!state.scopeReady && !state.missingRestaurantScope) || activeTab === 'overview' && !data && state.loading && state.canLoad ? (
         <div className="role-dashboard-loading" role="status">{t('dashboard.loading')}</div>
       ) : null}
 
@@ -125,7 +126,7 @@ export function AdminDashboardPage() {
           />
         </div>
       ) : null}
-      {activeTab === 'reports' && view && (view !== 'manager' || state.hasManagerScope) ? <div id="role-dashboard-panel-reports" role="tabpanel" aria-labelledby="role-dashboard-tab-reports">
+      {activeTab === 'reports' && view && state.scopeReady ? <div id="role-dashboard-panel-reports" role="tabpanel" aria-labelledby="role-dashboard-tab-reports">
         <DashboardReports state={state} view={view} userId={user?.userId} kind={effectiveReportKind} onKindChange={setReportKind}
           productView={productView} onProductViewChange={setProductView} reloadKey={reportReloadKey} t={t} locale={locale} formatters={formatters} />
       </div> : null}

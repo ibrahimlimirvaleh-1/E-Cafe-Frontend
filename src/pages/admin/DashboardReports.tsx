@@ -162,7 +162,7 @@ export function DashboardReports({ state, view, userId, kind, onKindChange, relo
   const [statusFilter, setStatusFilter] = useState<{ kind: DashboardReportKind; value: number | null }>({ kind: 'orders', value: null })
   const [paymentEvent, setPaymentEvent] = useState<DashboardPaymentEvent>('all')
   const [dayStartHour, setDayStartHour] = useState(0)
-  const selectedRestaurant = view === 'manager' ? state.managerRestaurantId : state.filters.restaurantId
+  const selectedRestaurant = state.filters.restaurantId
   const requestedDayStartHour = selectedRestaurant ? undefined : dayStartHour
   const canEditDay = Boolean(selectedRestaurant && auth.isProfileVerified && hasPermission(auth.user, 'EditRestaurantInfo') && canAccessRestaurant(auth.user, String(selectedRestaurant)))
   const [financeState, setFinanceState] = useState<{ scope: string; value: DashboardFinanceFilters }>({ scope: state.identityKey, value: {} })

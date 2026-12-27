@@ -23,7 +23,7 @@ export function useDashboardReportData(state: DashboardState, view: DashboardVie
   const { period: selectedPeriod, from, to, paymentMode, restaurantId } = state.filters
   const neverSold = kind === 'product-sales' && productView === 'never-sold'
   const period = neverSold ? 'today' : selectedPeriod
-  const scopedRestaurantId = view === 'manager' ? state.managerRestaurantId : restaurantId ?? undefined
+  const scopedRestaurantId = restaurantId ?? undefined
   const { paymentMethodId, salesWaiterId, paymentRecorderId } = finance
   const isFinance = financeReportKinds.includes(kind)
   const query = useMemo<DashboardReportQuery>(() => {
@@ -45,12 +45,16 @@ export function useDashboardReportData(state: DashboardState, view: DashboardVie
   }, [view, kind, period, from, to, scopedRestaurantId, paymentMode, statusId, paymentEvent, dayStartHour, pageIndex, paymentMethodId, salesWaiterId, paymentRecorderId, productView, drilldown, periodSnapshot])
   const key = JSON.stringify([state.identityKey, userId, query])
   const filterKey = JSON.stringify([state.identityKey, userId, view, kind, period, from, to, scopedRestaurantId, query.paymentMode, statusId, paymentEvent, dayStartHour, paymentMethodId, salesWaiterId, paymentRecorderId, productView, drilldown])
-  const canLoad = !state.error && (state.canLoad || neverSold) && (!isFinance || view !== 'platform' || Boolean(scopedRestaurantId)) && (view !== 'manager' || !financeOnlyReportKinds.includes(kind))
+  const canLoad = state.scopeReady && !state.reportMetadataBlocked && (state.canLoad || neverSold) && (!isFinance || view !== 'platform' || Boolean(scopedRestaurantId)) && (view !== 'manager' || !financeOnlyReportKinds.includes(kind))
   const data = canLoad && !error && result?.key === key ? result.data : null
 
   useEffect(() => { setPageIndex(1) }, [filterKey])
 
   useEffect(() => {
+    if (state.reportMetadataBlocked) {
+      setResult(null)
+      setLoading(false)
+    }
     if (!canLoad) return
     const controller = new AbortController()
     setLoading(true)
@@ -70,7 +74,7 @@ export function useDashboardReportData(state: DashboardState, view: DashboardVie
       if (!controller.signal.aborted) setLoading(false)
     })
     return () => controller.abort()
-  }, [canLoad, key, kind, query, reloadKey, t, dayStartHour, periodSnapshot])
+  }, [canLoad, key, kind, query, reloadKey, t, dayStartHour, periodSnapshot, state.reportMetadataBlocked])
 
   useEffect(() => {
     exportAbort.current?.abort()
@@ -78,7 +82,7 @@ export function useDashboardReportData(state: DashboardState, view: DashboardVie
     setExporting(false)
     setExportError('')
     return () => { exportAbort.current?.abort() }
-  }, [key])
+  }, [key, state.reportMetadataBlocked])
 
   async function download() {
     if (!data || !canLoad || exporting) return

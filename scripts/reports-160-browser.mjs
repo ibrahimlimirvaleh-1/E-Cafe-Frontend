@@ -10,10 +10,10 @@ const origin = 'http://127.0.0.1:59974', dist = path.resolve('dist'), output = p
 fs.mkdirSync(output, { recursive: true })
 let checks = 0, shots = 0, active
 const check = (a, b, label) => { assert.deepEqual(a, b, label); checks++ }
-async function setup(role = 2, language = 'en', edit = false, prepare, hasTouch = false) {
+async function setup(role = 2, language = 'en', edit = false, prepare, { restaurantId = 1, hasTouch = false } = {}) {
   const fixture = reports160Fixture(role, language); prepare?.(fixture.state)
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce', acceptDownloads: true, hasTouch })
-  await context.addInitScript(({ role, language }) => { localStorage.setItem('ecafe.language', language); if (role !== 1) localStorage.setItem('ecafe.activeProfile.42', `1:${role}`) }, { role, language })
+  await context.addInitScript(({ role, language, restaurantId }) => { localStorage.setItem('ecafe.language', language); if (role !== 1) localStorage.setItem('ecafe.activeProfile.42', `${restaurantId}:${role}`) }, { role, language, restaurantId })
   await context.routeWebSocket('**/hubs/user-events*', socket => socket.onMessage(message => { if (String(message).includes('protocol')) socket.send('{}\x1e') }))
   await context.route('**/*', async route => {
     const req = route.request(), u = new URL(req.url())
@@ -40,6 +40,13 @@ async function settled(c, predicate) {
   await c.page.locator('.role-dashboard-report-export:not([disabled])').waitFor()
 }
 async function choose(c, kind) { await c.page.locator('.role-dashboard-report-kind-select select').selectOption(kind); await mainTable(c).locator('tbody tr').first().waitFor() }
+async function switchRestaurantProfile(c, id, kind) {
+  await c.page.locator('summary.user-pill').click()
+  await c.page.locator('.user-profile-option').filter({ hasText: `Fixture restaurant ${id}` }).click()
+  await c.page.waitForURL('**/admin')
+  await c.page.getByRole('tab', { name: c.t('dashboardReports.view.reports'), exact: true }).click()
+  await choose(c, kind)
+}
 const periods = ['today', 'week', 'month', 'quarter', 'year']
 async function correctionFilterFollowup() {
   const c = await setup(2, 'en', false, state => { state.correctionLedger = true; state.clockDay = '2027-01-02' })
@@ -67,12 +74,12 @@ async function correctionFilterFollowup() {
     await c.page.getByRole('button', { name: c.t('reports160.viewCorrections'), exact: true }).click()
     await dialog(c).locator('tbody tr').first().waitFor()
     check(filterArgs(last(c)), expected)
-    check([last(c).kind, last(c).period, last(c).from, last(c).to, last(c).dayStartHour], ['sales-corrections', 'custom', '2027-01-02', '2027-01-02', '0'])
+    check([last(c).kind, last(c).period, last(c).from, last(c).to, last(c).dayStartHour], ['sales-corrections', 'custom', '2027-01-02', '2027-01-02', '3'])
     await dialog(c).getByRole('button', { name: c.t('reports160.originalAccount'), exact: true }).click()
     await dialog(c).getByRole('heading', { name: /Original account #11/ }).waitFor()
     await dialog(c).locator('tbody tr').first().waitFor()
     check(filterArgs(last(c)), expected)
-    check([last(c).tableSessionId, last(c).dataRestaurantId, last(c).restaurantId], ['11', '1', undefined])
+    check([last(c).tableSessionId, last(c).dataRestaurantId, last(c).restaurantId], ['11', '1', '1'])
     check(await dialog(c).getByRole('region', { name: c.t('reports160.allTimeAccountTotals') }).count(), 0)
     check(await dialog(c).getByRole('link', { name: /Original order #1048/ }).getAttribute('href'), '/admin/orders/1048?restaurantId=1')
     await expectExport(dialog(c).getByRole('button', { name: c.t('dashboardReports.export') }), true)
@@ -94,7 +101,7 @@ async function correctionFilterFollowup() {
 }
 
 async function existingReports() {
-  const c = await setup()
+  const c = await setup(2, 'en', false, undefined, { restaurantId: 2 })
   const kinds = await c.page.locator('.role-dashboard-report-kind-select option').evaluateAll(options => options.map(option => option.value))
   check(kinds.length, 20)
   for (const kind of kinds) {
@@ -108,13 +115,13 @@ async function existingReports() {
   await choose(c, 'account-sales')
   const finance = c.page.locator('.payments-v2-report-filters select')
   for (const [index, value] of ['4001', '71', '81'].entries()) { await finance.nth(index).selectOption(value); await mainTable(c).locator('tbody tr').first().waitFor() }
-  await c.page.locator('.role-dashboard-report-day-start select').selectOption('5'); await mainTable(c).locator('tbody tr').first().waitFor()
+  check(await c.page.locator('.report-day-current strong').textContent(), '09:00')
   check(await mainTable(c).locator('tbody tr').count(), 2); check(await mainTable(c).getByText(c.t('paymentsReports.method4001') + ', ' + c.t('paymentsReports.method4002'), { exact: true }).count(), 2)
   check(await mainTable(c).getByText('Synthetic recorder', { exact: true }).count(), 2)
   const inspect = mainTable(c).locator('.report-detail-trigger').first(); await inspect.click(); await dialog(c).locator('tbody tr').first().waitFor()
   await c.page.locator('.role-dashboard-refresh').evaluate(el => el.focus())
   check(await dialog(c).evaluate(el => el.contains(document.activeElement)), true, 'Native modal keeps background inert')
-  check([last(c).restaurantId, last(c).dataRestaurantId, last(c).dayStartHour, last(c).tableSessionId, last(c).paymentRecorderId], [undefined, '2', '5', '801', '81'], 'Global parent scope retained despite LA row')
+  check([last(c).restaurantId, last(c).dataRestaurantId, last(c).dayStartHour, last(c).tableSessionId, last(c).paymentRecorderId], ['2', '2', '9', '801', '81'], 'Profile restaurant and saved local report hour are pinned')
   check(await dialog(c).getByText('Synthetic detail product', { exact: true }).count(), 1)
   const download = c.page.waitForEvent('download'); await dialog(c).getByRole('button', { name: c.t('dashboardReports.export'), exact: true }).click(); await download
   check(c.state.requests.filter(row => row.path.endsWith('/export')).at(-1).query.dataRestaurantId, '2')
@@ -124,16 +131,16 @@ async function existingReports() {
   await choose(c, 'product-profit'); await mainTable(c).locator('.report-detail-trigger').click(); await dialog(c).locator('tbody tr').first().waitFor(); check(last(c).itemId, '701'); await c.page.keyboard.press('Escape')
   await choose(c, 'waiter-sales'); check(await mainTable(c).getByText(c.t('paymentsReports.incomplete'), { exact: true }).count(), 1)
   await mainTable(c).locator('.report-detail-trigger').click(); await dialog(c).locator('tbody tr').first().waitFor(); check(last(c).kind, 'account-sales'); check(last(c).salesWaiterId, '71')
-  await dialog(c).locator('.report-detail-trigger').first().click(); await dialog(c).getByText('Synthetic detail product', { exact: true }).waitFor(); check(last(c).salesWaiterId, '71'); check(last(c).dataRestaurantId, '2'); check(last(c).restaurantId, undefined)
+  await dialog(c).locator('.report-detail-trigger').first().click(); await dialog(c).getByText('Synthetic detail product', { exact: true }).waitFor(); check(last(c).salesWaiterId, '71'); check(last(c).dataRestaurantId, '2'); check(last(c).restaurantId, '2')
   await c.page.keyboard.press('Escape')
-  await c.page.locator('.role-dashboard-scope select').selectOption('1'); await mainTable(c).locator('tbody tr').first().waitFor()
+  await switchRestaurantProfile(c, 1, 'waiter-sales')
   check(last(c).dayStartHour, undefined); check(await c.page.locator('.report-day-current strong').textContent(), '03:00'); check(await c.page.locator('.role-dashboard-report-day-start').count(), 0)
   const selectedDownload = c.page.waitForEvent('download'); await c.page.locator('.role-dashboard-report-export').click(); await selectedDownload
   check(c.state.requests.filter(row => row.path.endsWith('/export')).at(-1).query.dayStartHour, '3', 'CSV retains the displayed effective report hour')
   await mainTable(c).locator('.report-detail-trigger').click(); await dialog(c).locator('tbody tr').first().waitFor(); check(last(c).restaurantId, '1'); check(last(c).dayStartHour, '3'); await c.page.keyboard.press('Escape')
-  c.state.hold = q => q.dataRestaurantId === '2'
+  c.state.hold = q => q.dataRestaurantId === '1'
   await mainTable(c).locator('.report-detail-trigger').click(); await dialog(c).getByRole('status').waitFor()
-  await c.page.keyboard.press('Escape'); await c.page.locator('.role-dashboard-scope select').selectOption('2'); await mainTable(c).locator('tbody tr').first().waitFor(); c.state.release?.(); c.state.hold = null
+  await c.page.keyboard.press('Escape'); await switchRestaurantProfile(c, 2, 'waiter-sales'); c.state.release?.(); c.state.hold = null
   check(await dialog(c).count(), 0); check(last(c).restaurantId, '2'); check(await c.page.locator('.report-day-current strong').textContent(), '09:00')
   c.state.fail = true; await c.page.locator('.role-dashboard-refresh').click(); await c.page.getByText('Synthetic AccessDenied', { exact: true }).waitFor(); check(await mainTable(c).count(), 0); check(await dialog(c).count(), 0)
   await c.close()
@@ -164,7 +171,7 @@ async function existingReports() {
   check([commissionExport.paymentMethodId, commissionExport.paymentRecorderId, commissionExport.paymentMode], [undefined, undefined, 'real'])
   await waiter.selectOption('73'); await commission.page.getByText(commission.t('paymentsReports.commissionEmpty'), { exact: true }).waitFor()
   check(await mainTable(commission).count(), 0); check(last(commission).salesWaiterId, '73')
-  await commission.page.locator('.role-dashboard-scope select').selectOption('2'); await mainTable(commission).locator('tbody tr').first().waitFor()
+  await switchRestaurantProfile(commission, 2, 'waiter-commission')
   check([last(commission).restaurantId, last(commission).salesWaiterId], ['2', undefined])
   await commission.close()
   const exact = await setup(2, 'en', false, state => { state.commissionPrecision = true })
@@ -198,7 +205,7 @@ async function existingReports() {
   check(await dialog(adjusted).getByText(adjusted.t('operationalReports.value.duplicate-sale'), { exact: true }).count(), 1)
   await dialog(adjusted).getByRole('button', { name: adjusted.t('reports160.originalAccount') }).click()
   await dialog(adjusted).getByRole('heading', { name: adjusted.t('reports160.allTimeAccountTotals') }).waitFor()
-  check([last(adjusted).tableSessionId, last(adjusted).dataRestaurantId, last(adjusted).restaurantId, last(adjusted).salesWaiterId], ['11', '1', undefined, undefined])
+  check([last(adjusted).tableSessionId, last(adjusted).dataRestaurantId, last(adjusted).restaurantId, last(adjusted).salesWaiterId], ['11', '1', '1', undefined])
   check(await dialog(adjusted).getByRole('link', { name: /Original order #1048/ }).getAttribute('href'), '/admin/orders/1048?restaurantId=1')
   check(await dialog(adjusted).getByRole('region', { name: adjusted.t('reports160.allTimeAccountTotals') }).locator('dd').allTextContents(), ['₼120.00', '₼100.00', '₼6.00', '₼5.00'])
   const correctionDownload = adjusted.page.waitForEvent('download'); await dialog(adjusted).getByRole('button', { name: adjusted.t('dashboardReports.export') }).click()
@@ -266,12 +273,12 @@ async function existingReports() {
     const csv = s.page.waitForEvent('download')
     await s.page.locator('.role-dashboard-report-export').click()
     const file = await csv
-    check(file.suggestedFilename(), `ecafe-account-sales-${from}-${to}-h00.csv`)
+    check(file.suggestedFilename(), `ecafe-account-sales-${from}-${to}-h03.csv`)
     check(fs.readFileSync(await file.path(), 'utf8'), `from,to\r\n${from},${to}\r\n`)
     const exported = s.state.requests.filter(row => row.path.endsWith('/export')).at(-1).query
-    check([exported.period, exported.from, exported.to, exported.dayStartHour], [pinned, from, to, '0'])
+    check([exported.period, exported.from, exported.to, exported.dayStartHour], [pinned, from, to, '3'])
     await mainTable(s).locator('.report-detail-trigger').first().click(); await dialog(s).locator('tbody tr').first().waitFor()
-    check([last(s).period, last(s).from, last(s).to, last(s).dayStartHour, last(s).restaurantId, last(s).dataRestaurantId], [pinned, from, to, '0', undefined, '2'])
+    check([last(s).period, last(s).from, last(s).to, last(s).dayStartHour, last(s).restaurantId, last(s).dataRestaurantId], [pinned, from, to, '3', '1', '1'])
     if (period === 'year') check(await s.page.locator('.payments-v2-months [data-month]').count(), 12)
     await s.close()
   }
@@ -399,7 +406,7 @@ async function monthlyChart() {
     const c = await setup(2, language, false, state => {
       state.chartMonths = amounts.map((amount, i) => ({ month: i + 1, amount,
         quantity: amount === null || amount < 0 ? null : i === 2 ? 0 : i + 1, incomplete: i === 8 || i === 10 }))
-    }, language === 'az')
+    }, { hasTouch: language === 'az' })
     await choose(c, 'sales')
     const chart = c.page.locator('.finance-months')
     check(await chart.count(), 0, 'Monthly chart is not shown for the daily report')

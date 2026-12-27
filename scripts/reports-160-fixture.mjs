@@ -100,7 +100,8 @@ export function reports160Fixture(role = 2, language = 'en') {
         data.months = q.get('period') === 'year' ? Array.from({ length: 12 }, (_, index) => ({ month: index + 1, quantity: index === 11 ? data.totalRows : 0, amount: index === 11 ? total : 0, incomplete: false })) : null
         return json(data)
       }
-      const values = { restaurantId: 2, restaurant: 'Synthetic restaurant 2', sessionId: 801, orderId: 901, itemId: 701, salesWaiterId: 71, salesWaiter: 'Synthetic sales actor', product: 'Synthetic detail product', orderCount: 2, accountCount: 1, servedQuantity: 3, salesAmount: 100, ingredientCost: null, grossProfit: null, grossMargin: null, feeAmount: null, paymentMethodIds: '4001;4002', paymentRecorderIds: '81' }
+      const restaurantId = Number(q.get('restaurantId') || 2)
+      const values = { restaurantId, restaurant: `Synthetic restaurant ${restaurantId}`, sessionId: 801, orderId: 901, itemId: 701, salesWaiterId: 71, salesWaiter: 'Synthetic sales actor', product: 'Synthetic detail product', orderCount: 2, accountCount: 1, servedQuantity: 3, salesAmount: 100, ingredientCost: null, grossProfit: null, grossMargin: null, feeAmount: null, paymentMethodIds: '4001;4002', paymentRecorderIds: '81' }
       const make = (overrides = {}) => ({ id: 'opaque-not-a-source-id', cells: columns.map(({ key, format }) => { const v = key in overrides ? overrides[key] : values[key]; return { text: format === 'text' ? v : null, number: ['number', 'currency'].includes(format) ? v : null, utc: format === 'datetime' ? '2026-12-21T08:00:00Z' : null } }) })
       data.detail = { columns, rows: [make(), ...(kind === 'account-sales' ? [make({ sessionId: null, orderId: 902 })] : [])] }
       data.detail.rows.forEach((row, index) => row.id += index)
