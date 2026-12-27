@@ -9,7 +9,8 @@
 .workspace-orders-heading .restaurant-select-remote-search input { width: 100%; min-width: 0; min-height: 44px; padding: 9px 10px; font: inherit; font-size: 13px; color: var(--on-surface); background: var(--surface-lowest); border: 1px solid var(--outline-variant); border-radius: 5px; }
 .workspace-orders-heading .restaurant-select-remote-items { overflow-y: auto; min-height: 0; }
 .workspace-orders-heading .restaurant-select-remote-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px; border-top: 1px solid var(--outline-variant); }
-.workspace-orders-heading .restaurant-select-remote-footer > span { flex: 1; text-align: center; font-size: 11px; color: var(--on-surface-variant); }
+.workspace-orders-heading .restaurant-select-remote-footer > span { flex-basis: 100%; font-size: 12px; color: var(--on-surface-variant); }
+.workspace-orders-heading .restaurant-select-remote-footer .pagination-row { width: 100%; margin: 0; padding: 0; border: 0; }
 .workspace-orders-heading .restaurant-select-remote-footer > button { display: grid; place-items: center; width: auto; min-width: 44px; min-height: 44px; padding: 10px; border: 1px solid var(--outline-variant); border-radius: 5px; }
 .workspace-orders-heading .restaurant-select-remote-footer > p { flex-basis: 100%; margin: 0; font-size: 12px; color: var(--error); }
 .workspace-orders-list { min-width: 0; border: 1px solid var(--outline-variant); border-radius: 8px; background: var(--surface-lowest); overflow: clip; box-shadow: none; }

@@ -11,6 +11,7 @@ import { useKeyedAsyncData } from '../../shared/hooks/useAsyncData'
 import { Button, ButtonLink } from '../../shared/ui/Button'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { PaginationControls } from '../../shared/ui/PaginationControls'
+import { usePaginationMetadata } from '../../shared/ui/usePaginationMetadata'
 import { StatusMessage } from '../../shared/ui/StatusMessage'
 import { isReservationAwaitingPayment } from '../../shared/lib/reservationStatus'
 import { CustomerReservationListItem } from './CustomerReservationListItem'
@@ -111,6 +112,8 @@ export function MyReservationsPage() {
     [listScope, reloadKey, compact && Boolean(reservationId)],
   )
   const isLoading = listLoading || (!hasData && !error)
+  const paginationScope = JSON.stringify([scopeRevision, user?.userId, pageSize, selectedDate, restaurantName])
+  const paginationData = usePaginationMetadata(hasData ? data : null, paginationScope, isLoading)
 
   useEffect(() => {
     if (!(compact && reservationId) && hasData && !isLoading && !error && data.totalPages > 0 && pageNumber > data.totalPages) {
@@ -210,18 +213,17 @@ export function MyReservationsPage() {
           <ReservationDetail key={`${scopeRevision}:${reservationId}`} reservationId={reservationId} embedded />
         </Suspense>
       </section> : null}
-      {!isLoading && (!error || hasData) ? (
+      {paginationData ? (
         <PaginationControls
           ariaLabel={i18n.t('ui.pages.customer.my_reservations_page.rezervasiyalarim_sehifelemesi_cffce8')}
-          hasNextPage={data.hasNextPage}
-          hasPreviousPage={data.hasPreviousPage}
-          pageIndex={data.pageIndex}
+          hasNextPage={paginationData.hasNextPage}
+          hasPreviousPage={paginationData.hasPreviousPage}
+          pageIndex={paginationData.pageIndex}
           pageSize={pageSize}
           pageSizeOptions={pageSizes}
-          compact={compact}
-          showOnSinglePage
-          totalCount={data.totalCount}
-          totalPages={data.totalPages}
+          busy={isLoading || isRefreshing}
+          totalCount={paginationData.totalCount}
+          totalPages={paginationData.totalPages}
           onPageChange={nextPage => updateList({ page: nextPage === 1 ? '' : String(nextPage) }, false)}
           onPageSizeChange={nextPageSize => updateList({ pageSize: nextPageSize === pageSizes[0] ? '' : String(nextPageSize), page: '' })}
         />

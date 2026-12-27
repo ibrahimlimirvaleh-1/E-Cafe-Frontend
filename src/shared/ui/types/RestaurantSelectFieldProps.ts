@@ -1,11 +1,12 @@
 import type { Restaurant } from '../../../entities/types'
+import type { PaginationMetadata } from './PaginationMetadata'
 
 export type RestaurantSelectFieldProps = {
   remote?: {
     search: string; onSearchChange: (search: string) => void; searchLabel: string
-    pageIndex: number; totalPages: number; hasPreviousPage: boolean; hasNextPage: boolean
+    pagination: PaginationMetadata | null; paginationLabel: string; pageSize: number
     onPageChange: (page: number) => void; loading: boolean; loadingLabel: string
-    previousLabel: string; nextLabel: string; selectedLabel?: string
+    selectedLabel?: string
     error?: string; onRetry: () => void; retryLabel: string
   }
   disabled?: boolean

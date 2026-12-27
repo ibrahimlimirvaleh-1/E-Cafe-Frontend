@@ -18,12 +18,14 @@ import { Badge } from '../../shared/ui/Badge'
 import { Button } from '../../shared/ui/Button'
 import { LocalizedDateInput } from '../../shared/ui/LocalizedDateInput'
 import { PaginationControls } from '../../shared/ui/PaginationControls'
+import { usePaginationMetadata } from '../../shared/ui/usePaginationMetadata'
 import { RestaurantSelectField } from '../../shared/ui/RestaurantSelectField'
 import { StatusMessage } from '../../shared/ui/StatusMessage'
 import './workspace-orders.css'
 
 const positiveId = (value: string | null | undefined) => value && /^\d+$/.test(value) && Number(value) > 0 && Number(value) <= 2147483647 ? Number(value) : null
 const orderGroups = ['all', 'active', 'completed', 'cancelled'] as const
+const restaurantOptionsPageSize = 20
 const pendingCancellation = (order: WorkspaceOrder) => order.cancellationRequestStatusId === 1 || order.cancellationRequestStatusId === 2
 function waiterLabel(order: WorkspaceOrder) { return order.waiterUserId ? i18n.t('ui.panelOrders.waiterNumber', { id: order.waiterUserId }) : '—' }
 function RequestMark({ order }: { order: WorkspaceOrder }) { return pendingCancellation(order) ? <span className="workspace-order-request"><Clock3 size={13} />{i18n.t('ui.panelOrders.pendingCancellation')}</span> : null }
@@ -50,7 +52,9 @@ function ScopedWorkspaceOrders({ allowed }: { allowed: boolean }) {
   const language = getCurrentLanguage()
   const [restaurantSearch, setRestaurantSearch] = useState('')
   const [optionsQuery, setOptionsQuery] = useState({ pageNumber: 1, search: '' })
-  const options = useWorkspaceOrderRead('workspace-restaurants:' + language + ':' + JSON.stringify(optionsQuery), allowed, revision, signal => workspaceOrdersApi.restaurants({ ...optionsQuery, pageSize: 20 }, signal))
+  const options = useWorkspaceOrderRead('workspace-restaurants:' + language + ':' + JSON.stringify(optionsQuery), allowed, revision, signal => workspaceOrdersApi.restaurants({ ...optionsQuery, pageSize: restaurantOptionsPageSize }, signal))
+  const optionsMatch = restaurantSearch.trim() === optionsQuery.search
+  const optionsPagination = usePaginationMetadata(optionsMatch ? options.data : null, JSON.stringify([language, optionsQuery.search]), optionsMatch && options.loading)
   const restaurants = (restaurantSearch.trim() === optionsQuery.search ? options.data?.items || [] : []).filter(restaurant => isPlatformAdmin(user) || user?.profiles.some(profile => profile.restaurantId === restaurant.id && profile.roleId === user.roleId))
   const requested = params.get('restaurantId')
   const restaurantId = requested ? positiveId(requested) ? requested : '' : user?.restaurantId || ''
@@ -86,10 +90,9 @@ function ScopedWorkspaceOrders({ allowed }: { allowed: boolean }) {
     <header className="workspace-orders-heading"><div><h1>{orderId ? i18n.t('ui.panelOrders.detailTitle', { id: orderId }) : i18n.t('ui.panelOrders.title')}</h1><p>{restaurant ? [restaurant.name, restaurant.branchName].filter(Boolean).join(' · ') : i18n.t('ui.panelOrders.subtitle')}</p></div>
       {allowed ? <RestaurantSelectField label={i18n.t('ui.panelOrders.restaurant')} options={restaurants.map(item => ({ value: item.id, label: [item.name, item.branchName].filter(Boolean).join(' · ') }))} value={restaurantId} onChange={selectRestaurant} emptyOption={singleRestaurant ? null : { value: '', label: i18n.t('ui.panelOrders.chooseRestaurant') }} disabled={options.denied || selected.denied}
         remote={singleRestaurant ? undefined : { search: restaurantSearch, onSearchChange: setRestaurantSearch, searchLabel: i18n.t('ui.pages.customer.restaurant_catalog_page.restoran_axtar_d0fa67'),
-          pageIndex: optionsQuery.pageNumber, totalPages: options.data?.totalPages || 0, hasPreviousPage: options.data?.hasPreviousPage || false, hasNextPage: options.data?.hasNextPage || false,
+          pagination: optionsPagination, pageSize: restaurantOptionsPageSize, paginationLabel: i18n.t('ui.pages.admin.restaurant_management_page.admin_restoran_sehifeleme_450c83'),
           onPageChange: value => setOptionsQuery(current => ({ ...current, pageNumber: value })), loading: options.loading || options.refreshing || restaurantSearch.trim() !== optionsQuery.search,
-          loadingLabel: i18n.t('ui.pages.admin.restaurant_management_page.restoranlar_yuklenir_c633c2'), previousLabel: i18n.t('ui.shared.ui.pagination_controls.evvelki_sehife_f04d3f'),
-          nextLabel: i18n.t('ui.shared.ui.pagination_controls.novbeti_sehife_b7c4a2'), selectedLabel: restaurant ? [restaurant.name, restaurant.branchName].filter(Boolean).join(' · ') : undefined,
+          loadingLabel: i18n.t('ui.pages.admin.restaurant_management_page.restoranlar_yuklenir_c633c2'), selectedLabel: restaurant ? [restaurant.name, restaurant.branchName].filter(Boolean).join(' · ') : undefined,
           error: options.error, onRetry: () => setRevision(value => value + 1), retryLabel: i18n.t('ui.panelOrders.retry') }} /> : null}
     </header>
     {!allowed ? <Empty denied /> : selected.loading ? <Skeleton /> : selected.error || options.denied ? <Feedback message={selected.error || options.error} retry={selected.denied || options.denied ? undefined : () => setRevision(value => value + 1)} /> :
@@ -112,7 +115,8 @@ function WorkspaceOrderList({ restaurant }: { restaurant: WorkspaceRestaurant })
   const sourceId = positiveId(params.get('sourceId')) || undefined
   const tableId = positiveId(params.get('tableId')) || undefined
   const committedSearch = params.get('search') || ''
-  const query: WorkspaceOrderQuery = { pageNumber, pageSize, from, to, statusId, sourceId, tableId, search: committedSearch, ...(group !== 'all' ? { statusGroup: group as WorkspaceStatusGroup } : {}) }
+  const orderFilters = { pageSize, from, to, statusId, sourceId, tableId, search: committedSearch, ...(group !== 'all' ? { statusGroup: group as WorkspaceStatusGroup } : {}) }
+  const query: WorkspaceOrderQuery = { pageNumber, ...orderFilters }
   const sources = useWorkspaceOrderRead('workspace-sources:' + restaurantId + ':' + language, true, sourceRevision, signal => workspaceOrdersApi.sources(restaurantId, signal))
   const sourceUnavailable = Boolean(sourceId && sources.data && !sources.data.some(source => source.id === sourceId))
   const invalidDate = workspaceDateError(from, to)
@@ -125,6 +129,11 @@ function WorkspaceOrderList({ restaurant }: { restaurant: WorkspaceRestaurant })
   const valid = !invalidDate && !invalidFilter && !sources.denied && (!sourceId || Boolean(sources.data && !sources.error))
   const queryKey = JSON.stringify([restaurantId, query, language])
   const orders = useWorkspaceOrderRead(queryKey, valid, revision, signal => workspaceOrdersApi.list(restaurantId, query, signal))
+  const orderPagination = usePaginationMetadata(
+    orders.denied ? null : orders.data,
+    JSON.stringify([restaurantId, orderFilters, language]),
+    valid && orders.loading,
+  )
   const tables = useWorkspaceOrderRead('workspace-tables:' + restaurantId + ':' + language, true, 0, signal => workspaceOrdersApi.tables(restaurantId, signal))
   const refresh = () => setRevision(value => value + 1)
   useOrderInvalidation(restaurantId, null, valid && !orders.denied, orders.loading || orders.refreshing, refresh)
@@ -168,7 +177,7 @@ function WorkspaceOrderList({ restaurant }: { restaurant: WorkspaceRestaurant })
       <table className="workspace-orders-table"><caption className="visually-hidden">{i18n.t('ui.panelOrders.list')}</caption><thead><tr><th>{i18n.t('ui.panelOrders.orderTime')}</th><th>{i18n.t('ui.panelOrders.table')}</th><th>{i18n.t('ui.panelOrders.status')}</th><th className="workspace-orders-waiter">{i18n.t('ui.panelOrders.waiter')}</th><th>{i18n.t('ui.panelOrders.source')}</th><th className="workspace-orders-money">{i18n.t('ui.panelOrders.amount')}</th><th><span className="visually-hidden">{i18n.t('ui.panelOrders.details')}</span></th></tr></thead><tbody>{orders.data.items.map(order => <tr key={order.id}><td><Link to={detailUrl(order.id)}>#{order.id}</Link><small>{formatReservationDateTime(order.openedAt, restaurant.timeZone)}</small></td><td><strong>{order.tableName}</strong><small>{order.tableSessionId ? i18n.t('ui.panelOrders.sessionNumber', { id: order.tableSessionId }) : '—'}</small></td><td><Badge tone={workspaceOrderTone(order.statusId)}>{orderKitchenLabel(order.statusId, order.sentToKitchenAt)}</Badge><RequestMark order={order} /></td><td className="workspace-orders-waiter">{waiterLabel(order)}</td><td>{workspaceSourceLabel(order.sourceId)}</td><td className="workspace-orders-money">{workspaceMoney(order.subtotal)}{order.cancelledQuantity > 0 && order.remainingQuantity > 0 ? <small>{i18n.t('ui.panelOrders.partialCancellation')}</small> : null}</td><td><Link className="workspace-orders-open" to={detailUrl(order.id)} title={i18n.t('ui.panelOrders.openOrder', { id: order.id })} aria-label={i18n.t('ui.panelOrders.openOrder', { id: order.id })}><ArrowRight size={16} /></Link></td></tr>)}</tbody></table>
       <div className="workspace-orders-mobile">{orders.data.items.map(order => <Link to={detailUrl(order.id)} key={order.id} className="workspace-orders-mobile-row"><div><strong>#{order.id}</strong><Badge tone={workspaceOrderTone(order.statusId)}>{orderKitchenLabel(order.statusId, order.sentToKitchenAt)}</Badge></div><small>{formatReservationDateTime(order.openedAt, restaurant.timeZone)}</small><div><span>{order.tableName} · {workspaceSourceLabel(order.sourceId)}</span><strong>{workspaceMoney(order.subtotal)}</strong></div><div><small>{waiterLabel(order)}</small><ArrowRight size={16} /></div><RequestMark order={order} />{order.cancelledQuantity > 0 && order.remainingQuantity > 0 ? <small>{i18n.t('ui.panelOrders.partialCancellation')}</small> : null}</Link>)}</div>
     </div> : null}
-    {orders.data && !orders.denied ? <PaginationControls ariaLabel={i18n.t('ui.panelOrders.pagination')} pageIndex={orders.data.pageIndex} totalPages={orders.data.totalPages} totalCount={orders.data.totalCount} hasPreviousPage={orders.data.hasPreviousPage} hasNextPage={orders.data.hasNextPage} pageSize={pageSize} pageSizeOptions={[10, 20, 50]} showOnSinglePage onPageChange={value => update({ pageNumber: value }, false)} onPageSizeChange={value => update({ pageSize: value })} /> : null}
+    {orderPagination ? <PaginationControls {...orderPagination} ariaLabel={i18n.t('ui.panelOrders.pagination')} busy={orders.loading} pageSize={pageSize} pageSizeOptions={[10, 20, 50]} onPageChange={value => update({ pageNumber: value }, false)} onPageSizeChange={value => update({ pageSize: value })} /> : null}
   </section>
 }
 

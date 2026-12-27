@@ -125,7 +125,7 @@
   background: var(--warning-bg);
 }
 
-:root[data-theme='dark'] :is(.pagination-page.active, .form-guidance-icon) {
+:root[data-theme='dark'] .form-guidance-icon {
   color: var(--info);
   background: var(--info-bg);
 }

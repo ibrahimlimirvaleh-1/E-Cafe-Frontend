@@ -44,7 +44,7 @@ export function ReportDrilldownView({ state, view, userId, target, periodSnapsho
       {corrections && target.tableSessionId ? <h3>{t('paymentsReports.sales-corrections')}</h3> : null}
       <dl className="report-detail-metrics">{metrics?.map(metric => <div key={metric.key}><dt>{t(`paymentsReports.metric.${metric.key}`, { defaultValue: metric.key })}</dt><dd>{formatFinanceReportMetric(metric, formatters)}</dd></div>)}</dl>
       {data.detail?.rows.length ? <OperationalReportTable finance detail={data.detail} locale={locale} timeZone={data.timeZone} t={t} formatters={formatters} actors={data.filterOptions} rowAction={rowAction} /> : <p>{t('dashboardReports.empty')}</p>}
-      <PaginationControls ariaLabel={t('dashboardReports.pages')} pageIndex={data.pageIndex} totalPages={pages} hasPreviousPage={data.pageIndex > 1} hasNextPage={data.pageIndex < pages} onPageChange={report.setPageIndex} />
+      <PaginationControls ariaLabel={t('dashboardReports.pages')} pageIndex={data.pageIndex} totalPages={pages} totalCount={data.totalRows} pageSize={data.pageSize} hasPreviousPage={data.pageIndex > 1} hasNextPage={data.pageIndex < pages} onPageChange={report.setPageIndex} />
     </> : null}
   </div>
 }

@@ -114,7 +114,6 @@
 .catalog-card-metadata:has(details[open]) { z-index: 2; }
 .catalog-deposit-date { font: inherit; }
 .catalog-card-view { display: flex; align-items: center; justify-content: center; min-height: 44px; margin-top: auto; padding: 8px; border: 1px solid var(--outline-variant); border-radius: 5px; font-size: 13px; font-weight: 600; }
-.catalog-filter-page .pagination-arrow, .catalog-filter-page .pagination-page, .catalog-filter-page .pagination-size-select { min-height: 44px; min-width: 44px; }
 .catalog-card-skeleton { pointer-events: none; container-type: inline-size; }
 .catalog-skeleton-media { background: var(--surface-container); }
 .catalog-skeleton-body { display: grid; gap: 2px; grid-template-rows: 13.2px 38.4px 44px 20px 44px; min-height: 188px; padding: 10px; }
@@ -139,7 +138,6 @@
   .restaurant-catalog-page.catalog-filter-page .restaurant-grid { grid-template-columns: minmax(0, 1fr); }
   .catalog-filter-search { gap: 8px; }
   .catalog-filter-page .catalog-filter-search .catalog-primary { padding: 10px 12px; }
-  .catalog-filter-page .pagination-row { flex-wrap: wrap; gap: 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .catalog-filter-page *, .catalog-filter-page *::before, .catalog-filter-page *::after { transition: none !important; animation: none !important; }

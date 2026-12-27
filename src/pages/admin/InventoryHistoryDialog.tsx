@@ -10,6 +10,7 @@ import { formatInventoryCost, formatInventoryQuantity, inventoryUnitLabel } from
 import { formatReservationDateTime } from '../../shared/lib/dateFormatting'
 import { Button } from '../../shared/ui/Button'
 import { PaginationControls } from '../../shared/ui/PaginationControls'
+import { usePaginationMetadata } from '../../shared/ui/usePaginationMetadata'
 import { StatusMessage } from '../../shared/ui/StatusMessage'
 import './inventory-history.css'
 import { InventoryQuantities } from '../../features/inventory/InventoryQuantities'
@@ -96,6 +97,8 @@ export function InventoryHistoryDialog({ restaurantId, item, restaurantTimeZone,
     emptyHistory, `${scope}:${pageNumber}:${pageSize}:${activeI18n.resolvedLanguage}:${retry}`,
     [scope, pageNumber, pageSize, activeI18n.resolvedLanguage, retry],
   )
+  const pagination = usePaginationMetadata(history.hasData && !history.error ? history.data : null,
+    `${scope}:${pageSize}:${activeI18n.resolvedLanguage}`, history.isLoading)
   const detail = useKeyedAsyncData(
     () => ecafeApi.inventory.detail(restaurantId, item.id),
     null as InventoryItem | null, `${scope}:${activeI18n.resolvedLanguage}:${retry}`,
@@ -115,9 +118,10 @@ export function InventoryHistoryDialog({ restaurantId, item, restaurantTimeZone,
       if (event.key === 'Escape') { event.preventDefault(); closeRef.current(); return }
       if (event.key !== 'Tab') return
       const controls = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled)') ?? [])
+        .filter(control => control.getClientRects().length > 0)
       if (!controls.length) { event.preventDefault(); dialogRef.current?.focus(); return }
       const first = controls[0]; const last = controls[controls.length - 1]
-      if (!controls.includes(document.activeElement as HTMLElement)) { event.preventDefault(); (event.shiftKey ? last : first).focus() }
+      if (!dialogRef.current?.contains(document.activeElement)) { event.preventDefault(); (event.shiftKey ? last : first).focus() }
       else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
     }
@@ -157,9 +161,9 @@ export function InventoryHistoryDialog({ restaurantId, item, restaurantTimeZone,
         {history.hasData && !history.error && history.data.items.length === 0 ? <p className="inventory-history-state">{i18n.t('ui.inventoryHistory.empty')}</p> : null}
         {history.hasData && !history.error && history.data.items.length > 0 ? <ol className="inventory-history-list">{history.data.items.map((movement) => <MovementRow key={movement.id} movement={movement} restaurantTimeZone={restaurantTimeZone} showPurchaseCosts={showPurchaseCosts} />)}</ol> : null}
       </div>
-      <footer className="inventory-history-footer">
-        {history.hasData && !history.error ? <><span>{i18n.t('ui.inventoryHistory.totalCount', { total: history.data.totalCount })}</span><PaginationControls ariaLabel={i18n.t('ui.inventoryHistory.pages')} pageIndex={history.data.pageIndex} pageSize={pageSize} totalCount={history.data.totalCount} totalPages={history.data.totalPages} hasPreviousPage={history.data.hasPreviousPage} hasNextPage={history.data.hasNextPage} onPageChange={setPageNumber} onPageSizeChange={(size) => { setPageSize(size); setPageNumber(1) }} /></> : null}
-      </footer>
+      {pagination && pagination.totalCount > 0 ? <footer className="inventory-history-footer">
+        <PaginationControls {...pagination} ariaLabel={i18n.t('ui.inventoryHistory.pages')} pageSize={pageSize} busy={history.isLoading || history.isRefreshing} onPageChange={setPageNumber} onPageSizeChange={(size) => { setPageSize(size); setPageNumber(1) }} />
+      </footer> : null}
     </section>
   </div>, document.body)
 }

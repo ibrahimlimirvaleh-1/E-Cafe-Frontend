@@ -282,6 +282,7 @@ export function DashboardReports({ state, view, userId, kind, onKindChange, relo
         <tbody><ReportRows data={data} view={view} t={t} locale={locale} formatters={formatters} /></tbody>
       </table></div> : <p className="role-dashboard-empty role-dashboard-report-empty">{t(kind === 'waiter-commission' ? 'paymentsReports.commissionEmpty' : 'dashboardReports.empty')}</p>}
       <PaginationControls ariaLabel={t('dashboardReports.pages')} pageIndex={data.pageIndex} totalPages={totalPages}
+        totalCount={data.totalRows} pageSize={data.pageSize}
         hasPreviousPage={data.pageIndex > 1} hasNextPage={data.pageIndex < totalPages} onPageChange={report.setPageIndex} />
       {kind === 'orders' ? <p className="role-dashboard-report-footnote">{t('dashboardReports.originalSubtotalNote')}</p> : null}
       {kind === 'reservations' ? <p className="role-dashboard-report-footnote">{t('dashboardReports.depositNote')}</p> : null}

@@ -174,7 +174,7 @@ export function WaiterDashboardPage() {
         </article>
       })}
     </section>
-    <PaginationControls ariaLabel={i18n.t('ui.pages.staff.waiter_dashboard_page.rezervasiya_sehifeleri_418673')} hasNextPage={data.hasNextPage} hasPreviousPage={data.hasPreviousPage} pageIndex={data.pageIndex} totalPages={data.totalPages} onPageChange={(next) => { setPage(next); setSelectedId(null) }} />
+    <PaginationControls ariaLabel={i18n.t('ui.pages.staff.waiter_dashboard_page.rezervasiya_sehifeleri_418673')} hasNextPage={data.hasNextPage} hasPreviousPage={data.hasPreviousPage} pageIndex={data.pageIndex} totalPages={data.totalPages} totalCount={data.totalCount} pageSize={20} onPageChange={(next) => { setPage(next); setSelectedId(null) }} />
     <ReservationReasonDialog isOpen={Boolean(pendingAction)} title={i18n.t('ui.pages.staff.waiter_dashboard_page.musterini_masaya_eylesdirirsiniz_ebdb4a')} description={i18n.t('ui.pages.staff.waiter_dashboard_page.bu_emeliyyat_gelisi_qeyd_edecek_ve_mas_a221dd')} confirmLabel={i18n.t('ui.pages.staff.waiter_dashboard_page.masaya_eylesdir_41b5ea')} confirmVariant="primary" isSubmitting={busy} error={pendingAction ? actionError : ''} requireReason={false} showReason={false} onClose={() => setPendingAction(null)} onConfirm={() => { if (pendingAction) void execute(pendingAction) }} />
     </>}
   </main>
