@@ -1,14 +1,15 @@
 import { i18n } from '../../shared/i18n/i18n'
-import { CalendarClock, CheckCircle2, Clock, Table2, Users } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
+import { CalendarClock, Clock, Table2 } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ReservationStepper } from '../../features/menu/ReservationStepper'
+import { buildReservationInstant, createReservationTimeFormatter, getReservationLocalTime, nextReservationLocalHour, readReservationInstant } from '../../features/menu/reservationLocalTime'
 import { getAvailabilityMessage, isAvailabilityBookable } from '../../features/menu/reservationAvailability'
 import { ecafeApi, type TableAvailabilityResponse } from '../../shared/api/ecafeApi'
 import type { Restaurant } from '../../entities/types'
-import { useAsyncData } from '../../shared/hooks/useAsyncData'
+import { useKeyedAsyncData } from '../../shared/hooks/useAsyncData'
 import { getReservationDayHours } from '../../shared/lib/workingHours'
 import { Button } from '../../shared/ui/Button'
 import { LocalizedDateInput } from '../../shared/ui/LocalizedDateInput'
@@ -16,74 +17,82 @@ import { PageHeader } from '../../shared/ui/PageHeader'
 import { StatusMessage } from '../../shared/ui/StatusMessage'
 import { useBookingPreselection } from '../../features/preselection/useBookingPreselection'
 
-function toDateInputValue(date: Date) {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-
-function toTimeInputValue(date: Date) {
-  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
-}
-
 const hourOptions = Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, '0'))
 const minuteOptions = Array.from({ length: 60 }, (_, minute) => String(minute).padStart(2, '0'))
 
-function getDefaultReservationDateTime() {
-  const nextSlot = new Date()
-  nextSlot.setHours(nextSlot.getHours() + 1, 0, 0, 0)
-
-  return {
-    date: toDateInputValue(nextSlot),
-    time: toTimeInputValue(nextSlot),
-  }
-}
-
-function buildReservedAt(date: string, time: string) {
-  return `${date}T${time}:00+04:00`
-}
-
-function formatReservedAt(value: string) {
-  const [date, timeWithOffset] = value.split('T')
-  const time = timeWithOffset?.slice(0, 5)
-  return [date, time].filter(Boolean).join(' / ')
-}
-
 export function ReservationTimePage() {
-  const { i18n: translation } = useTranslation()
   const { restaurantId = '' } = useParams()
+  const { t, i18n: translation } = useTranslation()
+  const [reload, setReload] = useState(0)
+  const { data: restaurant, error } = useKeyedAsyncData<Restaurant | null>(
+    signal => ecafeApi.restaurants.detailStrict(restaurantId, signal), null, restaurantId, [translation.resolvedLanguage, reload],
+  )
+  const timeZone = restaurant?.timeZone || undefined
+  const formatter = useMemo(() => {
+    try { return createReservationTimeFormatter(timeZone) }
+    catch (error) { if (error instanceof RangeError) return null; throw error }
+  }, [timeZone])
+  if (!restaurant || !formatter) {
+    const failed = error || !formatter
+    return <main className="page reservation-page">
+      <PageHeader title={t('ui.pages.customer.reservation_time_page.gelis_vaxtini_sec_60412f')} />
+      <ReservationStepper activeStep={1} />
+      {failed ? <StatusMessage tone="danger" autoHideMs={false} dismissible={false}>
+        {t('ui.profileRead.failed')} <Button type="button" variant="secondary" onClick={() => setReload(value => value + 1)}>{t('ui.preselection.refresh')}</Button>
+      </StatusMessage> : <p role="status">{t('ui.catalogFilters.loading')}</p>}
+    </main>
+  }
+  return <ReservationTime key={JSON.stringify([restaurantId, timeZone])} restaurant={restaurant} formatter={formatter} />
+}
+
+function ReservationTime({ restaurant, formatter }: { restaurant: Restaurant; formatter: Intl.DateTimeFormat }) {
+  useTranslation()
+  const restaurantId = restaurant.id
   const preselection = useBookingPreselection(restaurantId)
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
-  const defaults = useMemo(getDefaultReservationDateTime, [])
-  const dateFromCatalog = searchParams.get('reservationDate')
-  const initialDate = dateFromCatalog && /^\d{4}-\d{2}-\d{2}$/.test(dateFromCatalog) && dateFromCatalog >= defaults.date
+  const defaults = useMemo(() => nextReservationLocalHour(formatter, Date.now()), [formatter])
+  const today = getReservationLocalTime(formatter, Date.now()).date
+  const urlInstant = searchParams.get('reservedAt')
+  const originalInstant = readReservationInstant(urlInstant)
+  const preferredInstant = Number.isFinite(originalInstant) ? urlInstant : defaults.instant
+  const restored = Number.isFinite(originalInstant) ? getReservationLocalTime(formatter, originalInstant) : null
+  const dateFromCatalog = restored?.date ?? searchParams.get('reservationDate')
+  const initialDate = dateFromCatalog && /^\d{4}-\d{2}-\d{2}$/.test(dateFromCatalog) && dateFromCatalog >= today
     ? dateFromCatalog
     : defaults.date
   const [date, setDate] = useState(initialDate)
-  const [time, setTime] = useState(defaults.time)
-  const [peopleCount, setPeopleCount] = useState('2')
+  const [time, setTime] = useState(restored?.date === initialDate ? restored.time : defaults.time)
+  const [peopleCount, setPeopleCount] = useState(() => {
+    const count = Number(searchParams.get('peopleCount'))
+    return Number.isInteger(count) && count >= 1 && count <= 100 ? String(count) : '2'
+  })
   const [availability, setAvailability] = useState<TableAvailabilityResponse | null>(null)
   const [error, setError] = useState('')
   const [isChecking, setIsChecking] = useState(false)
   const selectionVersion = useRef(0)
-  const { data: restaurant } = useAsyncData<Restaurant | null>(() => ecafeApi.restaurants.detail(restaurantId), null, [restaurantId, translation.resolvedLanguage])
-  const reservedAt = buildReservedAt(date, time)
-  const dayHours = restaurant?.workingHours.length ? getReservationDayHours(restaurant.workingHours, date, time) : null
+  useEffect(() => () => { selectionVersion.current++ }, [])
+  const reservedAt = buildReservationInstant(formatter, date, time, preferredInstant)
+  const dayHours = restaurant.workingHours.length ? getReservationDayHours(restaurant.workingHours, date, time) : null
   const [hours, minutes] = time.split(':')
 
-  function changeSelection(nextDate: string, nextTime: string) {
+  function changeSelection(nextDate: string, nextTime: string, nextPeople = peopleCount) {
     selectionVersion.current++
     setIsChecking(false)
     setDate(nextDate)
     setTime(nextTime)
+    setPeopleCount(nextPeople)
     setAvailability(null)
     setError('')
+    const nextInstant = buildReservationInstant(formatter, nextDate, nextTime, preferredInstant)
+    if (nextInstant && Number.isInteger(Number(nextPeople)) && Number(nextPeople) >= 1 && Number(nextPeople) <= 100) {
+      setSearchParams({ reservedAt: nextInstant, peopleCount: nextPeople }, { replace: true })
+    }
   }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (!reservedAt || date < today) return
     const requestVersion = ++selectionVersion.current
     setError('')
     setAvailability(null)
@@ -112,11 +121,11 @@ export function ReservationTimePage() {
 
   return (
     <main className="page reservation-page">
-      <ReservationStepper activeStep={1} includeSelection={preselection.canChooseProducts} />
       <PageHeader
-        eyebrow={i18n.t('ui.pages.customer.reservation_time_page.rezervasiya_9cf147')}
+        eyebrow={restaurant?.name || i18n.t('ui.pages.customer.reservation_time_page.rezervasiya_9cf147')}
         title={i18n.t('ui.pages.customer.reservation_time_page.gelis_vaxtini_sec_60412f')}
       />
+      <ReservationStepper activeStep={1} />
       {preselection.error ? <StatusMessage tone="warning" autoHideMs={false} dismissible={false}>{i18n.t('ui.reservationCreate.loadFailed')}<Button type="button" variant="secondary" disabled={preselection.loading || preselection.refreshing} onClick={preselection.refresh}>{i18n.t('ui.preselection.refresh')}</Button></StatusMessage> : null}
 
       <section className="reservation-time-panel">
@@ -132,7 +141,7 @@ export function ReservationTimePage() {
         <form className="reservation-time-form" onSubmit={handleSubmit}>
           <label className="reservation-field">
             <span>{i18n.t('ui.pages.customer.reservation_time_page.tarix_2dc57a')}</span>
-            <LocalizedDateInput min={toDateInputValue(new Date())} onChange={(event) => changeSelection(event.target.value, time)} value={date} />
+            <LocalizedDateInput min={today} onChange={(event) => changeSelection(event.target.value, time)} value={date} />
           </label>
           <label className="reservation-field">
             <span>{i18n.t('ui.pages.customer.reservation_time_page.gelis_saati_a2cc3f')}</span>
@@ -151,20 +160,21 @@ export function ReservationTimePage() {
             <input
               min="1"
               max="100"
-              onChange={(event) => setPeopleCount(event.target.value)}
+              onChange={(event) => changeSelection(date, time, event.target.value)}
               type="number"
               value={peopleCount}
             />
           </label>
           <Button
             className="reservation-time-submit"
-            disabled={isChecking || !date || !time || !peopleCount || Number(peopleCount) < 1}
+            disabled={isChecking || !reservedAt || date < today || !peopleCount || Number(peopleCount) < 1}
             type="submit"
           >
             <Table2 size={18} />
             {isChecking ?i18n.t('ui.pages.customer.reservation_time_page.yoxlanilir_b497d3') :i18n.t('ui.pages.customer.reservation_time_page.bos_masa_yoxla_d81d5f')}
           </Button>
         </form>
+        {date && time && !reservedAt ? <p role="alert">{i18n.t('ui.bookingJourney.invalidLocalTime')}</p> : null}
 
         {dayHours ? <div className="reservation-day-hours" aria-label={i18n.t('ui.arrival.selectedDayHours')}>
           <strong>{i18n.t('ui.arrival.selectedDayHours')}{dayHours.dayOfWeek !== new Date(`${date}T12:00:00Z`).getUTCDay() ? ` · ${i18n.t('ui.arrival.previousDayShift')}` : ''}</strong>
@@ -172,19 +182,8 @@ export function ReservationTimePage() {
           {!dayHours.isClosed ? <span>{i18n.t('ui.arrival.lastReservationArrival')}: {dayHours.lastReservationArrivalAt ? <>{dayHours.lastReservationArrivalAt}{dayHours.lastReservationArrivalDayOffset === 1 ? ' (+1)' : ''}</> : i18n.t('ui.arrival.noSeparateLimit')}</span> : null}
         </div> : null}
 
-        <div className="reservation-time-preview">
-          <div className="reservation-preview-label">
-            <span>{i18n.t('ui.pages.customer.reservation_time_page.seciminiz_776ec5')}</span>
-            <CheckCircle2 size={18} />
-          </div>
-          <div>
-            <strong><CalendarClock size={18} /> {formatReservedAt(reservedAt)}</strong>
-            <strong><Users size={18} /> {i18n.t('ui.count.guests', { count: Number(peopleCount) })}</strong>
-          </div>
-        </div>
-
         {availability && !isAvailabilityBookable(availability) ? (
-          <div className="reservation-availability-message warning">
+          <div className="reservation-availability-message warning" role="status">
             <Clock size={20} />
             <span>
               {getAvailabilityMessage(availability, restaurant?.timeZone || undefined)}
@@ -193,7 +192,7 @@ export function ReservationTimePage() {
         ) : null}
 
         {error ? (
-          <div className="reservation-availability-message danger">
+          <div className="reservation-availability-message danger" role="alert">
             <Clock size={20} />
             <span>{error}</span>
           </div>

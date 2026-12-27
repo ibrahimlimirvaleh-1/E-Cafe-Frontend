@@ -28,6 +28,7 @@ import { formatReservationDateTime } from '../../shared/lib/dateFormatting'
 import { orderKitchenLabel, orderStatusId } from '../../shared/lib/orderStatus'
 import { paymentStatusId } from '../../shared/lib/paymentStatus'
 import { Button, ButtonLink } from '../../shared/ui/Button'
+import { Badge } from '../../shared/ui/Badge'
 import { PaginationControls } from '../../shared/ui/PaginationControls'
 import { StatusMessage } from '../../shared/ui/StatusMessage'
 import { useOrderInvalidation } from '../../shared/realtime/useOrderInvalidation'
@@ -529,14 +530,18 @@ function SessionOrderWorkspace({ userId, restaurantId, sessionId }: { userId: st
     {sessionUnavailable && orders.error ? <StatusMessage tone="danger" autoHideMs={false}>{i18n.t('ui.pages.staff.waiter_session_orders_page.sifaris_siyahisi_yenilenmedi_085ed1')} {orders.error}</StatusMessage> : null}
     {sessionUnavailable && detail.error ? <StatusMessage tone="danger" autoHideMs={false}>{detail.error}</StatusMessage> : null}
     {sessionUnavailable && menu.error ? <StatusMessage tone="danger" autoHideMs={false}>{menu.error}</StatusMessage> : null}
-    {session.data && !sessionUnavailable ? <div className="waiter-orders-session"><span><Table2 size={17} aria-hidden="true" /><strong>{session.data.tableName || `Masa-${session.data.tableNo}`}</strong></span><span>{session.data.reservationId === null ? i18n.t('ui.walkIn.label') : session.data.customerName || 'Ad qeyd olunmayıb'}</span><span><UsersRound size={16} aria-hidden="true" />{session.data.peopleCount == null ?i18n.t('ui.pages.staff.waiter_session_orders_page.qonaq_sayi_qeyd_olunmayib_98c6e4') : i18n.t('ui.count.guests', { count: session.data.peopleCount })}</span>{session.data.reservationId === null && session.data.mustVacateAt ? <span>{i18n.t('ui.walkIn.departBy')} {formatReservationDateTime(session.data.mustVacateAt, session.data.timeZone)}</span> : null}</div> : null}
-    {activeTab === 'orders' && session.data?.reservationId && !sessionUnavailable ? <OrderConversionEntry restaurantId={Number(restaurantId)} reservationId={session.data.reservationId} tableSessionId={sessionId} timeZone={session.data.timeZone} viewer="waiter" dispatchOrderIds={filteredOrders.map(order => order.id)} onOrderChanged={() => setOrdersRevision(value => value + 1)} /> : null}
-    <div className={`waiter-orders-layout${activeTab !== 'orders' ? ' is-wide' : ''}`}><div className="waiter-orders-main">
-    {session.data && !sessionUnavailable ? <div className="waiter-workspace-tabs" role="group" aria-label={i18n.t('ui.waiter.workspaceTabs')}>
-      <button type="button" aria-pressed={activeTab === 'orders'} className={activeTab === 'orders' ? 'is-active' : ''} onClick={() => setActiveTab('orders')}>{i18n.t('ui.pages.staff.waiter_session_orders_page.sifarisler_0b5f10')}</button>
-      <button type="button" aria-pressed={activeTab === 'new'} className={activeTab === 'new' ? 'is-active' : ''} onClick={() => setActiveTab('new')}>{i18n.t('ui.pages.staff.waiter_session_orders_page.yeni_sifaris_aac4a7')}{itemCount ? ` · ${itemCount}` : ''}</button>
-      <button type="button" aria-pressed={activeTab === 'bill'} className={activeTab === 'bill' ? 'is-active' : ''} onClick={() => setActiveTab('bill')}>{i18n.t('ui.waiter.bill')}</button>
+    {session.data && !sessionUnavailable ? <div className="waiter-orders-session">
+      {session.data.reservationId === null || session.data.customerName ? <span>{session.data.reservationId === null ? i18n.t('ui.walkIn.label') : session.data.customerName}</span> : null}
+      <span><UsersRound size={16} aria-hidden="true" />{session.data.peopleCount == null ? i18n.t('ui.pages.staff.waiter_session_orders_page.qonaq_sayi_qeyd_olunmayib_98c6e4') : i18n.t('ui.count.guests', { count: session.data.peopleCount })}</span>
+      {session.data.reservationId === null && session.data.mustVacateAt ? <span>{i18n.t('ui.walkIn.departBy')} {formatReservationDateTime(session.data.mustVacateAt, session.data.timeZone)}</span> : null}
+      {bill?.isOpen && !session.error ? <Badge tone="success">{i18n.t('ui.bookingJourney.inService')}</Badge> : null}
     </div> : null}
+    {session.data && !sessionUnavailable ? <div className="waiter-workspace-tabs" role="group" aria-label={i18n.t('ui.waiter.workspaceTabs')}>
+      <button type="button" aria-pressed={activeTab === 'orders'} className={activeTab === 'orders' ? 'is-active' : ''} onClick={() => setActiveTab('orders')}><ReceiptText size={16} aria-hidden="true" /><span>{i18n.t('ui.pages.staff.waiter_session_orders_page.sifarisler_0b5f10')}</span></button>
+      <button type="button" aria-pressed={activeTab === 'new'} className={activeTab === 'new' ? 'is-active' : ''} onClick={() => setActiveTab('new')}><Plus size={16} aria-hidden="true" /><span>{i18n.t('ui.pages.staff.waiter_session_orders_page.yeni_sifaris_aac4a7')}{itemCount ? ` · ${itemCount}` : ''}</span></button>
+      <button type="button" aria-pressed={activeTab === 'bill'} className={activeTab === 'bill' ? 'is-active' : ''} onClick={() => setActiveTab('bill')}><Wallet size={16} aria-hidden="true" /><span>{i18n.t('ui.waiter.bill')}</span></button>
+    </div> : null}
+    <div className={`waiter-orders-layout${activeTab !== 'orders' ? ' is-wide' : ''}`}><div className="waiter-orders-main">
     {session.data && !sessionUnavailable ? <section className="waiter-orders-bill" hidden={activeTab !== 'bill'} aria-label={i18n.t('ui.waiter.bill')}>
       <SessionCloseReviewActions restaurantId={restaurantId} reservationId={session.data.reservationId} sessionId={sessionId} canComplete={session.data.reservationId !== null || session.data.statusId === walkInSessionStatus.open} completeAs="waiter" canContinue={false} requiresReview={session.data.requiresCloseReview} reviewDueAt={session.data.closeReviewDueAt} reviewConfirmedAt={session.data.closeReviewConfirmedAt} timeZone={session.data.timeZone} billRevision={ordersRevision} onBillChange={setBill} onChanged={() => navigate('/waiter?view=tables')} />
     </section> : null}
@@ -557,6 +562,7 @@ function SessionOrderWorkspace({ userId, restaurantId, sessionId }: { userId: st
       <Button type="button" disabled={busy || keyConflict || Boolean(session.error)} onClick={() => void sendIntent(pendingIntent)}><RefreshCw size={17} />{i18n.t('ui.pages.staff.waiter_session_orders_page.eyni_cehdi_yoxla_668041')}</Button>
     </div> : null}
     {priceConflict && !pendingIntent ? <div className="waiter-order-price-review"><span>{i18n.t('ui.pages.staff.waiter_session_orders_page.qiymet_ve_elcatanligi_yeniden_yoxlayin_357c7b')}</span><Button type="button" variant="secondary" disabled={!menu.hasData || menu.isRefreshing || Boolean(menu.error)} onClick={acceptCurrentPrices}>{i18n.t('ui.pages.staff.waiter_session_orders_page.yeni_qiymetleri_qebul_et_c0371c')}</Button></div> : null}
+    {activeTab === 'orders' && session.data?.reservationId && !sessionUnavailable ? <OrderConversionEntry restaurantId={Number(restaurantId)} reservationId={session.data.reservationId} tableSessionId={sessionId} timeZone={session.data.timeZone} viewer="waiter" dispatchOrderIds={filteredOrders.map(order => order.id)} onOrderChanged={() => setOrdersRevision(value => value + 1)} /> : null}
     {!sessionUnavailable && !session.error && activeTab === 'new' ? <div className="waiter-orders-compose">
       <section className="waiter-orders-menu" aria-label={i18n.t('ui.pages.staff.waiter_session_orders_page.restoran_menyusu_6b012b')}>
         <div className="waiter-orders-section-heading"><h2>{i18n.t('ui.pages.staff.waiter_session_orders_page.menyu_da3241')}</h2><Button type="button" variant="secondary" title={i18n.t('ui.pages.staff.waiter_session_orders_page.menyunu_yenile_a50a44')} aria-label={i18n.t('ui.pages.staff.waiter_session_orders_page.menyunu_yenile_a50a44')} onClick={() => setMenuRevision((value) => value + 1)}><RefreshCw size={17} /></Button></div>

@@ -1,4 +1,3 @@
 export type ReservationStepperProps = {
-  activeStep: number
-  includeSelection?: boolean
+  activeStep: 1 | 2 | 3
 }

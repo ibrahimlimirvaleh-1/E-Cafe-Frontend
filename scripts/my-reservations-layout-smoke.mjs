@@ -27,6 +27,7 @@ try {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce', timezoneId: 'America/Los_Angeles' })
     await context.addInitScript(language => localStorage.setItem('ecafe.language', language), language)
     const page = await context.newPage()
+    const messages = JSON.parse(fs.readFileSync(`src/shared/i18n/catalog/${language}.json`, 'utf8'))
     page.on('pageerror', error => errors.push(error.message))
     const state = { queries: [], delay: 250, failNext: false }
     await page.route(`${origin}/**`, async route => {
@@ -47,6 +48,13 @@ try {
           const date = url.searchParams.get('ReservedDate')?.slice(0, 10)
           const filtered = records.filter(record => record.restaurantName.toLowerCase().includes(query) && (!date || date === record.reservedAt.slice(0, 10)))
           return json(route, { items: filtered.slice((index - 1) * size, index * size), totalCount: filtered.length, pageIndex: index, totalPages: Math.max(1, Math.ceil(filtered.length / size)), hasNextPage: index * size < filtered.length, hasPreviousPage: index > 1 })
+        }
+        const detail = pathname.match(/^\/api\/v1\/public\/reservations\/(\d+)$/)
+        if (detail) return json(route, { ...records.find(record => record.id === Number(detail[1])), statusId: 1004 })
+        if (pathname.endsWith('/history')) return json(route, { items: [] })
+        if (pathname.endsWith('/refund') || pathname.endsWith('/schedule-offer')) return json(route, null)
+        if (/preselection|late-arrival|schedule-offer|arrival-offer|order-conversion/.test(pathname)) {
+          return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'NotFound' }) })
         }
         if (pathname.endsWith('/notifications')) return json(route, { items: [], totalCount: 0 })
         if (pathname.endsWith('/unread-count')) return json(route, { count: 0 })
@@ -117,6 +125,31 @@ try {
       const card = page.locator('.customer-reservation-card').filter({ has: page.locator(`#reservation-title-${id}`) })
       assert.equal(await card.locator('.ui-badge-success').count(), 1)
       assert.doesNotMatch(await card.locator('.ui-badge').innerText(), /CONFIRMED|TƏSDİQLƏNİB/)
+    }
+    const pending = page.locator('.customer-reservation-card').filter({ has: page.locator('#reservation-title-101') })
+    await pending.locator('.my-reservation-details').click()
+    await page.waitForURL('**/confirmation?reservationId=101')
+    const header = page.locator('.customer-reservation-context')
+    const history = page.locator('.customer-reservation-history')
+    await header.getByText(messages['ui.bookingJourney.waitForRestaurant'], { exact: true }).waitFor()
+    assert.equal(await header.locator('.ui-badge').textContent(), messages['ui.status.restaurantResponse'])
+    assert.equal(await header.getByText(messages['ui.bookingJourney.arriveAtTime']).count(), 0)
+    assert.match(await header.locator('time').innerText(), /11:30/)
+    assert.equal(await header.getByText('20.00 AZN', { exact: true }).count(), 1)
+    assert.equal(await history.getAttribute('open'), null)
+    await history.locator('summary').press('Enter')
+    assert.equal(await history.locator('.reservation-history-panel').isVisible(), true)
+    await header.locator('h1').waitFor()
+    await page.goto(`${origin}/confirmation?reservationId=106`)
+    await header.getByText(messages['ui.bookingJourney.arriveAtTime'], { exact: true }).waitFor()
+    assert.equal(await header.locator('.ui-badge').textContent(), messages['ui.status.confirmed'])
+    for (const width of [320, 390, 1440]) {
+      await page.setViewportSize({ width, height: 844 })
+      for (const theme of ['light', 'dark']) {
+        await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme)
+        assert.equal(await header.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth), true)
+        if (language === 'az') await header.screenshot({ path: path.join(dist, `reservation-detail-${width}-${theme}.png`) })
+      }
     }
     await context.close()
   }
