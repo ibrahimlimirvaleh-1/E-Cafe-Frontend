@@ -88,11 +88,38 @@ try {
     for (const language of ['az', 'en', 'ru']) {
       const f = await fixture({ role: 5, language, route: tableUrl }); await f.page.locator('.reservation-table-card').waitFor(); check(await f.page.locator('.reservation-step').count(), 3)
       f.state.enabled = true; await f.page.evaluate(() => window.dispatchEvent(new Event('focus')))
-      await f.page.locator('.reservation-table-card-action').click(); await f.page.locator('.reservation-review-products > summary').click()
+      await f.page.locator('.reservation-table-card-action').click()
+      const opener = f.page.getByRole('button', { name: f.tr('ui.reservationCreate.chooseProducts'), exact: true })
+      await opener.waitFor()
       check(await f.page.locator('.reservation-step').count(), 3)
       check(await f.page.locator('.reservation-booking-review').getByText(f.tr('ui.reservationCreate.optional'), { exact: true }).count(), 1)
       for (const width of [320, 390, 1440]) for (const theme of ['light', 'dark']) { await f.page.setViewportSize({ width, height: 950 }); await f.page.evaluate(t => document.documentElement.dataset.theme = t, theme); await shot(f, `customer-choice-${language}-${width}-${theme}`) }
-      await f.page.getByRole('button', { name: f.tr('ui.reservationCreate.chooseProducts'), exact: true }).click(); await f.page.locator('.selection-product-choice').waitFor(); check(new URL(f.page.url()).pathname, '/restaurants/1/menu'); check(f.state.requests.some(r => r.path === '/api/v1/public/restaurants/1/reservation-preselection'), true); await f.close()
+      const dialog = f.page.locator('.reservation-product-dialog[open]')
+      check(f.state.requests.some(r => r.path === '/api/v1/public/restaurants/1/menu'), false, 'Menu is not fetched before opening')
+      for (const [width, theme] of [[320, 'light'], [390, 'dark'], [393, 'dark'], [1440, 'light']]) {
+        await f.page.setViewportSize({ width, height: width === 393 ? 852 : 844 })
+        await f.page.evaluate(theme => document.documentElement.dataset.theme = theme, theme)
+        await opener.click()
+        await dialog.locator('.selection-product-choice').waitFor()
+        const url = new URL(f.page.url())
+        check(url.pathname, '/restaurants/1/tables')
+        check(url.searchParams.get('reviewTable'), '7')
+        check(url.searchParams.get('products'), '1')
+        check(await dialog.evaluate(el => el.getBoundingClientRect().width <= innerWidth
+          && el.getBoundingClientRect().height <= innerHeight
+          && el.querySelector('.reservation-product-dialog-content').scrollWidth <= el.clientWidth + 1), true, 'Dialog keeps scroll inside the visible viewport')
+        await dialog.locator('header button').focus()
+        await f.page.keyboard.press('Tab')
+        check(await dialog.evaluate(el => el.contains(document.activeElement)), true, 'Focus cannot tab into background')
+        await shot(f, `product-dialog-${language}-${width}-${theme}`)
+        if (width === 320) await f.page.keyboard.press('Escape')
+        else if (width === 393) await f.page.goBack()
+        else await dialog.getByRole('button', { name: f.tr('ui.reservationCreate.withoutProducts'), exact: true }).click()
+        await dialog.waitFor({ state: 'detached' })
+        check(new URL(f.page.url()).searchParams.get('reviewTable'), '7')
+        await f.page.waitForFunction(() => document.activeElement?.id === 'reservation-choose-products')
+      }
+      check(f.state.requests.some(r => r.path === '/api/v1/public/restaurants/1/reservation-preselection'), true); await f.close()
     }
     {
       const f = await fixture({ role: 5, route: tableUrl, enabled: true }); await f.page.locator('.reservation-table-card-action').click()
@@ -111,7 +138,7 @@ try {
       await manager.page.getByRole('switch').waitFor(); await customer.page.locator('.reservation-table-card').waitFor(); check(await customer.page.locator('.reservation-step').count(), 3)
       await manager.page.getByRole('switch').click(); await manager.page.getByText(manager.tr('ui.preselection.enabledSaved'), { exact: true }).waitFor(); check(setting.enabled, true)
       await customer.page.evaluate(() => window.dispatchEvent(new Event('focus'))); await customer.page.locator('.reservation-table-card-action').click(); await customer.page.locator('.reservation-review-products').waitFor()
-      const fresh = await fixture({ role: 5, setting, route: '/restaurants/1/reserve' }); await fresh.page.locator('.reservation-time-submit').click(); await fresh.page.waitForURL('**/restaurants/1/tables?*'); await fresh.page.locator('.reservation-table-card-action').click(); await fresh.page.locator('.reservation-review-products > summary').click(); await fresh.page.getByRole('button', { name: fresh.tr('ui.reservationCreate.chooseProducts'), exact: true }).click(); await fresh.page.locator('.selection-product-choice').waitFor(); check(fresh.state.requests.filter(r => r.path.includes('/public/restaurants/1/reservation-preselection')).length >= 2, true, 'Fresh saved setting to public capability to table to menu path works')
+      const fresh = await fixture({ role: 5, setting, route: '/restaurants/1/reserve' }); await fresh.page.locator('.reservation-time-submit').click(); await fresh.page.waitForURL('**/restaurants/1/tables?*'); await fresh.page.locator('.reservation-table-card-action').click(); await fresh.page.getByRole('button', { name: fresh.tr('ui.reservationCreate.chooseProducts'), exact: true }).click(); await fresh.page.locator('.reservation-product-dialog .selection-product-choice').waitFor(); check(fresh.state.requests.filter(r => r.path.includes('/public/restaurants/1/reservation-preselection')).length >= 2, true, 'Fresh saved setting to public capability to table to menu works')
       await manager.close(); await customer.close(); await fresh.close()
     }
     {

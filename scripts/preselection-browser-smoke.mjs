@@ -132,18 +132,18 @@ async function seatingRecheck(scenario) {
     if (scenario === 'both-changed') f.state.deposit = 12
     if (scenario === 'products') {
       const products = review.getByRole('button', { name: catalogs.az['ui.reservationCreate.chooseProducts'], exact: true })
-      await review.locator('.reservation-review-products > summary').click()
       f.state.seatingDeadline = shortenedSeatingDeadline
       const outcome = Promise.race([
         review.getByRole('alert').waitFor().then(() => 'warning'),
-        page.waitForURL('**/restaurants/1/menu?*').then(() => 'navigated'),
+        page.locator('.reservation-product-dialog[open]').waitFor().then(() => 'navigated'),
       ])
       await products.click()
       check(await outcome, 'warning', 'New seating terms stop navigation to optional products')
       check(await products.isDisabled(), true)
       await input.check()
       await products.click()
-      await page.waitForURL('**/restaurants/1/menu?*')
+      await page.locator('.reservation-product-dialog[open]').waitFor()
+      check(await input.isChecked(), true, 'Opening the menu does not silently discard current seating consent')
       check(writes().length, 0, 'Entering optional products never creates a reservation')
       return
     }
@@ -310,7 +310,6 @@ async function mobileBookingLayout(language, width, theme) {
   check(await f.page.getByRole('dialog').count(), 0)
   check(bookingWrites(f).length, 0, 'Opening the review never creates a reservation')
   if (theme === 'dark') check(await review.getByText('10.00 AZN', { exact: true }).count(), 1)
-  await review.locator('.reservation-review-products > summary').click()
   check(await review.locator('.reservation-review-products button').isVisible(), true, 'Optional products shown only when ready')
   if (language === 'az' && mobile) await capture(f, `compact-review-${width}-${theme}`)
   await f.page.reload()

@@ -6,7 +6,12 @@
 .feedback button:disabled { opacity: .55; cursor: default; }
 .feedback-icon { display: grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0; border: 0; border-radius: 6px; background: transparent; color: inherit; }
 .feedback-icon:hover { background: var(--surface-low); }
-.feedback-launcher { position: fixed; z-index: 44; right: max(24px, env(safe-area-inset-right)); bottom: calc(max(24px, env(safe-area-inset-bottom)) + var(--feedback-clearance, 0px)); display: grid; place-items: center; width: 56px; height: 56px; padding: 0; border: 1px solid var(--outline-variant); border-radius: 50%; background: var(--on-surface); color: var(--surface); box-shadow: 0 5px 20px rgb(0 0 0 / 16%); cursor: pointer; }
+:root {
+  --feedback-launcher-size: 56px;
+  --feedback-launcher-side-offset: 24px;
+  --feedback-launcher-right: max(var(--feedback-launcher-side-offset), env(safe-area-inset-right));
+}
+.feedback-launcher { position: fixed; z-index: 44; right: var(--feedback-launcher-right); bottom: calc(max(24px, env(safe-area-inset-bottom)) + var(--feedback-clearance, 0px)); display: grid; place-items: center; width: var(--feedback-launcher-size); height: var(--feedback-launcher-size); padding: 0; border: 1px solid var(--outline-variant); border-radius: 50%; background: var(--on-surface); color: var(--surface); box-shadow: 0 5px 20px rgb(0 0 0 / 16%); cursor: pointer; }
 .feedback-launcher[hidden] { display: none; }
 .feedback-dialog { box-sizing: border-box; width: min(580px, calc(100% - 32px)); max-height: calc(100dvh - 32px); margin: auto; padding: 0; border: 1px solid var(--outline-variant); border-radius: 8px; background: var(--surface-lowest); box-shadow: var(--shadow-lg); overflow: auto; overscroll-behavior: contain; }
 .feedback-dialog::backdrop { background: rgb(8 12 16 / 50%); }
@@ -83,7 +88,8 @@
 .feedback-entry-image { margin-top: 12px; }
 .feedback-entry-image img { display: block; width: auto; max-width: 100%; max-height: 300px; object-fit: contain; border-radius: 4px; }
 @media (max-width:600px) {
-  .feedback-launcher { right: max(16px, env(safe-area-inset-right)); bottom: calc(max(20px, env(safe-area-inset-bottom)) + var(--feedback-clearance, 0px)); }
+  :root { --feedback-launcher-side-offset: 16px; }
+  .feedback-launcher { bottom: calc(max(20px, env(safe-area-inset-bottom)) + var(--feedback-clearance, 0px)); }
   .feedback-dialog { width: calc(100% - 24px); max-height: calc(100dvh - 24px); }
   .feedback-dialog-header { padding: 18px 16px 14px; }
   .feedback-dialog-header h2 { font-size: 19px; }

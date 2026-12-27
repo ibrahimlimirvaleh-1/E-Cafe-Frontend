@@ -16,7 +16,7 @@ import { Button } from '../../shared/ui/Button'
 import { StatusMessage } from '../../shared/ui/StatusMessage'
 import { formatReservationDateTime } from '../../shared/lib/dateFormatting'
 import { initialSelectionApi } from './initialSelectionApi'
-import { initialSelectionKey } from './initialSelectionIntent'
+import { initialSelectionDraftKey } from './initialSelectionIntent'
 import { parseInitialDraftItems, selectionNoteLimit } from './initialSelectionContracts'
 import { useInitialSelectionCreation } from './useInitialSelectionCreation'
 import { SelectionProductPicker } from './SelectionProductPicker'
@@ -26,9 +26,9 @@ import { RoleIds } from '../../shared/auth/authz'
 import type { TableAvailabilityResponse } from '../../shared/api/ecafeApi'
 import '../reservationSelection/reservation-selection.css'
 
-export function InitialSelectionBooking({ scope }: InitialSelectionBookingProps) {
+export function InitialSelectionBooking({ scope, onClose }: InitialSelectionBookingProps) {
   const auth = useAuth(), { t, i18n } = useTranslation(), tr = (k: string) => t('ui.reservationCreate.' + k), navigate = useNavigate(), epoch = auth.scopeRevision.split(':')[0]
-  const draftKey = initialSelectionKey(scope) + ':' + scope.sessionId + ':draft'
+  const draftKey = initialSelectionDraftKey(scope)
   const [initial] = useState(() => { try { const raw = sessionStorage.getItem(draftKey); return { items: raw === null ? [] : parseInitialDraftItems(JSON.parse(raw)), error: false } } catch { return { items: [], error: true } } })
   const [draft, setDraft] = useState<SelectionDraftLine[]>(initial.items), [storageError, setStorageError] = useState(initial.error), [revision, setRevision] = useState(0), [category, setCategory] = useState('all')
   const [review, setReview] = useState(false), [limitedAccepted, setLimitedAccepted] = useState(false), [reviewMeta, setReviewMeta] = useState<{ deposit: number; deadline: number | null } | null>(null)
@@ -37,7 +37,7 @@ export function InitialSelectionBooking({ scope }: InitialSelectionBookingProps)
   const root = useRef<HTMLElement>(null), wasReview = useRef(false)
   const capability = useWorkspaceOrderRead(`initial-selection-cap:${scope.restaurantId}`, true, revision, signal => preselectionApi.availability(scope.restaurantId, signal))
   const menu = useWorkspaceOrderRead(`initial-selection-menu:${scope.restaurantId}:${i18n.language}`, true, revision, signal => initialSelectionApi.menu(scope.restaurantId, signal))
-  const tables = useWorkspaceOrderRead(`initial-selection-table:${scope.restaurantId}:${scope.reservedAt}`, true, revision, () => ecafeApi.tables.checkAvailability(String(scope.restaurantId), scope.reservedAt))
+  const tables = useWorkspaceOrderRead(`initial-selection-table:${scope.restaurantId}:${scope.reservedAt}`, true, revision, signal => ecafeApi.tables.checkAvailability(String(scope.restaurantId), scope.reservedAt, signal))
   const creation = useInitialSelectionCreation(scope, receipt => { try { sessionStorage.removeItem(draftKey) } catch { /* Cleanup is not a persistence failure. */ }; navigate(`/confirmation?reservationId=${receipt.reservationId}`, { replace: true }) }, () => { setRevision(v => v + 1); setReview(false); setLimitedAccepted(false) })
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; checkOwner.current = null; checkAbort.current?.abort() } }, [])
   useEffect(() => { if (review) reviewHeading.current?.focus({ preventScroll: true }); else if (wasReview.current) root.current?.querySelector<HTMLElement>('[data-review-selection]')?.focus({ preventScroll: true }); wasReview.current = review }, [review])
@@ -79,10 +79,13 @@ export function InitialSelectionBooking({ scope }: InitialSelectionBookingProps)
   const back = new URLSearchParams({ reservedAt: scope.reservedAt, peopleCount: String(scope.peopleCount), tableId: String(scope.tableId) })
   const lines = draft.flatMap(l => { const item = items.find(i => i.itemId === l.itemId); return item ? [{ ...l, name: item.name, initialUnitPrice: item.price, excluded: false, lineAmount: item.price * l.quantity }] : [] })
   const limitedDeadline = reviewMeta?.deadline ?? null
-  return <main ref={root} className="page reservation-menu-page reservation-selection-create" onKeyDown={event => { if (event.key === 'Escape' && review && !busy && creation.phase === 'idle') { event.preventDefault(); setReview(false) } }}>
-    <Link className="preselection-back" to={`/restaurants/${scope.restaurantId}/tables?${back}`}><ArrowLeft size={16} />{t('ui.preselection.backToTables')}</Link>
-    <ReservationStepper activeStep={3} />
-    <PageHeader eyebrow={allowed ? tr('optional') : undefined} title={allowed ? tr('title') : t('ui.preselection.menuTitle')} />
+  const Container = onClose ? 'section' : 'main'
+  return <Container ref={root} className="page reservation-menu-page reservation-selection-create" onKeyDown={event => { if (!onClose && event.key === 'Escape' && review && !busy && creation.phase === 'idle') { event.preventDefault(); setReview(false) } }}>
+    {!onClose ? <>
+      <Link className="preselection-back" to={`/restaurants/${scope.restaurantId}/tables?${back}`}><ArrowLeft size={16} />{t('ui.preselection.backToTables')}</Link>
+      <ReservationStepper activeStep={3} />
+      <PageHeader eyebrow={allowed ? tr('optional') : undefined} title={allowed ? tr('title') : t('ui.preselection.menuTitle')} />
+    </> : null}
     {!allowed ? <StatusMessage tone="info" autoHideMs={false} dismissible={false}>{t(capability.loading ? 'ui.preselection.loading' : capability.data && !capability.data.ready ? 'ui.preselection.notReady' : 'ui.reservationCreate.disabled')}</StatusMessage> : null}
     {menu.error || capability.error || tables.error ? <StatusMessage tone="danger" autoHideMs={false} dismissible={false}>{tr('loadFailed')}<Button type="button" variant="secondary" disabled={busy} onClick={() => setRevision(v => v + 1)}><RefreshCw size={16} />{tr('refresh')}</Button></StatusMessage> : null}
     {tables.data && !tables.loading && !tables.refreshing && !tables.error && !metadata ? <StatusMessage tone="warning" autoHideMs={false} dismissible={false}>{tr('invalidBooking')}</StatusMessage> : null}
@@ -99,8 +102,10 @@ export function InitialSelectionBooking({ scope }: InitialSelectionBookingProps)
       {draft.length ? <p className="selection-hint">{tr('unsaved')}</p> : null}
       <div className="selection-create-actions">
         {!review && allowed ? <Button data-review-selection type="button" disabled={!canReview} onClick={() => { if (metadata) { setReviewMeta(metadata); setReview(true); setLimitedAccepted(false); setPageError('') } }}>{tr('review')}</Button> : null}
-        {creation.phase === 'idle' && !busy ? <Link className="ui-button ui-button-secondary" to={`/restaurants/${scope.restaurantId}/tables?${back}`}>{tr('withoutProducts')}</Link> : null}
+        {creation.phase === 'idle' && !busy ? onClose
+          ? <Button type="button" variant="secondary" onClick={onClose}>{tr('withoutProducts')}</Button>
+          : <Link className="ui-button ui-button-secondary" to={`/restaurants/${scope.restaurantId}/tables?${back}`}>{tr('withoutProducts')}</Link> : null}
       </div>
     </aside></div>
-  </main>
+  </Container>
 }

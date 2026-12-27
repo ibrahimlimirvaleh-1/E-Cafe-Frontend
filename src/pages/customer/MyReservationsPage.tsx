@@ -1,8 +1,8 @@
 import { i18n } from '../../shared/i18n/i18n'
 import { CalendarDays, Plus, RefreshCw, Search, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Navigate, useSearchParams } from 'react-router-dom'
 import type { ReservationResponse } from '../../shared/api/ecafeApi'
 import { ecafeApi } from '../../shared/api/ecafeApi'
 import { useAuth } from '../../shared/auth/AuthContext'
@@ -28,21 +28,52 @@ const emptyPage: PaginatedResponse<ReservationResponse> = {
   hasNextPage: false,
 }
 const ReservationDetail = lazy(() => import('./ConfirmationPage').then(module => ({ default: module.CustomerReservationDetail })))
+const compactReservationLayout = '(max-width: 900px)'
+const pageSizes = [10, 20, 50]
+
+function positiveId(value: string | null) {
+  const number = value && /^\d+$/.test(value) ? Number(value) : 0
+  return number > 0 && number <= 2147483647 ? number : null
+}
 
 export function MyReservationsPage() {
   useTranslation()
   const { user, scopeRevision } = useAuth()
-  const [searchParams] = useSearchParams()
-  const reservationIdParam = searchParams.get('reservationId') || ''
-  const reservationId = /^\d+$/.test(reservationIdParam) && Number(reservationIdParam) > 0 && Number(reservationIdParam) <= 2147483647
-    ? String(Number(reservationIdParam)) : null
+  const [searchParams, setSearchParams] = useSearchParams()
+  const id = positiveId(searchParams.get('reservationId'))
+  const reservationId = id === null ? null : String(id)
+  const pageNumber = positiveId(searchParams.get('page')) ?? 1
+  const requestedSize = Number(searchParams.get('pageSize'))
+  const pageSize = pageSizes.includes(requestedSize) ? requestedSize : pageSizes[0]
+  const date = searchParams.get('date') || ''
+  const selectedDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : ''
+  const restaurantName = (searchParams.get('restaurant') || '').trim().slice(0, 100)
+  const listParams = new URLSearchParams(searchParams)
+  listParams.delete('reservationId')
+  const listSearch = listParams.size ? `?${listParams}` : ''
+  const [compact, setCompact] = useState(() => window.matchMedia(compactReservationLayout).matches)
   const detail = useRef<HTMLElement>(null)
   const [reloadKey, setReloadKey] = useState(0)
-  const [selectedDate, setSelectedDate] = useState('')
-  const [searchInput, setSearchInput] = useState('')
-  const [restaurantName, setRestaurantName] = useState('')
-  const [pageNumber, setPageNumber] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  const [searchInput, setSearchInput] = useState(restaurantName)
+
+  useEffect(() => {
+    const media = window.matchMedia(compactReservationLayout)
+    const update = () => setCompact(media.matches)
+    update()
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [])
+
+  const updateList = useCallback((changes: Record<string, string>, replace = true) => {
+    setSearchParams(params => {
+      const next = new URLSearchParams(params)
+      for (const [key, value] of Object.entries(changes)) {
+        if (value) next.set(key, value)
+        else next.delete(key)
+      }
+      return next
+    }, { replace })
+  }, [setSearchParams])
 
   useEffect(() => {
     if (!reservationId || !detail.current) return
@@ -58,9 +89,15 @@ export function MyReservationsPage() {
   }, [])
 
   useEffect(() => {
-    const timeoutId = window.setTimeout(() => setRestaurantName(searchInput.trim()), 300)
+    setSearchInput(current => current.trim() === restaurantName ? current : restaurantName)
+  }, [restaurantName])
+
+  useEffect(() => {
+    const next = searchInput.trim()
+    if (next === restaurantName) return
+    const timeoutId = window.setTimeout(() => updateList({ restaurant: next, page: '' }), 300)
     return () => window.clearTimeout(timeoutId)
-  }, [searchInput])
+  }, [searchInput, restaurantName, updateList])
 
   const query = useMemo(
     () => ({ pageNumber, pageSize, reservedDate: selectedDate, restaurantName }),
@@ -68,18 +105,18 @@ export function MyReservationsPage() {
   )
   const listScope = JSON.stringify([scopeRevision, user?.userId, query])
   const { data, error, hasData, isLoading: listLoading, isRefreshing } = useKeyedAsyncData(
-    () => ecafeApi.reservations.listMine(query),
+    () => compact && reservationId ? Promise.resolve(emptyPage) : ecafeApi.reservations.listMine(query),
     emptyPage,
     listScope,
-    [listScope, reloadKey],
+    [listScope, reloadKey, compact && Boolean(reservationId)],
   )
   const isLoading = listLoading || (!hasData && !error)
 
   useEffect(() => {
-    if (hasData && !isLoading && !error && data.totalPages > 0 && pageNumber > data.totalPages) {
-      setPageNumber(data.totalPages)
+    if (!(compact && reservationId) && hasData && !isLoading && !error && data.totalPages > 0 && pageNumber > data.totalPages) {
+      updateList({ page: data.totalPages === 1 ? '' : String(data.totalPages) })
     }
-  }, [data.totalPages, error, hasData, isLoading, pageNumber])
+  }, [compact, data.totalPages, error, hasData, isLoading, pageNumber, reservationId, updateList])
 
   const awaitingPaymentCount = data.items.filter((reservation) => isReservationAwaitingPayment(reservation.status)).length
 
@@ -87,9 +124,11 @@ export function MyReservationsPage() {
 
   function clearFilters() {
     setSearchInput('')
-    setRestaurantName('')
-    setSelectedDate('')
-    setPageNumber(1)
+    updateList({ restaurant: '', date: '', page: '' })
+  }
+
+  if (compact && reservationId) {
+    return <Navigate replace to={`/confirmation?reservationId=${reservationId}`} state={{ reservationListSearch: listSearch }} />
   }
 
   return (
@@ -100,9 +139,7 @@ export function MyReservationsPage() {
       />
 
       <div className="my-reservations-tools">
-      <details className="my-reservations-filters">
-      <summary>{i18n.t('ui.pages.customer.my_reservations_page.rezervasiya_filterleri_4fafc3')}</summary>
-      <div className="reservation-list-toolbar">
+      <section className="reservation-list-toolbar" aria-label={i18n.t('ui.pages.customer.my_reservations_page.rezervasiya_filterleri_4fafc3')}>
         <div className="reservation-name-filter">
           <label htmlFor="my-reservations-restaurant-name">{i18n.t('ui.pages.customer.my_reservations_page.restoran_adi_f96b27')}</label>
           <div className="reservation-name-filter-control">
@@ -111,10 +148,7 @@ export function MyReservationsPage() {
               autoComplete="off"
               id="my-reservations-restaurant-name"
               maxLength={100}
-              onChange={(event) => {
-                setSearchInput(event.target.value)
-                setPageNumber(1)
-              }}
+              onChange={event => setSearchInput(event.target.value)}
               placeholder={i18n.t('ui.pages.customer.my_reservations_page.restoran_axtar_d0fa67')}
               type="search"
               value={searchInput}
@@ -124,8 +158,7 @@ export function MyReservationsPage() {
                 aria-label={i18n.t('ui.pages.customer.my_reservations_page.restoran_axtarisini_temizle_279685')}
                 onClick={() => {
                   setSearchInput('')
-                  setRestaurantName('')
-                  setPageNumber(1)
+                  updateList({ restaurant: '', page: '' })
                 }}
                 title={i18n.t('ui.pages.customer.my_reservations_page.axtarisi_temizle_73be64')}
                 type="button"
@@ -135,12 +168,8 @@ export function MyReservationsPage() {
             ) : null}
           </div>
         </div>
-        <ReservationDateFilter value={selectedDate} onChange={(value) => {
-          setSelectedDate(value)
-          setPageNumber(1)
-        }} />
-      </div>
-      </details>
+        <ReservationDateFilter value={selectedDate} onChange={value => updateList({ date: value, page: '' })} />
+      </section>
 
       <div className="my-reservations-results">
         <div>
@@ -167,7 +196,13 @@ export function MyReservationsPage() {
 
       <div className={reservationId ? 'my-reservation-workspace has-detail' : 'my-reservation-workspace'}>
       <ul className="customer-reservation-list" aria-busy={isLoading || isRefreshing} aria-label={i18n.t('ui.pages.customer.my_reservations_page.rezervasiya_siyahisi_0ae0f1')}>
-        {data.items.map(reservation => <CustomerReservationListItem key={reservation.id} reservation={reservation} selected={String(reservation.id) === reservationId} />)}
+        {data.items.map(reservation => {
+          const next = new URLSearchParams(listParams)
+          next.set('reservationId', String(reservation.id))
+          return <CustomerReservationListItem key={reservation.id} reservation={reservation}
+            to={compact ? `/confirmation?reservationId=${reservation.id}` : `/reservations?${next}`}
+            returnSearch={compact ? listSearch : undefined} selected={String(reservation.id) === reservationId} />
+        })}
       </ul>
       {reservationId ? <section className="my-reservation-selected" tabIndex={-1} ref={detail}
         aria-label={i18n.t('ui.myReservations.detailsFor', { id: reservationId })}>
@@ -182,14 +217,13 @@ export function MyReservationsPage() {
           hasPreviousPage={data.hasPreviousPage}
           pageIndex={data.pageIndex}
           pageSize={pageSize}
+          pageSizeOptions={pageSizes}
+          compact={compact}
           showOnSinglePage
           totalCount={data.totalCount}
           totalPages={data.totalPages}
-          onPageChange={setPageNumber}
-          onPageSizeChange={(nextPageSize) => {
-            setPageSize(nextPageSize)
-            setPageNumber(1)
-          }}
+          onPageChange={nextPage => updateList({ page: nextPage === 1 ? '' : String(nextPage) }, false)}
+          onPageSizeChange={nextPageSize => updateList({ pageSize: nextPageSize === pageSizes[0] ? '' : String(nextPageSize), page: '' })}
         />
       ) : null}
       </div>

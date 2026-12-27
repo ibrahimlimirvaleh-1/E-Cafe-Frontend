@@ -2,7 +2,7 @@ import { i18n } from '../../shared/i18n/i18n'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Ban } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { ReservationBookingFacts } from '../../features/menu/ReservationBookingFacts'
 import { ReservationReasonDialog } from '../../features/reservations/ReservationReasonDialog'
 import { ecafeApi } from '../../shared/api/ecafeApi'
@@ -25,15 +25,24 @@ import { CustomerReservationProducts } from '../../features/customerPreselection
 
 export function ConfirmationPage() {
   const [searchParams] = useSearchParams()
+  const { state } = useLocation()
   const reservationId = searchParams.get('reservationId')
-  return <CustomerReservationDetail key={reservationId} reservationId={reservationId} />
+  const listSearch = typeof state?.reservationListSearch === 'string' && state.reservationListSearch.startsWith('?')
+    ? state.reservationListSearch : ''
+  return <CustomerReservationDetail key={reservationId} reservationId={reservationId} listSearch={listSearch} />
 }
 
-export function CustomerReservationDetail({ reservationId, embedded = false }: { reservationId: string | null; embedded?: boolean }) {
+export function CustomerReservationDetail({ reservationId, embedded = false, listSearch = '' }: { reservationId: string | null; embedded?: boolean; listSearch?: string }) {
   const { i18n: translation } = useTranslation()
   const language = translation.resolvedLanguage || translation.language
   const auth = useAuth(), { user } = auth
+  const heading = useRef<HTMLHeadingElement>(null)
   const [reloadKey, setReloadKey] = useState(0)
+  useEffect(() => {
+    if (embedded) return
+    window.scrollTo(0, 0)
+    heading.current?.focus({ preventScroll: true })
+  }, [embedded, reservationId])
   useEffect(() => {
     const onRefresh = () => setReloadKey((value) => value + 1)
     window.addEventListener('ecafe:notifications-refresh', onRefresh)
@@ -138,11 +147,11 @@ export function CustomerReservationDetail({ reservationId, embedded = false }: {
   const Heading = embedded ? 'h2' : 'h1'
   return (
     <Container className={embedded ? 'customer-reservation-page customer-reservation-page--embedded' : 'center-page reservation-confirmation-page customer-reservation-page'}>
-      {!embedded ? <Link className="customer-reservation-back" to="/reservations"><ArrowLeft size={16} aria-hidden="true" />{i18n.t('ui.bookingJourney.backToReservations')}</Link> : null}
+      {!embedded ? <Link className="customer-reservation-back" to={{ pathname: '/reservations', search: listSearch }}><ArrowLeft size={16} aria-hidden="true" />{i18n.t('ui.bookingJourney.backToReservations')}</Link> : null}
       <header className="customer-reservation-context">
         <div>
           {reservation?.restaurantName ? <p>{i18n.t('ui.customerPreselection.reservationTitle', { id: reservation.id })}</p> : null}
-          <Heading>{reservation?.restaurantName || i18n.t('ui.customerPreselection.reservationTitle', { id: reservationId || '—' })}</Heading>
+          <Heading ref={heading} tabIndex={embedded ? undefined : -1}>{reservation?.restaurantName || i18n.t('ui.customerPreselection.reservationTitle', { id: reservationId || '—' })}</Heading>
         </div>
         {reservationPresentation ? <Badge tone={reservationPresentation.tone}>{reservationPresentation.label}</Badge> : null}
         {nextStep && !error ? <p className="customer-reservation-next">{i18n.t(nextStep)}</p> : null}

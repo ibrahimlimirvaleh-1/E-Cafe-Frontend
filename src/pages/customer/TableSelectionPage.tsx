@@ -1,8 +1,9 @@
 import { i18n } from '../../shared/i18n/i18n'
 import { ArrowLeft, ArrowRight, BookOpen, Users } from 'lucide-react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ReservationDepositReviewDialog } from '../../features/menu/ReservationDepositReviewDialog'
+import { ReservationProductDialog } from '../../features/reservationCreation/ReservationProductDialog'
 import {
   getReservationErrorMessage,
   isCustomerDailyReservationLimit,
@@ -25,7 +26,7 @@ import { getIntlLocale } from '../../shared/i18n/language'
 import { useAuth } from '../../shared/auth/AuthContext'
 import { RoleIds } from '../../shared/auth/authz'
 import { useBookingPreselection } from '../../features/preselection/useBookingPreselection'
-import { readInitialPointer } from '../../features/reservationCreation/initialSelectionIntent'
+import { initialSelectionKey, readInitialPointer } from '../../features/reservationCreation/initialSelectionIntent'
 import { InitialSelectionRecoveryError } from '../../features/reservationCreation/InitialSelectionRecoveryError'
 import { usePublicPanoramas } from '../../features/tablePanorama/usePublicPanoramas'
 import { TablePanoramaEntry } from '../../features/tablePanorama/TablePanoramaEntry'
@@ -67,9 +68,33 @@ function TableSelection() {
   const [searchParams, setSearchParams] = useSearchParams()
   const reservedAt = searchParams.get('reservedAt') || ''
   const selectedTableId = searchParams.get('reviewTable')
+  const productsRequested = searchParams.get('products') === '1'
   const parsedPeopleCount = Number(searchParams.get('peopleCount') || '1')
   const peopleCount = Number.isFinite(parsedPeopleCount) && parsedPeopleCount > 0 ? parsedPeopleCount : 1
   const auth = useAuth()
+  const recoveryUserId = auth.isAuthReady && auth.isProfileVerified && auth.user?.roleId === RoleIds.Customer ? auth.user.userId : null
+  const recoveryScope = useMemo(() => recoveryUserId && selectedTableId
+    ? { userId: recoveryUserId, sessionId: '', restaurantId: Number(restaurantId), tableId: Number(selectedTableId), reservedAt, peopleCount }
+    : null, [peopleCount, recoveryUserId, reservedAt, restaurantId, selectedTableId])
+  const [pendingScope, setPendingScope] = useState<typeof recoveryScope>(null)
+  const hasPendingBooking = recoveryScope !== null && pendingScope === recoveryScope
+  useEffect(() => {
+    if (!recoveryScope) return
+    const scope = recoveryScope
+    function refreshPendingBooking() {
+      try {
+        setPendingScope(readInitialPointer(scope) ? scope : null)
+      } catch {
+        setPendingScope(null)
+      }
+    }
+    function onStorage(event: StorageEvent) {
+      if (event.key === initialSelectionKey(scope) || event.key === null) refreshPendingBooking()
+    }
+    refreshPendingBooking()
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [recoveryScope, search])
   const attempt = useRef<AbortController | null>(null)
   const panoramaTarget = usePublicPanoramas(restaurantId, Boolean(reservedAt))
   const preselection = useBookingPreselection(restaurantId)
@@ -90,14 +115,16 @@ function TableSelection() {
   const focusedTable = useRef<string | null>(null)
   useLayoutEffect(() => {
     setPendingAction(null)
-    setPendingDepositAmount(null)
-    setAcceptedDeadline(null)
-    setLatestSeating(previous => previous && parseSeatingDeadline(previous.time) !== undefined ? previous : null)
     return () => {
       attempt.current?.abort()
       attempt.current = null
     }
   }, [search])
+  useLayoutEffect(() => {
+    setPendingDepositAmount(null)
+    setAcceptedDeadline(null)
+    setLatestSeating(previous => previous && parseSeatingDeadline(previous.time) !== undefined ? previous : null)
+  }, [selectedTableId])
   const { data: availability, error: availabilityError, isLoading } = useAsyncData<TableAvailabilityResponse | null>(
     async (signal) => {
       if (!reservedAt) {
@@ -124,6 +151,18 @@ function TableSelection() {
   const acceptsLimitedSeating = typeof reviewedDeadline === 'number' && acceptedDeadline === reviewedDeadline
   const seatingReviewed = reviewedDeadline === null || acceptsLimitedSeating
   const reviewingTable = Boolean(selectedTable)
+  const showingProducts = reviewingTable && productsRequested && (canChooseProducts || navigationState?.fromBookingProductDialog === true)
+  const previousProductTable = useRef<string | null>(null)
+  useEffect(() => {
+    if (showingProducts) {
+      previousProductTable.current = selectedTableId
+    } else if (previousProductTable.current && previousProductTable.current === selectedTableId) {
+      previousProductTable.current = null
+      document.getElementById('reservation-choose-products')?.focus({ preventScroll: true })
+    } else {
+      previousProductTable.current = null
+    }
+  }, [selectedTableId, showingProducts])
   useEffect(() => {
     if (reviewingTable && selectedTableId) {
       focusedTable.current = selectedTableId
@@ -145,6 +184,7 @@ function TableSelection() {
     }
     const params = new URLSearchParams(searchParams)
     params.delete('reviewTable')
+    params.delete('products')
     setSearchParams(params, { replace: true, state: { restaurantName: navigationState?.restaurantName } })
   }
 
@@ -172,12 +212,13 @@ function TableSelection() {
     preselection.refresh()
     const params = new URLSearchParams(searchParams)
     params.set('reviewTable', tableId)
+    params.delete('products')
     setSearchParams(params, { state: { restaurantName: navigationState?.restaurantName, fromTableSelection: true } })
   }
 
-  const refreshSelectionAvailability = async (signal: AbortSignal, isCurrent: () => boolean) => {
+  const refreshSelectionAvailability = async (signal: AbortSignal, isCurrent: () => boolean, recoverPending = false) => {
     const current = await ecafeApi.tables.checkAvailability(restaurantId, reservedAt, signal)
-    if (!isCurrent()) return null
+    if (!isCurrent() || (recoverPending && resumePendingProductSelection())) return null
     const table = current.tables.find(item => item.id === selectedTableId && item.status === 'Available' && item.capacity >= peopleCount)
     const bookable = isAvailabilityBookable(current)
     if (!bookable || !table) {
@@ -205,17 +246,17 @@ function TableSelection() {
     return current
   }
 
-  function openProductSelection(tableId: string) {
-    const params = new URLSearchParams({ reservedAt, peopleCount: String(peopleCount), tableId })
-    navigate(`/restaurants/${restaurantId}/menu?${params}`)
+  function resumePendingProductSelection() {
+    if (!recoveryScope || !selectedTableId) return false
+    const requestId = readInitialPointer(recoveryScope)
+    if (!requestId) return false
+    const params = new URLSearchParams({ reservedAt, peopleCount: String(peopleCount), tableId: selectedTableId, recover: '1' })
+    navigate(`/restaurants/${restaurantId}/menu?${params}`, { state: { initialSelectionRequestId: requestId } })
+    return true
   }
 
   const createReservation = async (depositAmount: number, signal: AbortSignal, isCurrent: () => boolean) => {
-    if (!selectedTableId || !isCurrent()) return
-    if (auth.user && readInitialPointer({ userId: auth.user.userId, sessionId: '', restaurantId: Number(restaurantId), tableId: Number(selectedTableId), reservedAt, peopleCount })) {
-      openProductSelection(selectedTableId)
-      return
-    }
+    if (!selectedTableId || !isCurrent() || resumePendingProductSelection()) return
     const reservation = await ecafeApi.reservations.create(restaurantId, {
       tableId: selectedTableId,
       reservedAt,
@@ -226,6 +267,7 @@ function TableSelection() {
     if (!isCurrent()) return
     const nextParams = new URLSearchParams(searchParams)
     nextParams.delete('reviewTable')
+    nextParams.delete('products')
     nextParams.set('tableId', selectedTableId)
     nextParams.set('reservationId', String(reservation.id))
     navigate(`/confirmation?${nextParams.toString()}`)
@@ -274,7 +316,7 @@ function TableSelection() {
     const epoch = auth.scopeRevision.split(':')[0]
     const sessionCurrent = () => Boolean(user && auth.isCurrentSession(user.userId, epoch, RoleIds.Customer, user.restaurantId || ''))
     const routeCurrent = () => window.location.pathname === pathname && window.location.search === search
-    if (!selectedTable || !seatingReviewed || (action === 'products' && !canChooseProducts) || attempt.current || !sessionCurrent() || !routeCurrent()) return
+    if (!selectedTableId || (action === 'products' && !canChooseProducts) || attempt.current || !sessionCurrent() || !routeCurrent()) return
     const controller = new AbortController()
     attempt.current = controller
     const isCurrent = () => attempt.current === controller && !controller.signal.aborted && sessionCurrent() && routeCurrent()
@@ -284,7 +326,9 @@ function TableSelection() {
     setPendingAction(action)
 
     try {
-      const currentAvailability = await refreshSelectionAvailability(controller.signal, isCurrent)
+      if (action === 'reserve' && resumePendingProductSelection()) return
+      if (!selectedTable || !seatingReviewed) return
+      const currentAvailability = await refreshSelectionAvailability(controller.signal, isCurrent, action === 'reserve')
       if (!currentAvailability || !isCurrent()) return
       const currentAmount = currentAvailability.depositAmount
       if (currentAmount === undefined) {
@@ -294,7 +338,9 @@ function TableSelection() {
         return
       }
       if (action === 'products') {
-        openProductSelection(selectedTable.id)
+        const nextParams = new URLSearchParams(searchParams)
+        nextParams.set('products', '1')
+        setSearchParams(nextParams, { state: { ...navigationState, fromBookingProductDialog: true } })
         return
       }
       setLatestDepositAmount(currentAmount)
@@ -324,6 +370,15 @@ function TableSelection() {
     ? i18n.t('ui.reservationCreate.limitedUntil', { time: formatTime(reviewedSeating.time, reviewedSeating.timeZone) })
     : null
   const actionsDisabled = isBookingBusy || displayedDepositAmount === undefined || !seatingReviewed
+  function closeProducts() {
+    if (navigationState?.fromBookingProductDialog === true) {
+      navigate(-1)
+      return
+    }
+    const params = new URLSearchParams(searchParams)
+    params.delete('products')
+    setSearchParams(params, { replace: true, state: navigationState })
+  }
 
   return (
     <main className="page reservation-page reservation-booking-page">
@@ -334,6 +389,10 @@ function TableSelection() {
       />
       <ReservationStepper activeStep={selectedTable ? 3 : 2} />
       {preselection.error ? <StatusMessage tone="warning" autoHideMs={false} dismissible={false}>{i18n.t('ui.reservationCreate.loadFailed')}<Button type="button" variant="secondary" disabled={preselection.loading || preselection.refreshing} onClick={preselection.refresh}>{i18n.t('ui.preselection.refresh')}</Button></StatusMessage> : null}
+      {!selectedTable && hasPendingBooking ? <StatusMessage tone="warning" autoHideMs={false} dismissible={false}>
+        <p>{i18n.t('ui.reservationCreate.unknown')}</p>
+        <Button type="button" variant="secondary" disabled={isBookingBusy} onClick={() => void submitReservation('reserve')}>{i18n.t('ui.reservationCreate.check')}</Button>
+      </StatusMessage> : null}
       {selectedTable ? <section className="reservation-booking-summary reservation-booking-review" aria-labelledby="reservation-review-title" aria-busy={isBookingBusy}>
         <header>
           <h2 id="reservation-review-title" ref={reviewTitle} tabIndex={-1}>{i18n.t('ui.bookingJourney.reviewBooking')}</h2>
@@ -346,19 +405,19 @@ function TableSelection() {
           <input type="checkbox" checked={acceptsLimitedSeating} disabled={isBookingBusy} onChange={event => setAcceptedDeadline(event.target.checked ? reviewedDeadline ?? null : null)} />
           <span>{limitedSeatingMessage}</span>
         </label> : null}
-        {canChooseProducts ? <details className="reservation-review-products">
-          <summary>{i18n.t('ui.reservationCreate.optional')}</summary>
-          <Button type="button" variant="secondary" disabled={actionsDisabled} onClick={() => void submitReservation('products')}><BookOpen size={17} aria-hidden="true" />{i18n.t('ui.reservationCreate.chooseProducts')}</Button>
-        </details> : null}
+        {canChooseProducts && !hasPendingBooking ? <div className="reservation-review-products">
+          <Button id="reservation-choose-products" type="button" variant="secondary" aria-haspopup="dialog" disabled={actionsDisabled} onClick={() => void submitReservation('products')}><BookOpen size={17} aria-hidden="true" />{i18n.t('ui.reservationCreate.chooseProducts')}</Button>
+          <span>{i18n.t('ui.reservationCreate.optional')}</span>
+        </div> : null}
         {displayedDepositAmount !== undefined && displayedDepositAmount > 0 ? <p className="reservation-review-notice">{i18n.t('ui.features.menu.reservation_preorder_dialog.restoran_odenis_melumatlarini_gonderdi_825dd8')}</p> : null}
-        <Button className="reservation-review-submit" type="button" disabled={actionsDisabled} onClick={() => void submitReservation('reserve')}>
-          {i18n.t(pendingAction === 'reserve' ? 'ui.features.menu.reservation_preorder_dialog.rezervasiya_yaradilir_b4b84c' : 'ui.preselection.reserveAction')}
+        <Button className="reservation-review-submit" type="button" disabled={hasPendingBooking ? isBookingBusy : actionsDisabled} onClick={() => void submitReservation('reserve')}>
+          {i18n.t(hasPendingBooking ? 'ui.reservationCreate.check' : pendingAction === 'reserve' ? 'ui.features.menu.reservation_preorder_dialog.rezervasiya_yaradilir_b4b84c' : 'ui.preselection.reserveAction')}
         </Button>
       </section> : <>
       <section className="reservation-booking-summary">
         <header>
           <h2>{i18n.t('ui.pages.customer.reservation_time_page.seciminiz_776ec5')}</h2>
-          <Link className="ui-button ui-button-ghost" to={`/restaurants/${restaurantId}/reserve?${timeEditParams}`}>{i18n.t('ui.bookingJourney.changeTime')}</Link>
+          <Link className="ui-button ui-button-ghost" aria-label={i18n.t('ui.bookingJourney.changeTime')} to={`/restaurants/${restaurantId}/reserve?${timeEditParams}`}>{i18n.t('ui.bookingJourney.changeSelectionShort')}</Link>
         </header>
         <ReservationBookingFacts reservedAt={reservedAt} timeZone={availability?.restaurantTimeZone} peopleCount={peopleCount}
           depositAmount={displayedDepositAmount} />
@@ -400,6 +459,7 @@ function TableSelection() {
       </div>
       </section>
       </>}
+      {showingProducts && selectedTable ? <ReservationProductDialog tableId={selectedTable.id} onClose={closeProducts} /> : null}
       <ReservationDepositReviewDialog
         amount={pendingDepositAmount}
         isChanged

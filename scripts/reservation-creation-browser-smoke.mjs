@@ -10,8 +10,8 @@ const catalogs = Object.fromEntries(['az', 'en', 'ru'].map(l => [l, JSON.parse(f
 let checks = 0, screenshots = 0
 const check = (a, b, m) => { assert.deepEqual(a, b, m); checks++ }, defer = () => { let resolve; const promise = new Promise(r => resolve = r); return { promise, resolve } }
 const time = '2026-12-13T18:00:00+04:00', url = '/restaurants/1/menu?' + new URLSearchParams({ tableId: '7', peopleCount: '2', reservedAt: time })
-async function fixture({ language = 'az', ready = true, enabled = true, free = false, missingMenu = false, seatingDeadline = null } = {}) {
-  const state = { user: '42', ready, enabled, deposit: 0, seatingDeadline, saved: null, canonical: null, posts: [], errors: [], loss: '', lookupStatus: 0, reject: '', badReceipt: false, badMoney: false, snapshotStatus: 0, hold: null }
+async function fixture({ language = 'az', ready = true, enabled = true, free = false, missingMenu = false, seatingDeadline = null, route = url } = {}) {
+  const state = { user: '42', ready, enabled, deposit: 0, seatingDeadline, tableUnavailable: false, tableReads: 0, saved: null, canonical: null, posts: [], lookups: [], errors: [], loss: '', lookupStatus: 0, reject: '', badReceipt: false, badMoney: false, snapshotStatus: 0, hold: null }
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' })
   const json = (r, data) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ data }) }), error = (r, status, code) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ code, message: 'Synthetic' }) })
   const profile = () => ({ userId: state.user, name: 'QA', surname: state.user, roleId: 5, restaurantId: null, isActive: true, profiles: [], permissions: [] })
@@ -34,7 +34,13 @@ async function fixture({ language = 'az', ready = true, enabled = true, free = f
     if (p.endsWith('/unread-count')) return json(r, { count: 0 })
     if (p.endsWith('/reservation-preselection')) return json(r, { restaurantId: 1, enabled: state.enabled && state.ready, ready: state.ready, canCreateSelection: state.enabled && state.ready, existingSelectionSupported: state.ready, unavailableReasonCode: state.ready ? null : 'PreselectionFlowNotReady' })
     if (p.endsWith('/restaurants/1/menu')) return json(r, [{ id: 1, name: 'Meals', items: [{ id: 1, name: 'Meal', basePrice: free ? 0 : 3, fileUrl: null, description: 'Local' }, { id: 2, name: 'Soup', basePrice: 2, fileUrl: null }] }])
-    if (p.endsWith('/tables/availability')) return json(r, { reservedAt: time, restaurantTimeZone: 'Asia/Baku', isRestaurantOpen: true, isReservationArrivalAllowed: true, hasAvailableTable: true, depositAmount: state.deposit, tables: [{ id: 7, name: 'Table 7', capacity: 4, isAvailable: true, mustVacateAt: state.seatingDeadline }] })
+    if (p.endsWith('/tables/availability')) {
+      state.tableReads++
+      const tables = state.tableUnavailable
+        ? [{ id: 8, name: 'Other table', capacity: 4, isAvailable: true }]
+        : [{ id: 7, name: 'Table 7', capacity: 4, isAvailable: true, mustVacateAt: state.seatingDeadline }]
+      return json(r, { reservedAt: time, restaurantTimeZone: 'Asia/Baku', isRestaurantOpen: true, isReservationArrivalAllowed: true, hasAvailableTable: true, depositAmount: state.deposit, tables })
+    }
     if (p === '/api/v1/restaurants/1/reservations' && req.method() === 'POST') {
       const body = req.postDataJSON(); state.posts.push(body)
       if (state.hold) { const h = state.hold; state.hold = null; h.started.resolve(); await h.release.promise }
@@ -44,7 +50,10 @@ async function fixture({ language = 'az', ready = true, enabled = true, free = f
       if (state.loss === 'after') return r.abort('failed')
       return json(r, { id: 208, restaurantId: 1, preselectionRequestId: state.badReceipt ? crypto.randomUUID() : state.canonical.preselectionRequestId, preselectionRevision: 1 })
     }
-    if (p.includes('/preselection-requests/')) return state.lookupStatus ? error(r, state.lookupStatus, 'Unavailable') : state.saved ? json(r, receipt()) : error(r, 404, 'PreselectionRequestNotFound')
+    if (p.includes('/preselection-requests/')) {
+      state.lookups.push(p.split('/').at(-1))
+      return state.lookupStatus ? error(r, state.lookupStatus, 'Unavailable') : state.saved ? json(r, receipt()) : error(r, 404, 'PreselectionRequestNotFound')
+    }
     if (p === '/api/v1/reservations/208/preselection') {
       if (state.snapshotStatus) return error(r, state.snapshotStatus, 'SnapshotUnavailable')
       const snapshot = selection()
@@ -56,9 +65,9 @@ async function fixture({ language = 'az', ready = true, enabled = true, free = f
     if (p.includes('/arrival-offer') || p.includes('/order-conversion') || p.endsWith('/late-arrival')) return error(r, 404, 'NotFound')
     return json(r, [])
   })
-  const page = await context.newPage(); page.setDefaultTimeout(10000); page.on('pageerror', e => state.errors.push(e.message)); await page.goto(origin + url)
+  const page = await context.newPage(); page.setDefaultTimeout(10000); page.on('pageerror', e => state.errors.push(e.message)); await page.goto(origin + route)
   const tr = key => catalogs[language]['ui.reservationCreate.' + key]
-  await page.locator('.selection-product-choice').first().waitFor()
+  if (route === url) await page.locator('.selection-product-choice').first().waitFor()
   return { page, state, context, tr, async second() { const page = await context.newPage(); page.setDefaultTimeout(10000); await page.goto(origin + url); await page.locator('.selection-product-choice').first().waitFor(); return page }, async close() { await context.close(); check(state.errors, []) } }
 }
 async function draft(f, page = f.page) { const p = page.locator('[data-product-id="1"]'); await p.getByRole('button', { name: f.tr('add'), exact: true }).click(); await p.getByRole('button').nth(1).click(); await p.locator('textarea').fill('  <script>plain text</script>  ') }
@@ -78,6 +87,96 @@ async function capture(f, name) {
   }
 }
 try {
+  {
+    const route = '/restaurants/1/tables?' + new URLSearchParams({ reviewTable: '7', peopleCount: '2', reservedAt: time })
+    const f = await fixture({ route })
+    const { page } = f
+    await page.setViewportSize({ width: 393, height: 852 })
+    const open = page.locator('#reservation-choose-products'), dialog = page.locator('.reservation-product-dialog[open]')
+    await open.click()
+    await draft(f)
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'detached' })
+    check(f.state.posts.length, 0, 'Closing the modal with a draft only changes navigation')
+    await open.click()
+    check(await dialog.locator('[data-product-id="1"] textarea').inputValue(), '  <script>plain text</script>  ')
+    f.state.loss = 'after'
+    f.state.snapshotStatus = 503
+    await save(f)
+    const lookup = page.getByRole('button', { name: f.tr('check'), exact: true })
+    await lookup.waitFor()
+    const requestId = f.state.posts[0].preselectionRequestId
+    await dialog.locator('header button').click()
+    await dialog.waitFor({ state: 'detached' })
+    const recoverySnapshot = page.waitForResponse(response => response.url().endsWith('/reservations/208/preselection') && response.status() === 503)
+    await page.locator('.reservation-review-submit').click()
+    await Promise.all([page.waitForURL('**/restaurants/1/menu?*'), recoverySnapshot])
+    await lookup.waitFor()
+    check(f.state.posts.length, 1, 'The separate reserve button routes to existing recovery instead of creating a second reservation')
+    check(f.state.lookups, [requestId])
+    f.state.snapshotStatus = 0
+    await lookup.click()
+    await page.waitForURL('**/confirmation?reservationId=208')
+    check(f.state.posts.length, 1)
+    check(f.state.lookups, [requestId, requestId], 'All receipt checks retain the original UUID')
+    await f.close()
+  }
+  for (const reloadBeforeCheck of [false, true]) {
+    const route = '/restaurants/1/tables?' + new URLSearchParams({ reviewTable: '7', peopleCount: '2', reservedAt: time })
+    const f = await fixture({ route })
+    const { page, state } = f
+    try {
+      await page.setViewportSize({ width: 390, height: 844 })
+      const dialog = page.locator('.reservation-product-dialog[open]')
+      await page.locator('#reservation-choose-products').click()
+      await draft(f)
+      state.loss = 'after'
+      state.snapshotStatus = 503
+      await save(f)
+      await dialog.getByRole('button', { name: f.tr('check'), exact: true }).waitFor()
+      const requestId = state.posts[0].preselectionRequestId
+      await dialog.locator('header button').click()
+      await dialog.waitFor({ state: 'detached' })
+      state.tableUnavailable = true
+      state.lookupStatus = 404
+      if (reloadBeforeCheck) {
+        await page.reload()
+        await page.getByRole('heading', { name: 'Other table', exact: true }).waitFor()
+      }
+      const readsBeforeCheck = state.tableReads
+      const checkResult = page.getByRole('button', { name: f.tr('check'), exact: true })
+      const lookupResponse = page.waitForResponse(response => response.url().endsWith('/preselection-requests/' + requestId) && response.status() === 404, { timeout: 6000 })
+      const startRecovery = reloadBeforeCheck ? checkResult : page.locator('.reservation-review-submit')
+      await Promise.all([startRecovery.click({ timeout: 4000 }), lookupResponse, page.waitForURL('**/restaurants/1/menu?*', { timeout: 6000 })])
+      await checkResult.waitFor({ timeout: 4000 })
+      check(state.lookups, [requestId], 'A missing table does not prevent the original UUID lookup')
+      check(state.tableReads, readsBeforeCheck, 'Receipt recovery does not depend on a fresh table quote')
+      check(state.posts.length, 1)
+      check(await page.getByRole('button', { name: f.tr('retry'), exact: true }).count(), 0, '404 in lookup-only mode does not offer a POST')
+      check(await page.locator('[data-product-id]').count(), 0, 'Recovery does not expose the product creation form')
+      if (reloadBeforeCheck) {
+        const replacement = crypto.randomUUID()
+        const pointerKey = await page.evaluate(({ requestId, replacement }) => {
+          const key = Object.keys(localStorage).find(key => key.startsWith('ecafe.reservation-selection-create.v1:') && localStorage.getItem(key) === requestId)
+          if (!key) throw new Error('Expected stored booking pointer')
+          localStorage.setItem(key, replacement)
+          return key
+        }, { requestId, replacement })
+        await checkResult.click()
+        check(state.lookups, [requestId], 'The open recovery page cannot adopt a replacement UUID')
+        check(await page.evaluate(key => localStorage.getItem(key), pointerKey), replacement)
+        await page.evaluate(({ pointerKey, requestId }) => localStorage.setItem(pointerKey, requestId), { pointerKey, requestId })
+      }
+      state.lookupStatus = 0
+      state.snapshotStatus = 0
+      await checkResult.click()
+      await page.waitForURL('**/confirmation?reservationId=208')
+      check(state.lookups, [requestId, requestId])
+      check(state.posts.length, 1)
+    } finally {
+      await f.close()
+    }
+  }
   {
     const f = await fixture(); await draft(f); f.state.snapshotStatus = 404; await save(f)
     await f.page.getByRole('button', { name: f.tr('check'), exact: true }).waitFor()
@@ -110,7 +209,8 @@ try {
   {
     const f = await fixture(); await draft(f); f.state.loss = 'before'; await save(f); await f.page.getByRole('button', { name: f.tr('check'), exact: true }).waitFor()
     await f.page.evaluate(time => { history.pushState({}, '', '/restaurants/1/tables?' + new URLSearchParams({ reservedAt: time, peopleCount: '2' })); dispatchEvent(new PopStateEvent('popstate')) }, time)
-    await f.page.locator('.reservation-table-card-action').click(); await f.page.getByRole('button', { name: catalogs.az['ui.preselection.reserveAction'], exact: true }).click()
+    await f.page.locator('.reservation-table-card-action').click()
+    await f.page.getByRole('button', { name: f.tr('check'), exact: true }).click()
     await f.page.waitForURL('**/restaurants/1/menu?*'); await f.page.getByRole('button', { name: f.tr('check'), exact: true }).waitFor(); check(f.state.posts.length, 1, 'An uncertain selection cannot be bypassed by ordinary reservation'); await f.close()
   }
   for (const reject of ['PreselectionDisabled', 'PreselectionRequestConflict']) {

@@ -1,0 +1,46 @@
+body:has(.reservation-product-dialog[open]) { overflow: hidden; }
+.reservation-product-dialog {
+  width: min(1000px, calc(100% - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--outline-variant);
+  border-radius: 8px;
+  background: var(--surface-lowest);
+  color: var(--on-surface);
+  box-shadow: var(--shadow-lg);
+}
+.reservation-product-dialog[open] { display: flex; flex-direction: column; }
+.reservation-product-dialog::backdrop { background: rgb(0 0 0 / 53%); }
+.reservation-product-dialog > header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--outline-variant);
+}
+.reservation-product-dialog h2 { overflow-wrap: anywhere; }
+.reservation-product-dialog > header h2 { margin: 0; font-size: 18px; }
+.reservation-product-dialog > header button { flex: 0 0 44px; min-height: 44px; padding: 0; }
+.reservation-product-dialog-content { overflow-y: auto; overscroll-behavior: contain; padding: 16px; }
+.reservation-product-dialog .reservation-selection-create { width: 100%; margin: 0; padding: 0; }
+.reservation-product-dialog .selection-product-controls { grid-template-columns: 44px minmax(26px, 1fr) 44px 44px; }
+.reservation-product-dialog .selection-product-controls button { width: 44px; height: 44px; }
+
+@media (max-width: 640px) {
+  .reservation-product-dialog {
+    position: fixed;
+    inset: auto 0 0;
+    width: 100%;
+    height: min(820px, calc(100dvh - max(18px, env(safe-area-inset-top))));
+    max-height: none;
+    margin: 0;
+    border-radius: 8px 8px 0 0;
+  }
+  .reservation-product-dialog-content {
+    padding: 12px max(12px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  }
+}
