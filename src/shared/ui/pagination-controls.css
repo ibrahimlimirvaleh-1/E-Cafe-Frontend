@@ -73,7 +73,9 @@
   :is(.my-reservations-page, .restaurant-catalog-page, .notifications-page) .pagination-modern {
   /* The centered page already clears part of the fixed launcher's lane on wide screens. */
   --pagination-page-gutter: max(0px, (100vw - var(--container)) / 2);
-  padding-right: max(0px, var(--feedback-launcher-right) + var(--feedback-launcher-size) - var(--pagination-page-gutter));
+  --pagination-help-lane: max(0px, var(--feedback-launcher-right) + var(--feedback-launcher-size) - var(--pagination-page-gutter));
+  /* Keep a gap at the touch edge even when a classic scrollbar takes up space. */
+  padding-right: calc(var(--pagination-help-lane) + min(16px, var(--pagination-help-lane)));
 }
 
 @container pagination (max-width: 690px) {

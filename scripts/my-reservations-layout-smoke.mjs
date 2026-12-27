@@ -22,9 +22,12 @@ const records = Array.from({ length: 51 }, (_, i) => ({
 records[10].status = 'CONFIRMED'
 records[11].status = 'TƏSDİQLƏNİB'
 const json = (route, data) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data }) })
-const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}) })
+const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}),
+  ...(paginationHelpOnly ? { ignoreDefaultArgs: ['--hide-scrollbars'] } : {}) })
 const errors = []
 const helpViewports = [
+  [320, 760, 'light', 'classic'], [390, 844, 'light', 'classic'],
+  [932, 430, 'dark', 'classic'], [1440, 900, 'light', 'classic'],
   [932, 430, 'dark'], [320, 760, 'light'], [390, 844, 'light'], [393, 852, 'dark'],
   [601, 800, 'light'], [768, 1024, 'light'], [844, 390, 'dark'], [901, 430, 'light'],
   [1024, 600, 'dark'], [1366, 768, 'light'], [1440, 900, 'light'],
@@ -38,45 +41,65 @@ async function verifyPaginationHelp(page, state, language) {
   const size = pager.locator('.pagination-size-select')
   const shots = path.resolve(process.env.RESERVATION_PAGINATION_HELP_SHOTS || 'dist/pagination-help')
   fs.mkdirSync(shots, { recursive: true })
-  for (const [width, height, theme] of helpViewports) {
+  for (const [width, height, theme, scrollbar = 'no-gutter'] of helpViewports) {
+    const classic = scrollbar === 'classic'
     await page.setViewportSize({ width, height })
     for (const target of [route, '/', '/notifications']) {
       await page.goto(origin + target)
       await pager.waitFor()
       await help.waitFor()
+      await page.addStyleTag({ content: classic
+        ? 'html { overflow-y: scroll; } html::-webkit-scrollbar { width: 15px; }'
+        : 'html { scrollbar-width: none; }' })
       await page.evaluate(theme => {
         document.documentElement.dataset.theme = theme
         window.scrollTo(0, document.documentElement.scrollHeight)
       }, theme)
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-      const usable = await pager.evaluate(nav => {
+      const geometry = await pager.evaluate(nav => {
         const launcher = document.querySelector('.feedback-launcher')
+        const select = nav.querySelector('.pagination-size-select')
         const helpBox = launcher.getBoundingClientRect()
         const items = [...nav.querySelectorAll('.pagination-arrow, .pagination-size-select'), launcher]
-        return document.documentElement.scrollWidth <= innerWidth && items.every(element => {
+        const usable = document.documentElement.scrollWidth <= innerWidth && items.every(element => {
           const box = element.getBoundingClientRect()
           const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
           const overlapsHelp = element !== launcher && box.left < helpBox.right && box.right > helpBox.left &&
             box.top < helpBox.bottom && box.bottom > helpBox.top
           return !overlapsHelp && box.width >= 44 && box.height >= 44 && (element === top || element.contains(top))
         })
+        const selectBox = select.getBoundingClientRect()
+        const edgeClear = [.25, .5, .75].every(position => select.contains(
+          document.elementFromPoint(selectBox.right - 1, selectBox.top + selectBox.height * position),
+        ))
+        return { usable, edgeClear, scrollbarWidth: innerWidth - document.documentElement.clientWidth,
+          gap: Math.round((helpBox.left - selectBox.right) * 100) / 100 }
       })
-      assert.equal(usable, true, `${language} ${width}×${height} ${target}: pager and Help must both be hit-testable`)
+      const label = `${language} ${width}×${height} ${scrollbar} ${target}`
+      assert.equal(geometry.scrollbarWidth, classic ? 15 : 0, `${label}: expected scrollbar gutter`)
+      assert.equal(geometry.usable && geometry.edgeClear, true,
+        `${label}: pager and Help must be separately hit-testable (right gap: ${geometry.gap}px)`)
+      if (width === 320 || width === 390) {
+        assert.ok(geometry.gap >= 8, `${label}: expected an 8px gap, got ${geometry.gap}px`)
+      }
       if (width === 1440) {
         assert.equal(await pager.evaluate(nav => getComputedStyle(nav).paddingRight), '0px', 'Wide desktop needs no extra gutter')
       }
       if (target === route && language === 'az') {
-        await page.screenshot({ path: path.join(shots, `reservations-pager-help-${width}.png`) })
+        if (width === 320 || width === 390) console.log(`${label}: ${geometry.gap}px clear to the left of Help`)
+        const suffix = classic ? '-classic' : ''
+        await page.screenshot({ path: path.join(shots, `reservations-pager-help-${width}${suffix}.png`) })
         await help.click()
         await dialog.waitFor()
         await page.keyboard.press('Escape')
         await dialog.waitFor({ state: 'hidden' })
         assert.equal(await help.evaluate(button => button === document.activeElement), true)
         const box = await size.boundingBox()
-        const x = box.x + box.width / 2, y = box.y + box.height / 2
-        if (width <= 1024) await page.touchscreen.tap(x, y)
+        const x = box.x + box.width - 1, y = box.y + box.height / 2
+        if (!classic && width <= 1024) await page.touchscreen.tap(x, y)
         else await page.mouse.click(x, y)
         assert.equal(await dialog.count(), 0, 'A pointer click on the page-size selector must not open Help')
+        assert.equal(await size.evaluate(select => select === document.activeElement), true, 'The selector receives focus from its right edge')
         await size.selectOption('20')
         await page.waitForURL(origin + '/reservations?restaurant=Dolce&date=2026-11-04&pageSize=20')
         await pager.waitFor({ state: 'visible' })
