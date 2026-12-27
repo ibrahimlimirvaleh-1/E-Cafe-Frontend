@@ -8,6 +8,7 @@ import { useWorkspaceOrderRead } from '../workspaceOrders/useWorkspaceOrderRead'
 import { preselectionApi } from '../preselection/preselectionApi'
 import { isAvailabilityBookable, getAvailabilityMessage } from '../menu/reservationAvailability'
 import { ReservationStepper } from '../menu/ReservationStepper'
+import { ReservationBookingFacts } from '../menu/ReservationBookingFacts'
 import { SelectionRows } from '../reservationSelection/SelectionRows'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { Button } from '../../shared/ui/Button'
@@ -72,12 +73,12 @@ export function InitialSelectionBooking({ scope }: InitialSelectionBookingProps)
     } catch { if (active()) setPageError(tr('failed')) }
     finally { if (checkOwner.current === owner) { checkOwner.current = null; checkAbort.current = null; if (current()) setChecking(false) } }
   }
-  const back = new URLSearchParams({ reservedAt: scope.reservedAt, peopleCount: String(scope.peopleCount) })
+  const back = new URLSearchParams({ reservedAt: scope.reservedAt, peopleCount: String(scope.peopleCount), tableId: String(scope.tableId) })
   const lines = draft.flatMap(l => { const item = items.find(i => i.itemId === l.itemId); return item ? [{ ...l, name: item.name, initialUnitPrice: item.price, excluded: false, lineAmount: item.price * l.quantity }] : [] })
   return <main ref={root} className="page reservation-menu-page reservation-selection-create" onKeyDown={event => { if (event.key === 'Escape' && review && !busy && creation.phase === 'idle') { event.preventDefault(); setReview(false) } }}>
     <Link className="preselection-back" to={`/restaurants/${scope.restaurantId}/tables?${back}`}><ArrowLeft size={16} />{t('ui.preselection.backToTables')}</Link>
-    <ReservationStepper activeStep={3} includeSelection={allowed || draft.length > 0 || creation.phase === 'unknown'} />
-    <PageHeader eyebrow={tr('optional')} title={allowed ? tr('title') : t('ui.preselection.menuTitle')} />
+    <ReservationStepper activeStep={3} />
+    <PageHeader eyebrow={allowed ? tr('optional') : undefined} title={allowed ? tr('title') : t('ui.preselection.menuTitle')} />
     {!allowed ? <StatusMessage tone="info" autoHideMs={false} dismissible={false}>{t(capability.loading ? 'ui.preselection.loading' : capability.data && !capability.data.ready ? 'ui.preselection.notReady' : 'ui.reservationCreate.disabled')}</StatusMessage> : null}
     {menu.error || capability.error || tables.error ? <StatusMessage tone="danger" autoHideMs={false} dismissible={false}>{tr('loadFailed')}<Button type="button" variant="secondary" disabled={busy} onClick={() => setRevision(v => v + 1)}><RefreshCw size={16} />{tr('refresh')}</Button></StatusMessage> : null}
     {tables.data && !tables.loading && !tables.refreshing && !tables.error && !metadata ? <StatusMessage tone="warning" autoHideMs={false} dismissible={false}>{tr('invalidBooking')}</StatusMessage> : null}
@@ -87,7 +88,10 @@ export function InitialSelectionBooking({ scope }: InitialSelectionBookingProps)
     {menu.loading ? <p role="status">{tr('loading')}</p> : null}
     <div className="selection-create-layout"><section>
       {review ? <section className="selection-create-review"><h2 ref={reviewHeading} tabIndex={-1}>{tr('review')}</h2><SelectionRows lines={lines} /><p className="selection-hint">{tr('priceHint')}</p>{reviewMeta?.deadline ? <label className="selection-limited-consent"><input type="checkbox" checked={limitedAccepted} disabled={locked} onChange={event => setLimitedAccepted(event.target.checked)} /><span>{t('ui.reservationCreate.limitedUntil', { time: formatReservationDateTime(reviewMeta.deadline, tables.data?.restaurantTimeZone) })}</span></label> : null}<div className="selection-actions"><Button type="button" variant="secondary" disabled={locked} onClick={() => setReview(false)}>{tr('back')}</Button><Button type="button" disabled={!canReview || Boolean(reviewMeta?.deadline && !limitedAccepted)} onClick={() => void confirm()}><Check size={16} />{tr(busy ? 'saving' : 'save')}</Button></div></section> : <><div className="category-tabs"><button type="button" className={category === 'all' ? 'active' : ''} onClick={() => setCategory('all')}>{t('ui.pages.customer.menu_selection_page.hamisi_fba8f8')}</button>{categories.map(c => <button key={c.id} type="button" className={category === c.id ? 'active' : ''} onClick={() => setCategory(c.id)}>{c.name}</button>)}</div><SelectionProductPicker items={items.filter(item => category === 'all' || item.categoryId === category)} draft={draft} readOnly={!allowed} disabled={locked} maxNoteLength={selectionNoteLimit} onChange={change} />{missing.map(l => <div className="selection-create-missing" key={l.itemId}><span>#{l.itemId} · {tr('unavailable')}</span><Button type="button" variant="secondary" disabled={locked} onClick={() => removeMissing(l.itemId)}>{tr('remove')}</Button></div>)}</>}
-    </section><aside className="selection-create-summary"><h2>{tr('summary')}</h2><dl>{lines.map(l => <div key={l.itemId}><dt>{l.name} × {l.quantity}</dt><dd>{l.lineAmount.toFixed(2)} AZN</dd></div>)}</dl><div className="selection-total"><span>{tr('total')}</span><strong>{total.toFixed(2)} AZN</strong></div><p className="selection-hint">{tr('priceHint')}</p><div className="selection-total"><span>{tr('deposit')}</span><strong>{metadata ? metadata.deposit.toFixed(2) + ' AZN' : '—'}</strong></div><p className="selection-hint">{tr('depositHint')}</p><p className="selection-hint"><ShieldCheck size={17} />{tr('noOrder')}</p>
+    </section><aside className="selection-create-summary"><h2>{tr('summary')}</h2>
+      <ReservationBookingFacts reservedAt={scope.reservedAt} timeZone={tables.data?.restaurantTimeZone} peopleCount={scope.peopleCount}
+        tableName={table ? table.name || table.number : undefined} depositAmount={!tables.error && !tables.loading && !tables.refreshing ? metadata?.deposit : undefined} />
+      <dl>{lines.map(l => <div key={l.itemId}><dt>{l.name} × {l.quantity}</dt><dd>{l.lineAmount.toFixed(2)} AZN</dd></div>)}</dl><div className="selection-total"><span>{tr('total')}</span><strong>{total.toFixed(2)} AZN</strong></div><p className="selection-hint">{tr('priceHint')}</p><p className="selection-hint">{tr('depositHint')}</p><p className="selection-hint"><ShieldCheck size={17} />{tr('noOrder')}</p>
       {draft.length ? <p className="selection-hint">{tr('unsaved')}</p> : null}
       <div className="selection-create-actions">
         {!review && allowed ? <Button data-review-selection type="button" disabled={!canReview} onClick={() => { if (metadata) { setReviewMeta(metadata); setReview(true); setLimitedAccepted(false); setPageError('') } }}>{tr('review')}</Button> : null}

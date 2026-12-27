@@ -165,7 +165,7 @@ try {
     const f = await fixture({ mode: 'readOnly' }); await loaded(f); check(await section(f.page).getByRole('button', { name: f.t('edit'), exact: true }).count(), 0); await f.close()
   }
   {
-    const f = await fixture({ revision: 0 }); await f.page.getByRole('heading', { name: 'Rezervasiya #208' }).waitFor(); await f.page.waitForTimeout(300); check(await section(f.page).count(), 0); check(writes(f).length, 0); await f.close()
+    const f = await fixture({ revision: 0 }); await f.page.locator('.customer-reservation-context').getByText('Rezervasiya #208', { exact: true }).waitFor(); await f.page.waitForTimeout(300); check(await section(f.page).count(), 0); check(writes(f).length, 0); await f.close()
   }
   {
     const f = await fixture(); await loaded(f); const second = await f.secondPage(); await loaded(f, second); await edit(f); await reduce(f)
@@ -188,7 +188,7 @@ try {
     await f.page.locator('summary.user-pill').click(); await f.page.locator('.user-profile-option').nth(1).click(); await f.page.locator('summary.user-pill').click(); await f.page.locator('.user-profile-option').first().click(); f.state.selection.revision = 4; await f.go('/admin/reservations/208?restaurantId=1'); await loaded(f); held.release.resolve(); await f.page.waitForTimeout(200); check((await section(f.page).locator('.selection-heading p').innerText()).includes('4'), true, 'Profile ABA ignores old response'); check(writes(f).length, 0); await f.close()
   }
   for (const readError of [401, 403, 404, 503]) {
-    const f = await fixture({ readError }); await f.page.getByRole('heading', { name: 'Rezervasiya #208' }).waitFor()
+    const f = await fixture({ readError }); await f.page.locator('.customer-reservation-context').getByText('Rezervasiya #208', { exact: true }).waitFor()
     if (readError === 404) { await f.page.waitForTimeout(300); check(await section(f.page).count(), 0) }
     else await f.page.getByText(f.t([401, 403].includes(readError) ? 'denied' : 'loadFailed'), { exact: true }).waitFor()
     check(writes(f).length, 0)

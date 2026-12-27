@@ -184,7 +184,7 @@ try {
     const f = await fixture(); await loaded(f); f.state.consent = f.makeConsent('99f570e0-2fae-4cc2-8a13-975dc3851e17'); await confirm(f); await panel(f.page).locator('.arrival-accepted').waitFor(); check(f.state.consentCount, 0); check(f.state.consentReceipts.size, 0); check(posts(f, 'consent').length, 1); await f.close()
   }
   for (const readError of [401, 403, 404, 503]) {
-    const f = await fixture({ readError }); await f.page.getByRole('heading', { name: 'Rezervasiya #208', exact: true }).waitFor()
+    const f = await fixture({ readError }); await f.page.locator('.customer-reservation-context').getByText('Rezervasiya #208', { exact: true }).waitFor()
     if (readError === 404) { await f.page.waitForTimeout(250); check(await panel(f.page).count(), 0) }
     else await f.page.getByText(f.t([401, 403].includes(readError) ? 'denied' : 'loadFailed'), { exact: true }).waitFor()
     check(posts(f, 'quote').length + posts(f, 'consent').length, 0)

@@ -13,9 +13,9 @@ const defer = () => { let resolve; const promise = new Promise(r => resolve = r)
 const setting = () => ({ restaurantId: 1, enabled: false, ready: false, canEnable: false, canCreateSelection: false, existingSelectionSupported: false, version: 1, unavailableReasonCode: 'PreselectionFlowNotReady', blockers: ['selectionStorage', 'selectionRevisionAndHistory', 'arrivalConsentAndOrderConversion'] })
 const target = '/admin/restaurants/1/reservation-settings'
 const reservedAt = '2026-12-08T18:00:00+04:00'
-async function fixture({ language = 'az', role = 3, globalRole = role, initial = setting(), route = target } = {}) {
+async function fixture({ language = 'az', role = 3, globalRole = role, initial = setting(), route = target, timeZone = 'Asia/Baku' } = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' })
-  const state = { role, globalRole, user: '42', setting: structuredClone(initial), requests: [], errors: [], holds: [], getError: 0, putError: 0, malformed: false, lost: false, availabilityAllowed: true, sockets: [] }
+  const state = { role, globalRole, user: '42', setting: structuredClone(initial), requests: [], errors: [], holds: [], getError: 0, putError: 0, malformed: false, lost: false, availabilityAllowed: true, deposit: 0, sockets: [] }
   const profile = () => ({ userId: state.user, name: state.user === '84' ? 'Fresh' : 'QA', surname: 'Preselection', roleId: state.globalRole, restaurantId: [1, 5].includes(state.role) ? null : 1, isActive: true, profiles: [1, 5].includes(state.role) ? [] : [1, 2].map(restaurantId => ({ restaurantId, restaurantName: 'Local restaurant ' + restaurantId, roleId: state.role, roleName: 'QA', isActive: true })), permissions: ['EditRestaurantInfo', 'ViewRestaurantInfo'] })
   const token = () => 'header.' + Buffer.from(JSON.stringify({ ...profile(), roleId: String(state.globalRole), restaurantRoles: profile().profiles.map(p => p.restaurantId + ':' + p.roleId), sessionId: 'synthetic-preselection-' + state.user, sessionVersion: 1, exp: Date.parse('2026-12-08T11:00:00Z') / 1000 })).toString('base64url') + '.synthetic'
   await context.addInitScript(({ language, role }) => { localStorage.setItem('ecafe.language', language); if (![1, 5].includes(role)) localStorage.setItem('ecafe.activeProfile.42', '1:' + role) }, { language, role })
@@ -23,12 +23,16 @@ async function fixture({ language = 'az', role = 3, globalRole = role, initial =
   const ping = setInterval(() => { for (const socket of state.sockets) { try { socket.send('{"type":6}\x1e') } catch {} } }, 5000)
   const json = (route, data) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data }) })
   const error = (route, status, code = 'AccessDenied') => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ code, message: 'Local synthetic error' }) })
+  async function waitForHold(record) {
+    const held = state.holds.find(h => !h.used && h.match(record))
+    if (held) { held.used = true; held.started.resolve(); await held.release.promise }
+  }
   await context.route('**/*', async route => {
     const req = route.request(), url = new URL(req.url()), p = url.pathname
     if (url.origin !== origin) return route.abort()
     if (p === '/hubs/user-events/negotiate') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ negotiateVersion: 1, connectionId: 'fake', connectionToken: 'fake', availableTransports: [{ transport: 'WebSockets', transferFormats: ['Text', 'Binary'] }] }) })
     if (!p.startsWith('/api/v1/')) { const file = path.resolve(dist, path.extname(p) ? p.slice(1) : 'index.html'); if (!file.startsWith(dist + path.sep) || !fs.existsSync(file)) return route.fulfill({ status: 404 }); return route.fulfill({ body: fs.readFileSync(file), contentType: { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml' }[path.extname(file)] || 'application/octet-stream' }) }
-    const record = { path: p, method: req.method(), body: req.postDataJSON(), role: req.headers()['x-active-role-id'], scope: req.headers()['x-active-restaurant-id'] }; state.requests.push(record)
+    const record = { path: p, method: req.method(), query: url.searchParams, body: req.postDataJSON(), role: req.headers()['x-active-role-id'], scope: req.headers()['x-active-restaurant-id'] }; state.requests.push(record)
     if (p.endsWith('/user/refresh') || p.endsWith('/user/login')) return json(route, { accessToken: token() })
     if (p.includes('/user/logout')) return route.fulfill({ status: 204 })
     if (p.endsWith('/profile')) return json(route, profile())
@@ -39,8 +43,8 @@ async function fixture({ language = 'az', role = 3, globalRole = role, initial =
     if (p.endsWith('/unread-count')) return json(route, { count: 0 })
     if (p.includes('/arrival-offer') || p.includes('/order-conversion')) return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'NotFound' }) })
     if (p.endsWith('/reservation-preselection')) {
-      const snapshot = structuredClone(state.setting), held = state.holds.find(h => !h.used && h.match(record))
-      if (held) { held.used = true; held.started.resolve(); await held.release.promise }
+      const snapshot = structuredClone(state.setting)
+      await waitForHold(record)
       if (p.includes('/public/')) { if (state.getError) return error(route, state.getError); const { restaurantId, ready, canCreateSelection, existingSelectionSupported, unavailableReasonCode } = snapshot; return json(route, { restaurantId, enabled: snapshot.enabled && ready, ready, canCreateSelection, existingSelectionSupported, unavailableReasonCode }) }
       if (record.role !== '3' || record.scope !== '1' || !p.includes('/restaurants/1/')) return error(route, 403)
       if (req.method() === 'GET') return state.getError ? error(route, state.getError) : json(route, state.malformed ? { ...snapshot, restaurantId: 99 } : snapshot)
@@ -51,8 +55,18 @@ async function fixture({ language = 'az', role = 3, globalRole = role, initial =
       return state.lost ? route.abort('failed') : json(route, state.setting)
     }
     if (p.endsWith('/restaurants/1/menu')) return json(route, [{ id: 9, name: 'Drinks', items: [{ id: 7, name: 'Latte', basePrice: 6, isActive: true, description: 'Coffee and milk', fileUrl: null }] }])
-    if (p.endsWith('/tables/availability')) return json(route, { reservedAt, restaurantTimeZone: 'Asia/Baku', isRestaurantOpen: true, isReservationArrivalAllowed: state.availabilityAllowed, hasAvailableTable: state.availabilityAllowed, availableCount: state.availabilityAllowed ? 1 : 0, depositAmount: 0, messageCode: '', tables: state.availabilityAllowed ? [{ id: 1, tableNo: 1, name: 'Table-1', capacity: 4, isAvailable: true, mustVacateAt: '2026-12-08T15:00:00Z', availableUntil: '2026-12-08T15:00:00Z' }] : [] })
-    if (p === '/api/v1/restaurants/1/reservations' && req.method() === 'POST') return json(route, { id: 208, restaurantId: 1, tableId: 1, tableName: 'Table-1', restaurantName: 'Local restaurant', reservedAt, peopleCount: 2, statusId: 1004, depositAmount: 0, timeZone: 'Asia/Baku' })
+    if (p === '/api/v1/public/restaurants/1') {
+      await waitForHold(record)
+      return json(route, { id: 1, name: 'Local restaurant', timeZone })
+    }
+    if (p.endsWith('/tables/availability')) {
+      await waitForHold(record)
+      return json(route, { reservedAt: record.query.get('reservedAt') ?? reservedAt, restaurantTimeZone: timeZone, isRestaurantOpen: true, isReservationArrivalAllowed: state.availabilityAllowed, hasAvailableTable: state.availabilityAllowed, availableCount: state.availabilityAllowed ? 1 : 0, depositAmount: state.deposit, messageCode: '', tables: state.availabilityAllowed ? [{ id: 1, tableNo: 1, name: 'Table-1', capacity: 4, isAvailable: true, mustVacateAt: '2026-12-08T15:00:00Z', availableUntil: '2026-12-08T15:00:00Z' }] : [] })
+    }
+    if (p === '/api/v1/restaurants/1/reservations' && req.method() === 'POST') {
+      await waitForHold(record)
+      return json(route, { id: 208, restaurantId: 1, tableId: 1, tableName: 'Table-1', restaurantName: 'Local restaurant', reservedAt, peopleCount: 2, statusId: 1004, depositAmount: 0, timeZone })
+    }
     if (p === '/api/v1/public/reservations/208') return json(route, { id: 208, restaurantId: 1, tableId: 1, tableName: 'Table-1', restaurantName: 'Local restaurant', reservedAt, noShowDeadlineAt: '2026-12-08T14:15:00Z', peopleCount: 2, statusId: 1004, depositAmount: 0, timeZone: 'Asia/Baku' })
     return json(route, [])
   })
@@ -67,7 +81,90 @@ const writes = f => f.state.requests.filter(r => r.path.endsWith('/reservation-p
 async function loaded(f) { await f.page.getByRole('switch').waitFor() }
 async function capture(f, name) { check(await f.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, name + ' overflow'); check((await f.page.locator('main').textContent()).includes('ui.preselection.'), false); await f.page.screenshot({ path: path.join(shots, name + '.png'), fullPage: true, animations: 'disabled' }); screenshots++ }
 const ready = { ...setting(), ready: true, enabled: true, canEnable: true, canCreateSelection: true, existingSelectionSupported: true, unavailableReasonCode: null, blockers: [] }
+const bookingUrl = (restaurant, instant = reservedAt) => '/restaurants/' + restaurant + '/tables?' + new URLSearchParams({ reservedAt: instant, peopleCount: '2' })
+const bookingWrites = f => f.state.requests.filter(req => req.method === 'POST' && req.path.endsWith('/reservations'))
+const availabilityReads = f => f.state.requests.filter(req => req.path.endsWith('/tables/availability'))
+
+async function restaurantLocalTime(language) {
+  const timeZone = 'America/Los_Angeles'
+  const f = await fixture({ role: 5, language, timeZone, route: bookingUrl(1, '2026-12-08T18:00:00-08:00') })
+  const form = f.page.locator('.reservation-time-form')
+  const hour = form.locator('select').first()
+  const date = form.locator('input[type=date]')
+  const submit = form.locator('button[type=submit]')
+  const summary = f.page.locator('.reservation-booking-summary')
+  const restaurant = f.hold(req => req.path === '/api/v1/public/restaurants/1')
+  await f.page.locator('.reservation-table-card-action').waitFor()
+  check((await summary.locator('time').innerText()).includes('18:00'), true)
+  await summary.getByRole('link').click()
+  await restaurant.started.promise
+  check(await submit.count(), 0, 'The time editor must wait for the restaurant time zone')
+  restaurant.release.resolve()
+  check(await hour.inputValue(), '18')
+  check(await date.inputValue(), '2026-12-08')
+  await hour.selectOption('19')
+  await submit.click()
+  await f.page.waitForURL('**/tables?*')
+  check(availabilityReads(f).at(-1).query.get('reservedAt'), '2026-12-08T19:00:00-08:00')
+  check(new URL(f.page.url()).searchParams.get('reservedAt'), '2026-12-08T19:00:00-08:00')
+  await summary.getByRole('link').click()
+
+  await date.fill('2027-03-14')
+  await hour.selectOption('02')
+  check(await submit.isDisabled(), true)
+  check(await f.page.getByRole('alert').getByText(catalogs[language]['ui.bookingJourney.invalidLocalTime'], { exact: true }).count(), 1)
+  await hour.selectOption('03')
+  await submit.click()
+  await f.page.waitForURL('**/tables?*')
+  check(availabilityReads(f).at(-1).query.get('reservedAt'), '2027-03-14T03:00:00-07:00')
+
+  const laterOverlap = '2027-11-07T01:30:00-08:00'
+  await f.go('/restaurants/1/reserve?' + new URLSearchParams({ reservedAt: laterOverlap, peopleCount: '2' }))
+  check(await hour.inputValue(), '01')
+  await form.locator('input[type=number]').fill('3')
+  await submit.click()
+  await f.page.waitForURL('**/tables?*')
+  check(availabilityReads(f).at(-1).query.get('reservedAt'), laterOverlap)
+  check(bookingWrites(f).length, 0)
+  await f.close()
+}
+
+async function staleReservationAttempt(stage) {
+  const f = await fixture({ role: 5, route: bookingUrl(1) })
+  await f.page.locator('.reservation-table-card-action').click()
+  await f.page.locator('.reservation-limited-seating-confirmation input').check()
+  const reserve = f.page.getByRole('button', { name: f.t('reserveAction'), exact: true })
+  let submit = reserve
+  if (stage === 'quote') {
+    f.state.deposit = 12
+    await reserve.click()
+    submit = f.page.locator('dialog[aria-labelledby="reservation-deposit-review-title"] footer button').first()
+    await submit.waitFor()
+  }
+  const hold = f.hold(req => stage === 'posted'
+    ? req.method === 'POST' && req.path.endsWith('/reservations')
+    : req.path.endsWith('/tables/availability'))
+  await submit.click()
+  await hold.started.promise
+  let next = stage === 'quote' ? bookingUrl(1, '2026-12-08T19:00:00+04:00') : bookingUrl(2)
+  await f.go(next)
+  await f.page.waitForURL(url => url.pathname + url.search === next)
+  await f.page.locator('.reservation-table-card-action').waitFor()
+  if (stage === 'aba') {
+    next = bookingUrl(1)
+    await f.go(next)
+    await f.page.waitForURL(url => url.pathname + url.search === next)
+    await f.page.locator('.reservation-table-card-action').waitFor()
+  }
+  hold.release.resolve()
+  await f.page.waitForTimeout(150)
+  check(bookingWrites(f).length, stage === 'posted' ? 1 : 0, `Old scope must not POST again after ${stage}`)
+  check(new URL(f.page.url()).pathname + new URL(f.page.url()).search, next, `Old scope must not navigate after ${stage}`)
+  await f.close()
+}
 try {
+  for (const language of ['az', 'en', 'ru']) await restaurantLocalTime(language)
+  for (const stage of ['availability', 'quote', 'posted', 'aba']) await staleReservationAttempt(stage)
   for (const language of ['az', 'en', 'ru']) {
     const f = await fixture({ language }); await loaded(f); check(await f.page.getByRole('switch').isDisabled(), true); await f.page.getByText(f.t('notReady'), { exact: true }).waitFor(); check(await f.page.locator('.preselection-blockers li').count(), 3)
     for (const width of [320, 390, 1440]) for (const theme of ['light', 'dark']) { await f.page.setViewportSize({ width, height: 1000 }); await f.page.evaluate(t => document.documentElement.dataset.theme = t, theme); await capture(f, `unready-${language}-${width}-${theme}`) }
@@ -108,14 +205,37 @@ try {
     check(f.state.requests.filter(r => r.method !== 'GET' && !r.path.includes('/user/') && !r.path.includes('/localization/')).length, 0); await f.close()
   }
   {
-    const f = await fixture({ role: 5, route: '/restaurants/1/tables?reservedAt=' + encodeURIComponent(reservedAt) + '&peopleCount=2' }); await f.page.locator('.reservation-table-card').first().waitFor(); check(await f.page.locator('.reservation-step').count(), 3); check(await f.page.locator('.reservation-step strong').allTextContents(), ['Vaxt seçimi', 'Masa seçimi', 'Təsdiq'])
+    const f = await fixture({ role: 5, route: '/restaurants/1/tables?reservedAt=' + encodeURIComponent(reservedAt) + '&peopleCount=2' }); await f.page.locator('.reservation-table-card').first().waitFor(); check(await f.page.locator('.reservation-step').count(), 3); check(await f.page.locator('.reservation-step strong').allTextContents(), ['Vaxt', 'Masa', 'Yekun'])
     for (const width of [320, 390, 1440]) for (const theme of ['light', 'dark']) { await f.page.setViewportSize({ width, height: 1000 }); await f.page.evaluate(t => document.documentElement.dataset.theme = t, theme); check(await f.page.locator('.reservation-stepper').evaluate(el => el.scrollWidth <= el.clientWidth), true, 'Three-step layout has no inner scrolling'); await capture(f, `tables-${width}-${theme}`) }
-    await f.page.locator('.reservation-table-card-action').first().click(); await f.page.getByRole('heading', { name: f.t('confirmBooking'), exact: true }).waitFor(); check(await f.page.getByRole('button', { name: 'Menyuya keç', exact: true }).count(), 0)
+    await f.page.locator('.reservation-table-card-action').first().click(); await f.page.getByRole('heading', { name: catalogs.az['ui.bookingJourney.reviewBooking'], exact: true }).waitFor(); check(await f.page.getByRole('button', { name: 'Menyuya keç', exact: true }).count(), 0)
     for (const width of [320, 390, 1440]) for (const theme of ['light', 'dark']) { await f.page.setViewportSize({ width, height: 1000 }); await f.page.evaluate(t => document.documentElement.dataset.theme = t, theme); await capture(f, `reservation-confirm-${width}-${theme}`) }
     const create = f.page.getByRole('button', { name: f.t('reserveAction'), exact: true }); check(await create.isDisabled(), true, 'Limited seating consent retained'); await f.page.locator('.reservation-limited-seating-confirmation input').check(); await create.click(); await f.page.waitForURL(u => u.pathname === '/confirmation'); const posted = f.state.requests.find(r => r.path === '/api/v1/restaurants/1/reservations' && r.method === 'POST'); check(Boolean(posted), true); check('preselectionItems' in posted.body || 'items' in posted.body, false, 'Ordinary reservation has no selection/order payload'); await f.close()
   }
   {
     const f = await fixture({ role: 5, route: '/restaurants/1/tables?reservedAt=' + encodeURIComponent(reservedAt) + '&peopleCount=2' }); await f.page.locator('.reservation-table-card-action').first().click(); await f.page.locator('.reservation-limited-seating-confirmation input').check(); f.state.availabilityAllowed = false; await f.page.getByRole('button', { name: f.t('reserveAction'), exact: true }).click(); await f.page.locator('.reservation-availability-message.warning').first().waitFor(); check(f.state.requests.some(r => r.method === 'POST' && r.path.endsWith('/reservations')), false, 'Cutoff/availability is rechecked before ordinary create'); check(new URL(f.page.url()).pathname, '/restaurants/1/tables'); await f.close()
+  }
+  {
+    const f = await fixture({ role: 5, route: '/restaurants/1/tables?reservedAt=' + encodeURIComponent(reservedAt) + '&peopleCount=2' })
+    await f.page.locator('.reservation-table-card-action').first().click()
+    const reserve = f.page.getByRole('button', { name: f.t('reserveAction'), exact: true })
+    await f.page.locator('.reservation-limited-seating-confirmation input').check()
+    f.state.deposit = 12
+    await reserve.click()
+    const depositReview = f.page.locator('dialog[aria-labelledby="reservation-deposit-review-title"]')
+    await depositReview.getByText('12.00 AZN', { exact: true }).waitFor()
+    const writes = () => f.state.requests.filter(r => r.method === 'POST' && r.path.endsWith('/reservations'))
+    check(writes().length, 0)
+    await f.page.keyboard.press('Escape')
+    await reserve.waitFor()
+    check(await f.page.getByRole('dialog').getByText('12.00 AZN', { exact: true }).count(), 1)
+    f.state.deposit = 15
+    await reserve.click()
+    await depositReview.getByText('15.00 AZN', { exact: true }).waitFor()
+    await depositReview.locator('footer button').first().click()
+    await f.page.waitForURL('**/confirmation?*')
+    check(writes().map(r => r.body.expectedDepositAmount), [15])
+    check(writes()[0].body.acceptsLimitedSeating, true)
+    await f.close()
   }
   console.log(`PASS ${checks} preselection browser checks; ${screenshots} screenshots; mocked HTTP/WS only`)
 } finally { await browser.close() }
