@@ -285,7 +285,13 @@ async function mobileBookingLayout(language, width, theme) {
   check(await f.page.locator('h1').count(), 1, 'One booking page heading')
   if (mobile) {
     check(await fits(form.locator('[type=submit]')), true, 'Time CTA is visible at 844px')
-    check(await f.page.locator('.site-nav a').evaluateAll(links => links.length === 4 && links.every(link => link.scrollWidth <= link.clientWidth && link.getBoundingClientRect().right <= innerWidth)), true, 'All four navigation labels fit')
+    const toggle = f.page.locator('.booking-nav-toggle')
+    if (width <= 520) {
+      check(await f.page.locator('.site-nav').isVisible(), false, 'Booking navigation starts collapsed')
+      await toggle.click()
+    }
+    check(await f.page.locator('.site-nav a').evaluateAll(links => links.length === 4 && links.every(link => link.getBoundingClientRect().width >= 44 && link.scrollWidth <= link.clientWidth && link.getBoundingClientRect().right <= innerWidth)), true, 'All four navigation labels fit')
+    if (width <= 520) await toggle.click()
   }
   if (language === 'az' && mobile) await capture(f, `compact-time-${width}-${theme}`)
   if (theme === 'dark') f.state.deposit = 10
@@ -310,7 +316,8 @@ async function mobileBookingLayout(language, width, theme) {
   check(await f.page.getByRole('dialog').count(), 0)
   check(bookingWrites(f).length, 0, 'Opening the review never creates a reservation')
   if (theme === 'dark') check(await review.getByText('10.00 AZN', { exact: true }).count(), 1)
-  check(await review.locator('.reservation-review-products button').isVisible(), true, 'Optional products shown only when ready')
+  await review.locator('.reservation-review-products button').waitFor()
+  checks++
   if (language === 'az' && mobile) await capture(f, `compact-review-${width}-${theme}`)
   await f.page.reload()
   await review.waitFor()

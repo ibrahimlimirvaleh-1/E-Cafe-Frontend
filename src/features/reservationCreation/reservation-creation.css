@@ -13,10 +13,10 @@
 .selection-create-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 310px); gap: 26px; align-items: start; }
 .selection-create-layout > * { min-width: 0; }
 .selection-create-summary { border-left: 1px solid var(--outline-variant); padding-left: 24px; }
-.selection-create-summary dl { display: grid; gap: 14px; margin: 18px 0; font-size: 14px; }
-.selection-create-summary dl > div { display: flex; align-items: baseline; gap: 14px; justify-content: space-between; }
-.selection-create-summary dt { overflow-wrap: anywhere; min-width: 0; }
-.selection-create-summary dd { margin: 0; flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.selection-create-ledger { display: grid; gap: 14px; margin: 18px 0; font-size: 14px; }
+.selection-create-ledger > div { display: flex; align-items: baseline; gap: 14px; justify-content: space-between; }
+.selection-create-ledger dt { overflow-wrap: anywhere; min-width: 0; }
+.selection-create-ledger dd { margin: 0; flex-shrink: 0; font-variant-numeric: tabular-nums; }
 .selection-create-summary .selection-total { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--outline-variant); }
 .selection-create-summary .selection-total strong { font-size: 24px; }
 .selection-create-summary .selection-create-actions { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(48px, 1fr); gap: 12px; margin-top: 20px; }
