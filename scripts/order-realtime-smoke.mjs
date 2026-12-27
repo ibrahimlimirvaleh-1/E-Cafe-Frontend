@@ -232,10 +232,10 @@ try {
   waiter.state.billCanPay = true
   await waiter.page.evaluate(() => sessionStorage.setItem('ecafe:session-bill-checkout:42:11', JSON.stringify({ key: 'legacy-checkout-key', previousPaymentId: null })))
   send(waiter, changed(10, 1, 11, 501))
-  await waiter.page.getByRole('button', { name: 'Test ödənişi yarat' }).waitFor({ state: 'visible' })
-  await waiter.page.getByRole('button', { name: 'Test ödənişi yarat' }).click()
-  for (let attempt = 0; waiter.state.checkoutKeys.length === 0 && attempt < 30; attempt += 1) await wait(100)
-  assert.deepEqual(waiter.state.checkoutKeys, ['legacy-checkout-key'])
+  await waiter.page.locator('.session-bill-payment').waitFor({ state: 'hidden' })
+  assert.equal(await waiter.page.locator('.session-bill-actions button').count(), 0)
+  assert.deepEqual(waiter.state.checkoutKeys, [], 'A legacy intent does not create another online payment')
+  assert.equal(waiter.state.paymentPosts, 0)
 
   await kitchen.page.goto(`${origin}/kitchen?orderId=999`)
   await kitchen.page.locator('.kitchen-queue-focused').waitFor()

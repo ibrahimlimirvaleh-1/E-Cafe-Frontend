@@ -73,8 +73,6 @@ async function fixture(role=4,language='az'){
    const total=state.billTotal??(state.phase?5:0),unserved=Boolean(state.phase&&state.phase!==2005),pending=state.payment?.statusId===3001
    return response(route,{tableSessionId:22,restaurantId:1,reservationId:null,currencyCode:'AZN',totalAmount:total,depositCreditAmount:0,paidAmount:state.paid?total:0,remainingAmount:state.paid?0:total,hasUnservedOrders:unserved,isOpen:state.open,enabled:true,isTest:true,canPay:total>0&&!state.paid&&!pending&&!unserved,canClose:(!total||state.paid)&&!unserved&&!pending&&!state.payment?.requiresRefund,latestPayment:state.payment})
   }
-  if(p.endsWith('/bill/checkout')){state.payment={id:91,tableSessionId:22,amount:5,currencyCode:'AZN',statusId:3001,status:'Pending',isTest:true,requiresRefund:false};return response(route,state.payment)}
-  if(p.endsWith('/bill/payments/91/test-outcome')){state.paid=req.postDataJSON().outcome==='Succeeded';state.payment={...state.payment,statusId:state.paid?3002:3001,status:state.paid?'Succeeded':'Pending'};return response(route,state.payment)}
   if(p.endsWith('/complete-walk-in')||p.endsWith('/complete-walk-in-for-restaurant')){
    state.closed++
    if(state.closeDelay)await new Promise(r=>setTimeout(r,state.closeDelay))
@@ -124,10 +122,13 @@ try{
  await page.getByRole('button',{name:'Hesab',exact:true}).click()
  const complete=()=>page.getByRole('button',{name:'Xidməti bitir',exact:true})
  await complete().waitFor();check(await complete().isDisabled(),true,'unpaid walk-in cannot close')
- await page.getByRole('button',{name:'Test ödənişi yarat',exact:true}).click();await page.getByRole('button',{name:'Uğurlu',exact:true}).click();await until(()=>state.paid)
+ check(await page.locator('.session-bill-actions button').count(),0,'unpaid walk-in has no online checkout action')
+ state.paid=true
+ await page.locator('.session-bill-heading button').click()
  await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent==='Xidməti bitir'&&!b.disabled))
  await complete().click();await page.getByRole('dialog').getByRole('button',{name:'Xidməti bitir',exact:true}).click();await page.waitForURL(/waiter\?view=tables/)
  check(state.closed,1);check(state.open,false);check(state.requests.find(r=>r.path.endsWith('/complete-walk-in')).body,null)
+ check(state.requests.some(r=>r.path.includes('/bill/')&&r.method==='POST'),false,'refreshing a paid bill never starts or simulates an online payment')
  check(state.requests.some(r=>r.path.includes('/reservations/')&&r.method==='POST'),false,'walk-in never calls reservation completion')
  check(state.errors,[]);await context.close()
 

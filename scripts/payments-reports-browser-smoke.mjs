@@ -65,8 +65,9 @@ try {
   for (const mode of ['real', 'test', 'disabled']) {
     const c = await setup({ prepare: s => { s.onlineEnabled = mode !== 'disabled'; s.onlineIsTest = mode === 'test'; s.onlineCanPay = mode !== 'disabled' } })
     await c.open(); await form(c).waitFor()
-    check(await c.page.locator('.session-bill h4').count(), 1, `${mode}: existing online capability/unavailable guidance remains`)
-    check(await c.page.locator('.session-bill-actions button').count(), mode === 'disabled' ? 0 : 1)
+    check(await c.page.locator('.session-bill h4, .session-bill-actions button').count(), 0, `${mode}: no online checkout section or actions`)
+    check(await c.page.locator('.session-bill').getByText(/TEST MODE|TEST REJİMİ|ТЕСТОВЫЙ РЕЖИМ/i).count(), 0, 'Provider test settings are not shown on a new bill')
+    check(c.state.requests.some(row => row.method === 'POST' && row.path.includes('/bill/')), false)
     await c.close()
   }
   for (const statusId of [3001, 3002, 3003, 3004]) {
@@ -74,13 +75,82 @@ try {
       s.payments = [{ id: 601, method: 'cash', amount: '32.00', cashReceivedAmount: '32.00', changeAmount: '0.00', recordedByUserId: 42, recordedAtUtc: '2026-12-23T12:00:00Z' }];
       s.onlinePayment = { id: 501, tableSessionId: 21, amount: 70, currencyCode: 'AZN', statusId, status: 'Provider', isTest: false, checkoutUrl: null, paidAt: null, requiresRefund: false } } })
     await c.open(); await c.page.locator('.session-bill-payment').waitFor()
-    check(await c.page.locator('.session-bill h4').count(), 1, 'Actual provider history remains visible')
+    check(await c.page.locator('.session-bill h4, .session-bill-test').count(), 0, 'Existing records do not bring back checkout or simulation')
     check(await c.page.locator('.session-bill-payment').count(), 1)
+    check(await c.page.locator('.session-bill-actions button').count(), 1, 'Only the existing payment refresh is offered')
     check(await c.page.locator('.session-bill').getByText(/TEST MODE|TEST REJİMİ|ТЕСТОВЫЙ РЕЖИМ/i).count(), 0, 'Actual real-provider result is not relabelled by global test configuration')
     await c.page.locator('.session-bill-actions button').click()
     await c.page.waitForFunction(() => !document.querySelector('.session-bill-actions button[disabled]'))
     check(c.state.requests.filter(r => r.method === 'POST' && r.path.includes('/bill/')).map(r => r.path), ['/api/v1/table-sessions/21/bill/payments/501/refresh'], 'Provider refresh targets the actual online ID once')
     check(await pending(c), []); await c.close()
+  }
+  {
+    const c = await setup({ prepare: s => {
+      s.onlineEnabled = s.onlineIsTest = s.onlineCanPay = true
+      s.onlinePayment = { id: 501, tableSessionId: 21, amount: 70, currencyCode: 'AZN', statusId: 3001, status: 'Pending', isTest: true, checkoutUrl: null, paidAt: null, requiresRefund: false }
+    } })
+    await c.open(); await c.page.locator('.session-bill-payment').getByText('Test mode', { exact: true }).waitFor()
+    check(await c.page.locator('.session-bill h4, .session-bill-test').count(), 0, 'A pending test record cannot be simulated or replaced')
+    check(await c.page.locator('.session-bill-actions button').count(), 1, 'Existing test record can only be checked')
+    check(c.state.requests.some(row => row.method === 'POST' && row.path.includes('/bill/')), false)
+    await c.close()
+  }
+  for (const scenario of ['cash', 'card', 'covered-by-deposit', 'real-pending', 'real-pending-with-deposit']) {
+    const real = scenario.startsWith('real-')
+    const paidByDeposit = scenario.endsWith('deposit')
+    const c = await setup({ width: 390, prepare: s => {
+      s.exerciseLegacyRecovery = true
+      s.onlineEnabled = true
+      if (paidByDeposit) s.deposit = s.total
+      s.onlinePayment = { id: 501, tableSessionId: 21, amount: 100, currencyCode: 'AZN', statusId: 3001, status: 'Pending', isTest: !real, checkoutUrl: null, paidAt: null, requiresRefund: false }
+    } })
+    await c.open()
+    const providerCheck = c.page.locator('.session-bill-actions button')
+    const closeButton = c.page.locator('.session-close-review-buttons button').first()
+    await providerCheck.waitFor()
+    await panel(c).locator('header button:not([disabled])').waitFor()
+    check(await form(c).count(), 0, 'Old context still blocks manual payment before reconciliation')
+    check(await closeButton.isDisabled(), true, 'Pending payment or remaining debt blocks close')
+    const hold = c.holdNext(req => req.method() === 'POST' && req.url().endsWith('/payments/501/refresh'))
+    await providerCheck.click()
+    await hold.begin
+    check(await closeButton.isDisabled(), true, 'Close stays blocked during status check')
+    check(await form(c).count(), 0)
+    hold.release()
+    await providerCheck.and(c.page.locator('button:not([disabled])')).waitFor()
+    check(c.state.requests.filter(row => row.method === 'POST' && row.path.includes('/bill/')).map(row => row.path),
+      ['/api/v1/table-sessions/21/bill/payments/501/refresh'], 'Checking a legacy payment creates no receipt, checkout or test result')
+    check(c.state.paid, 0)
+    check(c.state.onlinePayment.statusId, 3001, 'The browser does not mark an unresolved payment paid or cancelled')
+    if (real) {
+      check(await form(c).count(), 0, 'A real pending payment remains blocked')
+      check(await closeButton.isDisabled(), true, 'A real pending payment still blocks closing a zero-due table')
+    } else {
+      if (!paidByDeposit) {
+        await form(c).locator('fieldset:not([disabled])').waitFor()
+        check(await closeButton.isDisabled(), true, 'A refreshed provider result never clears real debt')
+        if (scenario === 'cash') await cash(c, '100')
+        else {
+          await form(c).getByRole('radio', { name: c.t('card'), exact: true }).check()
+          await form(c).getByLabel(c.t('posConfirmed'), { exact: true }).check()
+        }
+        await form(c).locator('button[type=submit]').click()
+        await saved(c)
+        const request = JSON.parse(posts(c)[0].body)
+        check([request.cashAmount, request.cardAmount], scenario === 'cash' ? ['100.00', '0.00'] : ['0.00', '100.00'])
+        check(c.state.closed, 0, 'A successful physical receipt does not close the table automatically')
+      } else {
+        check(await form(c).count(), 0, 'No additional payment is offered when the deposit covers the bill')
+        check(posts(c).length, 0)
+      }
+      await closeButton.and(c.page.locator('button:not([disabled])')).click()
+      const confirm = c.page.getByRole('dialog').getByRole('button', { name: await closeButton.textContent(), exact: true })
+      await confirm.click()
+      await c.page.waitForURL('**/waiter?view=tables')
+      check(c.state.closed, 1, 'The table closes only after explicit confirmation')
+      check(c.state.onlinePayment.statusId, 3004, 'The fixture retires only the unused test hold on settlement or close')
+    }
+    await c.close()
   }
   if (process.argv.includes('--separation-only')) { console.log(`PASS ${checks} payment-separation checks; ${shots} screenshots; mock API only`); process.exitCode = 0 }
   else {
