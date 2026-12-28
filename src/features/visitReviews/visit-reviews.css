@@ -80,6 +80,14 @@
 }
 .visit-review-form .review-dialog-footer p { margin: 0 0 8px; }
 .visit-review-form .review-dialog-footer > .ui-button { width: 100%; min-height: 46px; }
+.visit-review-form .review-dialog-footer > .ui-button[data-awaiting-rating]:disabled {
+  background: var(--surface-low);
+  color: var(--on-surface-variant);
+  border-color: var(--outline-variant);
+  box-shadow: none;
+  transform: none;
+  cursor: not-allowed;
+}
 .visit-review-rating { min-width: 0; margin: 0; padding: 0 0 12px; border: 0; }
 .visit-review-rating legend { width: 100%; padding: 0; margin-bottom: 7px; font-size: 14px; font-weight: 650; }
 .visit-review-rating-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px 10px; }

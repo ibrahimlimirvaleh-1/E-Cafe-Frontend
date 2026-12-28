@@ -3373,6 +3373,7 @@
   "ui.visitReviews.rateFoodTitle": "Оцените блюдо",
   "ui.visitReviews.yourRating": "Ваша оценка",
   "ui.visitReviews.publish": "Опубликовать отзыв",
+  "ui.visitReviews.submitNew": "Отправить отзыв",
   "ui.visitReviews.awaitingModeration": "Ожидает проверки администратором",
   "ui.visitReviews.ownReview": "Ваш отзыв",
   "ui.visitReviews.notEligible": "Оставить отзыв об этом визите нельзя.",

@@ -24,6 +24,10 @@ async function fixture(role, url, width = 1440, prepare = () => {}) {
     const req = route.request(), url = new URL(req.url()), pathname = url.pathname
     if (url.origin !== origin) return route.abort()
     if (pathname.endsWith('/negotiate')) return route.fulfill({ json: { negotiateVersion: 1, connectionId: 'qa', connectionToken: 'qa', availableTransports: [{ transport: 'WebSockets', transferFormats: ['Text', 'Binary'] }] } })
+    if (state.legacyPublishDictionary && pathname === '/api/v1/localization/dictionaries/az') {
+      return route.fulfill({ json: { language: 'az', version: 'legacy-visit-review', fallbackLanguage: 'az',
+        messages: { 'ui.visitReviews.publish': 'Rəyi yayımla' } } })
+    }
     if (pathname.startsWith('/api/')) {
       const result = visitFixtureResponse(state, url, req.method(), req.postData() ? req.postDataJSON() : null, req.headers())
       if (result.drop) return route.abort().catch(() => {})
@@ -82,7 +86,59 @@ async function composerLayout(p, width, height) {
 }
 const submit = p => modal(p).locator('button[type=submit]').click()
 
+function buttonPaint(button) {
+  return button.evaluate(async element => {
+    getComputedStyle(element).backgroundColor
+    await Promise.all(element.getAnimations().map(animation => animation.finished.catch(() => {})))
+    const { backgroundColor, color, boxShadow } = getComputedStyle(element)
+    return { backgroundColor, color, boxShadow }
+  })
+}
+
+function contrast(first, second) {
+  const luminance = css => css.match(/[\d.]+/g).slice(0, 3).map(channel => Number(channel) / 255)
+    .map(channel => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4)
+    .reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0)
+  const channels = [luminance(first), luminance(second)]
+  return (Math.max(...channels) + 0.05) / (Math.min(...channels) + 0.05)
+}
+
 try {
+  for (const width of [320, 390]) {
+    const f = await fixture(5, '/orders?sessionId=300', width, state => { state.legacyPublishDictionary = true }), p = f.page
+    await p.waitForFunction(() => JSON.parse(localStorage.getItem('ecafe.dictionary.az') || '{}').version === 'legacy-visit-review')
+    for (const theme of ['light', 'dark']) for (const [kind, name, key] of [
+      ['food', 'Nar souslu toyuq', 'visitReviews.rateFood'],
+      ['service', t('visitReviews.serviceTarget'), 'visitReviews.rateService'],
+    ]) {
+      await p.evaluate(value => { document.documentElement.dataset.theme = value }, theme)
+      const trigger = panelCard(p, name).getByRole('button', { name: new RegExp(t(key)) })
+      await trigger.press('Enter')
+      const dialog = modal(p)
+      const publish = dialog.locator('button[type=submit]')
+      const firstStar = dialog.getByRole('radio').first()
+      await composerLayout(p, width, width === 320 ? 760 : 844)
+      await checkFocus(firstStar, 'A new review still starts at the first star')
+      check(await publish.isDisabled(), true)
+      check(await publish.textContent(), 'Rəyi göndər', 'The old runtime publish key cannot override the new label')
+      const idle = await buttonPaint(publish)
+      check(idle.boxShadow, 'none', `${kind} ${theme} ${width}: the unrated action has no primary elevation`)
+      check(contrast(idle.backgroundColor, idle.color) >= 4.5, true, 'The passive button label remains readable')
+      if (theme === 'light') await shot(p, `unrated-${kind}-${width}`)
+      await firstStar.press('Space')
+      await p.mouse.move(0, 0)
+      check(await publish.isEnabled(), true)
+      check(await publish.textContent(), 'Rəyi göndər', 'The active action retains the new label')
+      const active = await buttonPaint(publish)
+      check(idle.backgroundColor !== active.backgroundColor && idle.color !== active.color, true, 'Choosing a star restores the primary action style')
+      if (theme === 'light') await shot(p, `selected-${kind}-${width}`)
+      await p.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'hidden' })
+      await checkFocus(trigger, 'Escape returns focus without submitting a review')
+    }
+    check(f.state.writes, [], 'Passive and active appearance checks never submit a review')
+    await f.close()
+  }
   for (const failLaterPage of [false, true]) {
     const f = await fixture(5, '/orders?sessionId=300', 390, state => {
       state.extraServedFoods = Array.from({ length: 19 }, (_, index) => ({ id: 40 + index, name: 'Təqdim olunan yemək ' + index }))
@@ -158,6 +214,7 @@ try {
     await food.getByText(foodDraft).waitFor()
     await checkFocus(foodEdit, 'An applied review restores focus to the replacement action on the same card')
     await compose(p, food, 'restaurantReviews.edit', null)
+    check(await modal(p).locator('button[type=submit]').textContent(), t('restaurantReviews.save'), 'An existing review keeps its edit action label')
     await checkFocus(modal(p).getByRole('radio').nth(4), 'Opening an edit focuses the stored whole-star rating')
     check(await modal(p).locator('.reviews-operation-status').count(), 0, 'A new edit does not show the previous operation receipt')
     check(await modal(p).locator('textarea').isVisible(), true, 'Editing a saved comment opens it immediately')

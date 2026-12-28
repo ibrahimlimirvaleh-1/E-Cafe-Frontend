@@ -58,8 +58,9 @@ export function VisitReviewForm({ rating, comment, setRating, setComment, onSubm
     </div>
     <footer className="reviews-actions review-dialog-footer">
       <p className="reviews-muted" id={`${id}-privacy`}>{t('ui.restaurantReviews.privacy')}</p>
-      <Button type="submit" disabled={disabled || !valid}>
-        {t(busy ? 'ui.restaurantReviews.sending' : editing ? 'ui.restaurantReviews.save' : 'ui.visitReviews.publish')}
+      <Button type="submit" disabled={disabled || !valid}
+        data-awaiting-rating={!editing && !disabled && rating === null ? '' : undefined}>
+        {t(busy ? 'ui.restaurantReviews.sending' : editing ? 'ui.restaurantReviews.save' : 'ui.visitReviews.submitNew')}
       </Button>
     </footer>
   </form>
