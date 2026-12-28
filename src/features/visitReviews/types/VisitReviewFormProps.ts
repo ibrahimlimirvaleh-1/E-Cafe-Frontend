@@ -6,7 +6,6 @@ export type VisitReviewFormProps = {
   setRating: (rating: number) => void
   setComment: (comment: string) => void
   onSubmit: () => void
-  onClose: () => void
   editing: boolean
   busy: boolean
   locked: boolean

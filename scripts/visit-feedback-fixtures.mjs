@@ -15,7 +15,7 @@ export function visitFixtureState(role) {
   })
   return { base, role, rows: [createRow(33, 12, 'Risotto only'), createRow(32, 11, 'Chicken only'), createRow(31, null, 'Service only')],
     receipts: new Map(), reports: [], history: [], writes: [], reads: [], versions: new Map(), restrictedTargets: new Set(), nextId: 100,
-    dropNext: false, dropUnapplied: false, rejectNext: false, lockedVisit: false }
+    dropNext: false, dropUnapplied: false, rejectNext: false, lockedVisit: false, extraServedFoods: [], failFoodCursorOnce: null }
 }
 const page = items => ({ items, nextBeforeId: null })
 const paged = items => ({ items, pageIndex: 1, totalPages: 1, totalCount: items.length, hasPreviousPage: false, hasNextPage: false })
@@ -67,8 +67,17 @@ export function visitFixtureResponse(state, url, method, body, headers) {
   const kindFilter = url.searchParams.get('kind')
   const matchesKind = r => !kindFilter || (r.itemId === null ? 'service' : 'food') === kindFilter
   if (method === 'GET') {
-    if (path === customerVisit && role === 5) return ok({ visitId, eligibilityCode: state.lockedVisit ? 'AccountOpen' : 'Eligible',
-      service: option(null), foods: page(menuItems.slice(0, 2).reverse().map(item => option(item.id, item.name))) })
+    if (path === customerVisit && role === 5) {
+      const beforeItemId = Number(url.searchParams.get('beforeItemId') ?? Infinity)
+      if (beforeItemId === state.failFoodCursorOnce) {
+        state.failFoodCursorOnce = null
+        return error(503, 'ReviewUnavailable')
+      }
+      const matching = [...menuItems.slice(0, 2), ...state.extraServedFoods].filter(item => item.id < beforeItemId).sort((a, b) => b.id - a.id)
+      return ok({ visitId, eligibilityCode: state.lockedVisit ? 'AccountOpen' : 'Eligible', service: option(null), foods: {
+        items: matching.slice(0, 20).map(item => option(item.id, item.name)), nextBeforeId: matching.length > 20 ? matching[19].id : null,
+      } })
+    }
     if (path === restaurant + '/reactions' && role === 5) {
       const ids = url.searchParams.getAll('reviewIds').map(Number)
       return ok(state.rows.filter(row => visible(row) && ids.includes(row.id)).map(row => ({ reviewId: row.id,

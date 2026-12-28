@@ -12,6 +12,7 @@ const bundle = buildSync({ stdin: { resolveDir: process.cwd(), loader: 'tsx', co
   import { useState } from 'react';
   import { createRoot } from 'react-dom/client';
   import { useTranslation } from 'react-i18next';
+  import { Utensils } from 'lucide-react';
   import './src/shared/i18n/i18n';
   import './src/styles/tokens.css';
   import './src/styles/globals.css';
@@ -28,9 +29,10 @@ const bundle = buildSync({ stdin: { resolveDir: process.cwd(), loader: 'tsx', co
     Object.assign(proof, { setBusy, setLocked, setError, setSummary });
     return <main className="page"><VisitReviewFeed title={t('ui.visitReviews.service')} summary={summary}>
       <button type="button" id="open" onClick={() => setOpen(true)}>{t('ui.visitReviews.rateFood')}</button>
-      {open ? <ReviewDialog title={t('ui.visitReviews.rateFoodTitle')} context="Test restaurant" busy={busy} onClose={() => setOpen(false)}>
+      {open ? <ReviewDialog title={t('ui.visitReviews.rateFoodTitle')} context="Test restaurant" busy={busy} onClose={() => setOpen(false)}
+        visitComposer={{label:t('ui.visitReviews.foodKind'),icon:<Utensils size={20} />}}>
         <VisitReviewForm rating={rating} comment={comment} setRating={setRating} setComment={setComment}
-          onSubmit={() => proof.writes.push({rating, comment})} onClose={() => setOpen(false)}
+          onSubmit={() => proof.writes.push({rating, comment})}
           busy={busy} locked={locked} editing={false} error={error} />
       </ReviewDialog> : null}</VisitReviewFeed></main>;
   }
@@ -66,20 +68,35 @@ try {
     await page.locator('#open').click()
     const dialog = page.getByRole('dialog'), radios = dialog.getByRole('radio'), submit = dialog.locator('button[type=submit]')
     await dialog.waitFor()
+    const commentToggle = dialog.locator('.visit-review-comment-trigger'), comment = dialog.locator('textarea')
     check(await radios.count(), 5)
+    check(await dialog.getByText(catalog['ui.visitReviews.foodKind'], { exact: true }).count(), 1)
+    check(await dialog.locator('output').textContent(), '— / 5')
     check(await radios.first().evaluate(el => el === document.activeElement), true, 'Dialog starts at the rating')
     check(await submit.isDisabled(), true)
+    check(await comment.isVisible(), false, 'The optional comment is collapsed for a new review')
+    check(await commentToggle.getAttribute('aria-expanded'), 'false')
+    check(await dialog.getByRole('button', { name: catalog['ui.common.close'], exact: true }).count(), 1, 'The dialog has a single close control')
     await radios.first().press('Space')
     await page.keyboard.press('ArrowRight')
     check(await radios.nth(1).isChecked(), true, 'Native keyboard increments by one whole star')
     await submit.click()
     check(await page.evaluate(() => window.visitReviewFixture.writes), [{ rating: 2, comment: '' }], 'Comment is optional')
-    await dialog.locator('textarea').fill('A customer draft')
+    await commentToggle.press('Enter')
+    check(await commentToggle.getAttribute('aria-expanded'), 'true')
+    await page.keyboard.press('Tab')
+    check(await comment.evaluate(el => el === document.activeElement), true, 'Keyboard users reach the revealed comment next')
+    await comment.fill('A customer draft')
+    await commentToggle.press('Enter')
+    check(await comment.isVisible(), false)
+    await commentToggle.press('Enter')
+    check(await comment.inputValue(), 'A customer draft', 'Collapsing the comment keeps the draft')
     await page.evaluate(() => { window.visitReviewFixture.setBusy(true); window.visitReviewFixture.setLocked(true) })
     await page.waitForFunction(() => document.querySelector('.visit-review-form').getAttribute('aria-busy') === 'true')
     await page.keyboard.press('Escape')
     check(await dialog.isVisible(), true, 'A pending operation cannot close the dialog')
     check(await submit.isDisabled(), true)
+    check(await commentToggle.isDisabled(), true, 'The optional section cannot change during submission')
     await page.evaluate(() => { const f = window.visitReviewFixture; f.setBusy(false); f.setLocked(false); f.setError('Fixture failure') })
     await dialog.getByRole('alert').waitFor()
     check(await dialog.locator('textarea').inputValue(), 'A customer draft', 'A failed write keeps the draft')
@@ -88,11 +105,41 @@ try {
     for (const width of [320, 390, 1440]) for (const theme of ['light', 'dark']) {
       await page.setViewportSize({ width, height: 844 })
       await page.evaluate(value => { document.documentElement.dataset.theme = value }, theme)
-      check(await dialog.evaluate(el => { const rect = el.getBoundingClientRect(); return rect.left >= 0 && rect.right <= innerWidth && el.scrollWidth <= el.clientWidth }), true)
+      check(await dialog.evaluate(el => {
+        const rect = el.getBoundingClientRect()
+        if (rect.left < 0 || rect.right > innerWidth + 1 || el.scrollWidth > el.clientWidth) return false
+        return innerWidth <= 670 ? rect.width === innerWidth && Math.abs(rect.bottom - innerHeight) <= 1
+          : Math.abs(rect.top + rect.height / 2 - innerHeight / 2) <= 1
+      }), true, 'The composer is flush with the phone bottom and centered on desktop')
       check(await dialog.locator('.visit-review-star-options label').evaluateAll(labels => labels.every(label => {
-        const rect = label.getBoundingClientRect(); return rect.width >= 44 && rect.height >= 44
-      })), true)
+        const rect = label.getBoundingClientRect(); return rect.width >= 44 && rect.height >= 44 && rect.top === labels[0].getBoundingClientRect().top
+      })), true, 'Five stars share a single touch-sized row')
       if (lang === 'az') await page.screenshot({ path: path.join(output, `visit-review-form-${width}-${theme}.png`) })
+    }
+    for (const [width, height, visibleHeight, offsetTop] of [[390, 844, 290, 0], [844, 390, 205, 0], [844, 390, 205, 28]]) {
+      await page.setViewportSize({ width, height })
+      await comment.focus()
+      await page.evaluate(([visibleHeight, offsetTop]) => {
+        const viewport = window.visualViewport
+        Object.defineProperty(viewport, 'height', { configurable: true, value: visibleHeight })
+        Object.defineProperty(viewport, 'offsetTop', { configurable: true, value: offsetTop })
+        viewport.dispatchEvent(new Event('resize'))
+      }, [visibleHeight, offsetTop])
+      const layout = await dialog.evaluate(el => {
+        const body = el.querySelector('.visit-review-composer-body')
+        const button = el.querySelector('button[type=submit]')
+        const { top: buttonTop, bottom: buttonBottom, left, width, height } = button.getBoundingClientRect()
+        body.scrollTop = body.scrollHeight
+        const hit = document.elementFromPoint(left + width / 2, buttonTop + height / 2)
+        return { hasScroll: body.scrollTop > 0, footerStayed: button.getBoundingClientRect().bottom === buttonBottom,
+          buttonTop, buttonBottom, top: el.getBoundingClientRect().top, bottom: el.getBoundingClientRect().bottom,
+          hit: hit === button || button.contains(hit) }
+      })
+      const fits = layout.top >= offsetTop && layout.bottom <= offsetTop + visibleHeight + 1 &&
+        layout.buttonTop >= offsetTop && layout.buttonBottom <= offsetTop + visibleHeight + 1
+      check({ fits, scroll: layout.hasScroll, fixedAction: layout.footerStayed, hit: layout.hit },
+        { fits: true, scroll: true, fixedAction: true, hit: true }, `Keyboard-sized viewport at width ${width}, offset ${offsetTop}: ${JSON.stringify(layout)}`)
+      if (lang === 'az' && width === 844 && offsetTop === 0) await page.screenshot({ path: path.join(output, 'visit-review-landscape-keyboard.png') })
     }
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'hidden' })

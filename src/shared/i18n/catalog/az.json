@@ -3362,6 +3362,8 @@
   "ui.sessionRestore.helpLater": "Bağlantı işləyirsə, bir az sonra yenidən cəhd edin.",
   "ui.visitReviews.service": "Xidmət rəyləri",
   "ui.visitReviews.food": "Yemək rəyləri",
+  "ui.visitReviews.serviceKind": "Xidmət rəyi",
+  "ui.visitReviews.foodKind": "Yemək rəyi",
   "ui.visitReviews.visit": "Ziyarət rəyləri",
   "ui.visitReviews.serviceTarget": "Ziyarətin xidməti",
   "ui.visitReviews.servedFood": "Təqdim olunan yeməklər",
