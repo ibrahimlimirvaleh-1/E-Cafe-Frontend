@@ -3362,6 +3362,8 @@
   "ui.sessionRestore.helpLater": "If your connection is working, try again shortly.",
   "ui.visitReviews.service": "Service reviews",
   "ui.visitReviews.food": "Food reviews",
+  "ui.visitReviews.serviceKind": "Service review",
+  "ui.visitReviews.foodKind": "Food review",
   "ui.visitReviews.visit": "Visit reviews",
   "ui.visitReviews.serviceTarget": "Service during your visit",
   "ui.visitReviews.servedFood": "Dishes served",

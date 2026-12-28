@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { ConciergeBell, Utensils } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../../shared/auth/AuthContext'
 import { Button } from '../../shared/ui/Button'
@@ -31,17 +32,33 @@ function CustomerVisitPanel({ scope, visitId, restaurantName }: { scope: ReviewS
   }, (item: VisitFeedbackOption) => item.itemId!)
   const operation = useVisitFeedbackOperation(scope, `visit:${visitId}`,
     intent => intent.kind === 'create' ? intent.visitId === visitId : intent.kind === 'edit' || intent.kind === 'delete',
-    signal => feed.reload(signal))
+    (signal, intent) => intent.kind === 'delete' ? feed.reload(signal) : feed.refreshLoaded(signal))
 
   useEffect(() => { if (operation.last) setEditor(null) }, [operation.last])
   useEffect(() => () => reloadRequest.current?.abort(), [])
 
-  const edit = (option: VisitFeedbackOption, title: string, mode: VisitReviewEditor['mode']) => setEditor({
+  const cardId = (itemId: number | null) => `${id}-review-${itemId ?? 'service'}`
+  const edit = (option: VisitFeedbackOption, title: string, mode: VisitReviewEditor['mode'], trigger?: HTMLButtonElement) => setEditor({
     mode, option, title, rating: option.review?.rating ?? null, comment: option.review?.comment ?? '',
-    trigger: document.activeElement instanceof HTMLElement ? document.activeElement : null,
+    trigger: trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null),
   })
+  function restoreComposerFocus(current: VisitReviewEditor) {
+    if (current.mode === 'delete') {
+      const destination = current.trigger?.isConnected ? current.trigger : heading.current
+      destination?.focus()
+      return
+    }
+    if (!scope.current()) return
+    if (current.trigger?.isConnected) {
+      current.trigger.focus({ preventScroll: true })
+      if (document.activeElement === current.trigger) return
+    }
+    const replacement = document.getElementById(cardId(current.option.itemId))?.querySelector<HTMLButtonElement>('button:not(:disabled)')
+    const destination = replacement ?? heading.current
+    destination?.focus()
+  }
   async function reloadLatest() {
-    const latest = await feed.reload()
+    const latest = await (editor?.mode === 'delete' ? feed.reload() : feed.refreshLoaded())
     if (!editor) { operation.acceptLatest(); return }
     const previous = editor.option
     let updated = previous.itemId === null ? latest.service : latest.items.find(row => row.itemId === previous.itemId)
@@ -62,13 +79,15 @@ function CustomerVisitPanel({ scope, visitId, restaurantName }: { scope: ReviewS
 
   const renderOption = (option: VisitFeedbackOption) => {
     const food = option.itemId !== null, title = food ? option.itemName! : t('ui.visitReviews.serviceTarget')
-    return <VisitReviewTargetCard key={option.itemId ?? 'service'} title={title} kind={food ? 'food' : 'service'}
+    return <VisitReviewTargetCard key={option.itemId ?? 'service'} id={cardId(option.itemId)} title={title} kind={food ? 'food' : 'service'}
       review={option.review} awaitingAdminReview={option.awaitingAdminReview} disabled={operation.locked || feed.loading}
-      onAdd={option.canCreate && !option.review ? () => edit(option, title, 'review') : undefined}
-      onEdit={option.review ? () => edit(option, title, 'review') : undefined}
+      onAdd={option.canCreate && !option.review ? trigger => edit(option, title, 'review', trigger) : undefined}
+      onEdit={option.review ? trigger => edit(option, title, 'review', trigger) : undefined}
       onDelete={option.review ? () => edit(option, title, 'delete') : undefined} />
   }
   const status = <VisitFeedbackOperationStatus operation={operation} onReload={reloadLatest} />
+  const deleting = editor?.mode === 'delete'
+  const service = editor?.option.itemId === null
   return <section className="restaurant-reviews visit-review-panel" aria-labelledby={id}>
     <h3 id={id} ref={heading} tabIndex={-1}>{t('ui.visitReviews.visit')}</h3>
     {!editor ? status : null}
@@ -82,10 +101,11 @@ function CustomerVisitPanel({ scope, visitId, restaurantName }: { scope: ReviewS
       </div></> : null}
       {feed.data.nextBeforeId ? <Button type="button" variant="secondary" disabled={feed.loading || operation.busy} onClick={() => void feed.more().catch(() => {})}>{t('ui.restaurantReviews.more')}</Button> : null}
     </> : null}
-    {editor ? <ReviewDialog title={t(editor.mode === 'delete' ? 'ui.restaurantReviews.deleteConfirm' :
-      editor.option.itemId === null ? 'ui.visitReviews.rateServiceTitle' : 'ui.visitReviews.rateFoodTitle')}
-      context={`${restaurantName} · ${editor.title}`} busy={operation.busy} onClose={() => setEditor(null)}
-      returnFocus={() => (editor.trigger?.isConnected ? editor.trigger : heading.current)?.focus()}>
+    {editor ? <ReviewDialog title={deleting ? t('ui.restaurantReviews.deleteConfirm') : editor.title}
+      context={deleting ? `${restaurantName} · ${editor.title}` : restaurantName}
+      visitComposer={deleting ? undefined : { label: t(service ? 'ui.visitReviews.serviceKind' : 'ui.visitReviews.foodKind'),
+        icon: service ? <ConciergeBell size={20} /> : <Utensils size={20} /> }}
+      busy={operation.busy} onClose={() => setEditor(null)} returnFocus={() => restoreComposerFocus(editor)}>
       {editor.mode === 'delete' ? <div className="review-composer">
         <p className="reviews-muted">{t('ui.restaurantReviews.deleteHint')}</p>
         {status}
@@ -99,12 +119,12 @@ function CustomerVisitPanel({ scope, visitId, restaurantName }: { scope: ReviewS
         setRating={rating => setEditor(value => value && { ...value, rating })}
         setComment={comment => setEditor(value => value && { ...value, comment })}
         editing={Boolean(editor.option.review)} busy={operation.busy} locked={operation.locked || feed.loading}
-        commentLimit={1000} onClose={() => setEditor(null)} onSubmit={() => {
+        commentLimit={1000} onSubmit={() => {
           if (editor.rating === null) return
           const common = { expectedVersion: editor.option.version, rating: editor.rating, comment: editor.comment.trim() || null }
           if (editor.option.review) operation.start(rid, { kind: 'edit', reviewId: editor.option.review.id, ...common })
           else if (editor.option.canCreate) operation.start(rid, { kind: 'create', visitId, itemId: editor.option.itemId, ...common })
-        }}>{status}</VisitReviewForm>}
+        }}>{operation.last ? null : status}</VisitReviewForm>}
     </ReviewDialog> : null}
   </section>
 }

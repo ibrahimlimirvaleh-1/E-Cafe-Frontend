@@ -3362,6 +3362,8 @@
   "ui.sessionRestore.helpLater": "Если подключение работает, повторите попытку чуть позже.",
   "ui.visitReviews.service": "Отзывы об обслуживании",
   "ui.visitReviews.food": "Отзывы о блюдах",
+  "ui.visitReviews.serviceKind": "Отзыв об обслуживании",
+  "ui.visitReviews.foodKind": "Отзыв о блюде",
   "ui.visitReviews.visit": "Отзывы о визите",
   "ui.visitReviews.serviceTarget": "Обслуживание во время визита",
   "ui.visitReviews.servedFood": "Поданные блюда",
