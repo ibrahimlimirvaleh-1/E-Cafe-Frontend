@@ -22,9 +22,13 @@ import { useFeedbackRestaurantContext } from '../../features/customerFeedback/us
 import { usePublicPanoramas } from '../../features/tablePanorama/usePublicPanoramas'
 import { ProfileTableCard } from './ProfileTableCard'
 import { ProfileReservationAction } from '../../features/reservationCta/ProfileReservationAction'
+import { MenuItemReviews } from '../../features/visitReviews/MenuItemReviews'
+import { PublicVisitReviews } from '../../features/visitReviews/PublicVisitReviews'
 
 const RestaurantReviewsSection = lazyRoute(() => import('../../features/restaurantReviews/RestaurantReviewsSection').then(module => ({ default: module.RestaurantReviewsSection })))
-type ProfilePanel = 'tables' | 'menu' | 'reviews'
+type ProfilePanel = 'tables' | 'menu' | 'reviews' | 'serviceReviews'
+const panelFromHash = (hash: string): ProfilePanel =>
+  hash === '#restaurant-reviews' ? 'reviews' : hash === '#service-reviews' ? 'serviceReviews' : 'tables'
 
 export function RestaurantProfilePage() {
   const { i18n: translation } = useTranslation()
@@ -34,9 +38,12 @@ export function RestaurantProfilePage() {
   const reservationDate = searchParams.get('reservationDate')
   const { user, scopeRevision } = useAuth()
   const location = useLocation()
-  const [panelScope, setPanelScope] = useState<{ restaurantId: string; panel: ProfilePanel }>({ restaurantId, panel: location.hash === '#restaurant-reviews' ? 'reviews' : 'tables' })
-  useEffect(() => { if (location.hash === '#restaurant-reviews') setPanelScope({ restaurantId, panel: 'reviews' }) }, [location.hash, restaurantId])
-  const activePanel = panelScope.restaurantId === restaurantId ? panelScope.panel : location.hash === '#restaurant-reviews' ? 'reviews' : 'tables'
+  const [panelScope, setPanelScope] = useState<{ restaurantId: string; panel: ProfilePanel }>({ restaurantId, panel: panelFromHash(location.hash) })
+  useEffect(() => {
+    const panel = panelFromHash(location.hash)
+    if (panel !== 'tables') setPanelScope({ restaurantId, panel })
+  }, [location.hash, restaurantId])
+  const activePanel = panelScope.restaurantId === restaurantId ? panelScope.panel : panelFromHash(location.hash)
   return <RestaurantProfileContent key={`${restaurantId}:${language}:${scopeRevision}:${user?.userId}:${user?.roleId}:${user?.restaurantId}`} restaurantId={restaurantId} reservationDate={reservationDate} activePanel={activePanel} onPanelChange={panel => setPanelScope({ restaurantId, panel })} />
 }
 
@@ -45,7 +52,11 @@ function RestaurantProfileContent({ restaurantId, reservationDate, activePanel, 
   const isCustomer = isInRole(user, [RoleIds.Customer])
   const canStartReservation = !user || isCustomer
   const [visited, setVisited] = useState({ tables: activePanel === 'tables', menu: activePanel === 'menu' })
-  const setActivePanel = (panel: ProfilePanel) => { setVisited(old => ({ ...old, [panel]: true })); onPanelChange(panel); if (panel === 'reviews') requestAnimationFrame(() => document.getElementById('restaurant-profile-content')?.scrollIntoView({ block: 'start' })) }
+  const setActivePanel = (panel: ProfilePanel) => {
+    if (panel === 'tables' || panel === 'menu') setVisited(old => ({ ...old, [panel]: true }))
+    onPanelChange(panel)
+    if (panel === 'reviews' || panel === 'serviceReviews') requestAnimationFrame(() => document.getElementById('restaurant-profile-content')?.scrollIntoView({ block: 'start' }))
+  }
   const [activeCategoryId, setActiveCategoryId] = useState('')
   const [photoOpen, setPhotoOpen] = useState(false)
   const [reviewSummary, setReviewSummary] = useState<ReviewSummaryData | null | undefined>()
@@ -126,11 +137,13 @@ function RestaurantProfileContent({ restaurantId, reservationDate, activePanel, 
         <button aria-pressed={activePanel === 'tables'} aria-controls="restaurant-profile-content" type="button" onClick={() => setActivePanel('tables')}><Table2 size={18} aria-hidden="true" />{i18n.t('ui.pages.customer.restaurant_profile_page.stollar_7880ee')}<span>{tablesLoading || !tableRead.data ? '\u2014' : tables.length}</span></button>
         <button aria-pressed={activePanel === 'menu'} aria-controls="restaurant-profile-content" type="button" onClick={() => setActivePanel('menu')}><BookOpen size={18} aria-hidden="true" />{i18n.t('ui.pages.customer.restaurant_profile_page.menyu_da3241')}<span>{menuLoading || !menuRead.data ? '\u2014' : menuData.items.length}</span></button>
         <button aria-pressed={activePanel === 'reviews'} aria-controls="restaurant-profile-content" type="button" onClick={() => setActivePanel('reviews')}><MessageSquare size={18} aria-hidden="true" />{i18n.t('ui.restaurantReviews.title')}<span>{ratingCount ?? '\u2014'}</span></button>
+        <button aria-pressed={activePanel === 'serviceReviews'} aria-controls="restaurant-profile-content" type="button" onClick={() => setActivePanel('serviceReviews')}><Star size={18} aria-hidden="true" />{i18n.t('ui.visitReviews.service')}</button>
       </div>
 
       <section className="public-profile-section" id="restaurant-profile-content">
-        {activePanel !== 'reviews' && (activePanel === 'tables' ? tableRead.error : menuRead.error) ? <div role="alert"><p>{i18n.t('ui.profileRead.failed')}</p><button className="ui-button ui-button-secondary" type="button" onClick={() => retryRead(activePanel)}>{i18n.t('ui.route.retry')}</button></div> : null}
+        {(activePanel === 'tables' || activePanel === 'menu') && (activePanel === 'tables' ? tableRead.error : menuRead.error) ? <div role="alert"><p>{i18n.t('ui.profileRead.failed')}</p><button className="ui-button ui-button-secondary" type="button" onClick={() => retryRead(activePanel)}>{i18n.t('ui.route.retry')}</button></div> : null}
         {activePanel === 'reviews' && /^[1-9]\d*$/.test(restaurantId) && Number(restaurantId) <= 2147483647 ? <RestaurantReviewsSection restaurantId={Number(restaurantId)} restaurantName={restaurant.name} onSummary={setReviewSummary} /> : null}
+        {activePanel === 'serviceReviews' && /^[1-9]\d*$/.test(restaurantId) && Number(restaurantId) <= 2147483647 ? <PublicVisitReviews restaurantId={Number(restaurantId)} /> : null}
         {activePanel === 'tables' ? (
           <>
             <div className="section-heading">
@@ -178,6 +191,7 @@ function RestaurantProfileContent({ restaurantId, reservationDate, activePanel, 
                       <div>
                         <strong>{item.name}</strong>
                         {item.description ? <small>{item.description}</small> : null}
+                        <MenuItemReviews restaurantId={restaurantId} itemId={item.id} itemName={item.name} restaurantName={restaurant.name} />
                       </div>
                       <span>{i18n.t('ui.count.sales', { count: item.salesCount ?? 0 })}</span>
                       <b>{item.price.toFixed(2)} ₼</b>

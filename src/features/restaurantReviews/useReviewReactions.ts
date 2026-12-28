@@ -5,7 +5,7 @@ import type { PublicReviewPage } from './types/PublicReviewPage'
 import type { ReviewReaction } from './types/ReviewReaction'
 import type { ReviewScope } from './types/ReviewScope'
 
-export function useReviewReactions(scope: ReviewScope | null, page: PublicReviewPage | null) {
+export function useReviewReactions(scope: ReviewScope | null, page: PublicReviewPage | null, read = reviewApi.reactions) {
   const active = useRef(false), pending = useRef<{ page: PublicReviewPage; controller: AbortController; promise: Promise<ReviewReaction[]> } | null>(null)
   const [result, setResult] = useState<{ page: PublicReviewPage; items: ReviewReaction[] | null } | null>(null)
   const currentResult = useRef<typeof result>(null)
@@ -22,7 +22,7 @@ export function useReviewReactions(scope: ReviewScope | null, page: PublicReview
       const results: ReviewReaction[] = []
       for (let start = 0; start < value.items.length; start += 20) {
         if (!current()) throw new DOMException('Review scope changed', 'AbortError')
-        results.push(...await reviewApi.reactions(scope.restaurantId, value.items.slice(start, start + 20).map(row => row.id), controller.signal))
+        results.push(...await read(scope.restaurantId, value.items.slice(start, start + 20).map(row => row.id), controller.signal))
       }
       if (!current()) throw new DOMException('Review scope changed', 'AbortError')
       const next = { page: value, items: results }; currentResult.current = next; setResult(next)
@@ -44,7 +44,7 @@ export function useReviewReactions(scope: ReviewScope | null, page: PublicReview
     const current = () => active.current && !controller.signal.aborted && rowRequest.current === controller && currentResult.current?.page === snapshot.page && scope.current()
     const apply = (items: ReviewReaction[]) => { const next = { page: snapshot.page, items }; currentResult.current = next; setResult(next) }
     try {
-      const items = await reviewApi.reactions(scope.restaurantId, [reviewId], controller.signal)
+      const items = await read(scope.restaurantId, [reviewId], controller.signal)
       if (!current()) throw new DOMException('Review scope changed', 'AbortError')
       apply([...(currentResult.current?.items ?? []).filter(row => row.reviewId !== reviewId), ...items])
       return items.some(row => row.reviewId === reviewId)

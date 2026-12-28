@@ -73,6 +73,7 @@ const ProfilePage = lazyRoute(() => import('../pages/customer/ProfilePage').then
 const RestaurantCampaignsPage = lazyRoute(() => import('../pages/admin/RestaurantCampaignsPage').then(module => ({ default: module.RestaurantCampaignsPage })))
 const RestaurantReviewsManagementPage = lazyRoute(() => import('../pages/admin/RestaurantReviewsManagementPage').then(module => ({ default: module.RestaurantReviewsManagementPage })))
 const RestaurantReviewModerationPage = lazyRoute(() => import('../pages/admin/RestaurantReviewModerationPage').then(module => ({ default: module.RestaurantReviewModerationPage })))
+const VisitReviewWorkspace = lazyRoute(() => import('../features/visitReviews/VisitReviewWorkspace').then(module => ({ default: module.VisitReviewWorkspace })))
 const RestaurantProfilePage = lazyRoute(() => import('../pages/customer/RestaurantProfilePage').then(module => ({ default: module.RestaurantProfilePage })))
 const ReservationTimePage = lazyRoute(() => import('../pages/customer/ReservationTimePage').then(module => ({ default: module.ReservationTimePage })))
 const TableSelectionPage = lazyRoute(() => import('../pages/customer/TableSelectionPage').then(module => ({ default: module.TableSelectionPage })))
@@ -212,6 +213,7 @@ export function AppRouter() {
         <Route path="support-requests" element={<RequireAuth allowedRoleIds={[RoleIds.PlatformAdmin]}><StaffFeedbackPage audience="support" /></RequireAuth>} />
         <Route path="restaurant-requests" element={<RequireAuth allowedRoleIds={[RoleIds.PlatformAdmin]}><StaffFeedbackPage audience="oversight" /></RequireAuth>} />
         <Route path="restaurant-reviews" element={<ReviewAccessGuard mode="admin"><RestaurantReviewModerationPage /></ReviewAccessGuard>} />
+        <Route path="visit-reviews" element={<ReviewAccessGuard mode="admin"><VisitReviewWorkspace mode="admin" /></ReviewAccessGuard>} />
         <Route path="appearance/holiday" element={<RequireAuth allowedRoleIds={[RoleIds.PlatformAdmin]}><Suspense fallback={null}><HolidayAppearancePage /></Suspense></RequireAuth>} />
         <Route path="announcements" element={<RequireAuth allowedRoleIds={[RoleIds.PlatformAdmin]}><AnnouncementsPage /></RequireAuth>} />
         <Route path="localization" element={<RequireAuth allowedRoleIds={[RoleIds.PlatformAdmin]}><LocalizationPage /></RequireAuth>} />
@@ -223,6 +225,7 @@ export function AppRouter() {
         </Route>
         <Route path="restaurants">
           <Route path=":restaurantId/reviews" element={<ReviewAccessGuard mode="manager"><RestaurantReviewsManagementPage /></ReviewAccessGuard>} />
+          <Route path=":restaurantId/visit-reviews" element={<ReviewAccessGuard mode="manager"><VisitReviewWorkspace mode="manager" /></ReviewAccessGuard>} />
           <Route path=":restaurantId/campaigns" element={<RequireAuth allowedRoleIds={[RoleIds.Manager]} anyPermission={['EditRestaurantInfo']}><RestaurantCampaignsPage /></RequireAuth>} />
           <Route path=":restaurantId/reservation-settings" element={<RequireAuth allowedRoleIds={[RoleIds.Manager]} anyPermission={['EditRestaurantInfo']}><ReservationPreselectionSettingsPage /></RequireAuth>} />
           <Route index element={<AdminProtected moduleKey="restaurants"><RestaurantManagementPage /></AdminProtected>} />

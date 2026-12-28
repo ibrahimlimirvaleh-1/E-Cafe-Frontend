@@ -4,15 +4,23 @@ import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-export function ReviewDialog({ title, context, busy, onClose, children, compact = false, returnFocus }: { title: string; context: string; busy: boolean; onClose: () => void; children: ReactNode; compact?: boolean; returnFocus?: () => void }) {
+export function ReviewDialog({ title, context, busy, onClose, children, compact = false, returnFocus, fallbackFocus }: { title: string; context: string; busy: boolean; onClose: () => void; children: ReactNode; compact?: boolean; returnFocus?: () => void; fallbackFocus?: () => void }) {
   const { t } = useTranslation(), id = useId(), dialog = useRef<HTMLDialogElement>(null)
-  const restoreFocus = useRef(returnFocus)
-  restoreFocus.current = returnFocus
+  const focus = useRef({ returnFocus, fallbackFocus })
+  focus.current = { returnFocus, fallbackFocus }
   useEffect(() => {
     const element = dialog.current!, previous = document.activeElement as HTMLElement | null, overflow = document.body.style.overflow
     element.showModal(); document.body.style.overflow = 'hidden'
-    element.querySelector<HTMLElement>('input[type=range],textarea')?.focus()
-    return () => { element.close(); document.body.style.overflow = overflow; if (restoreFocus.current) restoreFocus.current(); else if (previous?.isConnected) previous.focus() }
+    const initialFocus = element.querySelector<HTMLElement>('input[type=radio]:checked') ??
+      element.querySelector<HTMLElement>('input[type=range],input[type=radio],textarea')
+    initialFocus?.focus()
+    return () => {
+      element.close()
+      document.body.style.overflow = overflow
+      if (focus.current.returnFocus) { focus.current.returnFocus(); return }
+      if (previous?.isConnected) previous.focus()
+      if (previous === document.body || document.activeElement !== previous) focus.current.fallbackFocus?.()
+    }
   }, [])
   useEffect(() => { if (busy) dialog.current?.focus() }, [busy])
   return createPortal(<dialog ref={dialog} tabIndex={-1} className={`restaurant-reviews review-dialog${compact ? ' review-dialog-compact' : ''}`} aria-labelledby={`${id}-title`} aria-describedby={`${id}-context`} onCancel={event => { event.preventDefault(); if (!busy) onClose() }} onKeyDown={event => {
