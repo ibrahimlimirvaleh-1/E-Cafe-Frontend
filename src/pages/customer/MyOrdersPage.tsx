@@ -28,6 +28,7 @@ import { Badge } from '../../shared/ui/Badge'
 import { Button, ButtonLink } from '../../shared/ui/Button'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { PaginationControls } from '../../shared/ui/PaginationControls'
+import { CustomerVisitReviews } from '../../features/visitReviews/CustomerVisitReviews'
 import './customer-orders.css'
 
 type QueryError = { statusCode?: number; message: string }
@@ -356,6 +357,8 @@ export function MyOrdersPage() {
               setSearchParams(next)
             }} />
           <SessionBillPanel key={`${userScope}:${validSession.id}`} restaurantId={String(validSession.restaurantId)} sessionId={validSession.id} revision={settlementRevision} />
+          {validSession.statusId === 7002 && !selectedSession.error ? <CustomerVisitReviews restaurantId={validSession.restaurantId} visitId={validSession.id}
+            restaurantName={validSession.restaurantName || i18n.t('ui.orders.session')} /> : null}
           {cancel.notice ? <p className={cancel.noticeTone === 'success' ? 'customer-orders-cancel-success' : 'customer-orders-error'} role="status">{cancel.notice}</p> : null}
           {cancellationRequest.notice ? <p className={cancellationRequest.noticeTone === 'success' ? 'customer-orders-cancel-success' : 'customer-orders-error'} role="status">{cancellationRequest.notice}</p> : null}
           {selectedSession.error ? <p className="customer-orders-error" role="alert">{i18n.t('ui.pages.customer.my_orders_page.sessiya_yenilenmedi_son_yuklenmis_melu_64874d')}</p> : null}

@@ -12,6 +12,7 @@ import { SafeImage } from '../../shared/ui/SafeImage'
 import { StatusMessage } from '../../shared/ui/StatusMessage'
 import { useAuth } from '../../shared/auth/AuthContext'
 import { ReservationInitialSelectionPage } from '../../features/reservationCreation/ReservationInitialSelectionPage'
+import { MenuItemReviews } from '../../features/visitReviews/MenuItemReviews'
 
 // Only a verified customer booking scope may enter atomic reservation creation.
 export function MenuSelectionPage() {
@@ -39,6 +40,6 @@ function MenuBrowsePage() {
     {menu.loading ? <p role="status">{t('ui.preselection.loading')}</p> : null}
     <div className="category-tabs"><button type="button" className={category === 'all' ? 'active' : ''} onClick={() => setCategory('all')}>{t('ui.pages.customer.menu_selection_page.hamisi_fba8f8')}</button>{menu.data?.categories.map(item => <button type="button" key={item.id} className={category === item.id ? 'active' : ''} onClick={() => setCategory(item.id)}>{item.name}</button>)}</div>
     {!menu.loading && !menu.error && valid && items.length === 0 ? <p><BookOpen size={18} /> {t('ui.pages.customer.menu_selection_page.bu_restoran_ucun_menyu_tapilmadi_468b62')}</p> : null}
-    <div className="menu-grid">{items.map(item => <article className="menu-card" key={item.id}><div className="menu-card-image"><SafeImage src={item.image} alt={item.name} /></div><div className="menu-card-body"><div><h2>{item.name}</h2><strong>{item.price.toFixed(2)} AZN</strong></div><p>{item.description}</p></div></article>)}</div>
+    <div className="menu-grid">{items.map(item => <article className="menu-card" key={item.id}><div className="menu-card-image"><SafeImage src={item.image} alt={item.name} /></div><div className="menu-card-body"><div><h2>{item.name}</h2><strong>{item.price.toFixed(2)} AZN</strong></div><p>{item.description}</p><MenuItemReviews key={`${restaurantId}:${item.id}`} restaurantId={restaurantId} itemId={item.id} itemName={item.name} /></div></article>)}</div>
   </main>
 }

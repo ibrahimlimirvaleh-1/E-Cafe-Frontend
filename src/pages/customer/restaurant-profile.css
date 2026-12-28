@@ -54,6 +54,7 @@
 .restaurant-profile-navigation button > span { display: grid; place-items: center; min-width: 25px; min-height: 22px; padding: 1px 5px; border-radius: 4px; background: var(--surface-low); color: var(--on-surface-variant); font-size: 11px; font-variant-numeric: tabular-nums; }
 .restaurant-profile-navigation button[aria-pressed="true"] > span { background: var(--on-surface); color: var(--surface-lowest); }
 @media (max-width: 480px) {
+  .restaurant-profile-navigation { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .restaurant-profile-navigation button { display: grid; grid-template-columns: 18px auto; justify-content: center; column-gap: 6px; row-gap: 5px; min-width: 0; font-size: 12px; }
   .restaurant-profile-navigation button > span { grid-column: 1 / -1; justify-self: center; }
 }
