@@ -30,6 +30,8 @@ import { initialSelectionKey, readInitialPointer } from '../../features/reservat
 import { InitialSelectionRecoveryError } from '../../features/reservationCreation/InitialSelectionRecoveryError'
 import { usePublicPanoramas } from '../../features/tablePanorama/usePublicPanoramas'
 import { TablePanoramaEntry } from '../../features/tablePanorama/TablePanoramaEntry'
+import { BookingFloorPlan } from '../../features/floorPlan/BookingFloorPlan'
+import { formatReservationDateTime } from '../../shared/lib/dateFormatting'
 import './reservation-booking.css'
 
 function formatTime(value?: string | null, timeZone?: string) {
@@ -201,11 +203,18 @@ function TableSelection() {
     )
   }
 
-  const handleTableSelect = (tableId: string) => {
-    if (!availability || !isAvailabilityBookable(availability) || isBookingBusy) return
-    if (displayedDepositAmount === undefined) {
+  const handleTableSelect = (tableId: string, checked?: TableAvailabilityResponse) => {
+    const quote = checked ?? availability
+    if (!quote || !isAvailabilityBookable(quote) || isBookingBusy) return false
+    if ((checked ? checked.depositAmount : displayedDepositAmount) === undefined) {
       setReservationError(i18n.t('ui.bookingJourney.quoteUnavailable'))
-      return
+      return false
+    }
+    if (checked) {
+      const currentTable = checked.tables.find(table => table.id === tableId)
+      if (!currentTable || unavailableTableIds.has(tableId) || window.location.pathname !== pathname || window.location.search !== search) return false
+      setLatestDepositAmount(checked.depositAmount ?? null)
+      setLatestSeating({ tableId, time: currentTable.mustVacateAt ?? null, timeZone: checked.restaurantTimeZone })
     }
     setReservationError('')
     setReservationErrorTone('danger')
@@ -214,6 +223,7 @@ function TableSelection() {
     params.set('reviewTable', tableId)
     params.delete('products')
     setSearchParams(params, { state: { restaurantName: navigationState?.restaurantName, fromTableSelection: true } })
+    return true
   }
 
   const refreshSelectionAvailability = async (signal: AbortSignal, isCurrent: () => boolean, recoverPending = false) => {
@@ -423,7 +433,15 @@ function TableSelection() {
           depositAmount={displayedDepositAmount} />
       </section>
       <section className="reservation-table-select-panel" ref={tablesPanel} aria-labelledby="reservation-tables-title" aria-busy={isLoading}>
-      <h2 id="reservation-tables-title" ref={tablesTitle} tabIndex={-1}>{i18n.t('ui.pages.customer.table_selection_page.uygun_masalar_ff19c4')}</h2>
+      <div className="reservation-table-plan-heading">
+        <h2 id="reservation-tables-title" ref={tablesTitle} tabIndex={-1}>{i18n.t('ui.pages.customer.table_selection_page.uygun_masalar_ff19c4')}</h2>
+        <BookingFloorPlan restaurantId={restaurantId}
+          context={[typeof navigationState?.restaurantName === 'string' ? navigationState.restaurantName : '', formatReservationDateTime(reservedAt, availability?.restaurantTimeZone), i18n.t('ui.floorPlan.capacity', { count: peopleCount })].filter(Boolean).join(' · ')}
+          peopleCount={peopleCount} availability={isLoading || availabilityError ? null : availability}
+          unavailableTableIds={unavailableTableIds}
+          recheck={signal => ecafeApi.tables.checkAvailability(restaurantId, reservedAt, signal)}
+          select={handleTableSelect} />
+      </div>
       {availability && (availability.message || !isAvailabilityBookable(availability)) ? (
         <p className={`reservation-availability-message ${isAvailabilityBookable(availability) ? 'success' : 'warning'}`}>
           {isAvailabilityBookable(availability) ? availability.message : getAvailabilityMessage(availability)}

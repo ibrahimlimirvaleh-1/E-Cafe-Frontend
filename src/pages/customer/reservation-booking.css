@@ -96,6 +96,7 @@
 .reservation-booking-page .reservation-booking-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
 .reservation-booking-page .reservation-booking-facts dd { margin-top: 2px; }
 .reservation-table-select-panel { display: grid; gap: 10px; }
+.reservation-table-plan-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
 .reservation-booking-page .reservation-table-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .reservation-booking-page .reservation-table-card {
   --reservation-table-card-inset: 9px;
