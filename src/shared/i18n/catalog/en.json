@@ -1,4 +1,6 @@
 {
+  "ui.floorPlan.guests": "Guests: {{count}}",
+  "ui.floorPlan.panoramaView": "360° view",
   "ui.floorPlan.rejectedPoints": "The server rejected these markers. You can check the result or close the request to edit the plan.",
   "ui.floorPlan.retryOriginal": "Send the same operation again",
   "ui.floorPlan.closeUnconfirmed": "Close unconfirmed request",

@@ -1,4 +1,6 @@
 {
+  "ui.floorPlan.guests": "Гостей: {{count}}",
+  "ui.floorPlan.panoramaView": "Обзор 360°",
   "ui.floorPlan.rejectedPoints": "Сервер отклонил эти точки. Проверьте результат или закройте запрос, чтобы изменить план.",
   "ui.floorPlan.retryOriginal": "Повторить ту же операцию",
   "ui.floorPlan.closeUnconfirmed": "Закрыть неподтверждённый запрос",

@@ -1,4 +1,6 @@
 {
+  "ui.floorPlan.guests": "{{count}} nəfər",
+  "ui.floorPlan.panoramaView": "360° bax",
   "ui.floorPlan.rejectedPoints": "Server bu nöqtələri rədd etdi. Planı redaktə etmək üçün nəticəni yoxla və ya sorğunu bağla.",
   "ui.floorPlan.retryOriginal": "Eyni əməliyyatı yenidən göndər",
   "ui.floorPlan.closeUnconfirmed": "Təsdiqlənməmiş sorğunu bağla",
