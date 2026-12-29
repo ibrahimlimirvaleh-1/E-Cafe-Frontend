@@ -8,7 +8,7 @@ import { fetchFloorPlanImage, floorPlanId, readPublicFloorPlan } from './floorPl
 import type { BookingFloorPlanProps } from './BookingFloorPlanProps'
 import type { FloorPlanBookingTable } from './FloorPlanBookingTable'
 
-export function BookingFloorPlan({ restaurantId, context, peopleCount, availability, unavailableTableIds, recheck, select }: BookingFloorPlanProps) {
+export function BookingFloorPlan({ restaurantId, restaurantName, dateTime, peopleCount, availability, unavailableTableIds, recheck, select, panoramaTarget }: BookingFloorPlanProps) {
   const { t } = useTranslation()
   const id = Number(restaurantId)
   const { data: plan } = useAsyncData(signal => readPublicFloorPlan(id, signal), null, [id], floorPlanId(id) && String(id) === restaurantId)
@@ -39,9 +39,12 @@ export function BookingFloorPlan({ restaurantId, context, peopleCount, availabil
 
   return <FloorPlanEntry target={{
     key: plan.imageUrl,
-    context,
+    context: restaurantName,
+    dateTime,
+    guests: t('ui.floorPlan.guests', { count: peopleCount }),
     tables,
     points,
+    resolvePanorama: table => panoramaTarget(table.id, restaurantName, table.name),
     load: signal => fetchFloorPlanImage(plan, signal),
     select: async (tableId, signal) => {
       const [floor, next] = await Promise.all([

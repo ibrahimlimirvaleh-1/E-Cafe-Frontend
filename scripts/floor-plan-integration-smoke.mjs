@@ -5,7 +5,10 @@ import { createRequire } from 'node:module'
 import { panoramaFixture } from './table-panorama-fixture.mjs'
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright')
-const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined })
+const browser = await chromium.launch({
+  headless: true, executablePath: process.env.CHROME_PATH || undefined,
+  args: ['--enable-webgl', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+})
 const origin = 'http://127.0.0.1:59988'
 const dist = path.resolve('dist')
 const output = path.resolve(process.env.FLOOR_PLAN_OUTPUT || 'node_modules/.tmp/floor-plan-proof')
@@ -29,17 +32,21 @@ const point = { tableId: 1, tableNo: 1, capacity: 4, x: .25, y: .45 }
 let checks = 0
 const check = (value, message) => { assert.ok(value, message); checks++ }
 
-async function setup(role, { width = 1440, theme = 'light', enabled = true } = {}) {
-  const fixture = panoramaFixture(role)
+async function setup(role, { width = 1440, theme = 'light', enabled = true, language = 'en', bookingName } = {}) {
+  const fixture = panoramaFixture(role, language)
   const state = { version: 1, points: [point], enabled, hasPlan: true, requests: [], drop: false, receipts: new Map() }
   const context = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 960 }, hasTouch: width < 600 })
-  await context.addInitScript(({ role, theme }) => {
-    localStorage.setItem('ecafe.language', 'en')
+  await context.addInitScript(({ role, theme, language, bookingName }) => {
+    localStorage.setItem('ecafe.language', language)
     localStorage.setItem('ecafe.theme', theme)
     if (role === 3) localStorage.setItem('ecafe.activeProfile.42', '1:3')
-  }, { role, theme })
-  const page = await context.newPage(), errors = []
+    if (bookingName && location.pathname === '/restaurants/1/tables') {
+      history.replaceState({ ...history.state, usr: { restaurantName: bookingName } }, '', location.href)
+    }
+  }, { role, theme, language, bookingName })
+  const page = await context.newPage(), errors = [], resourceUrls = []
   page.on('pageerror', error => errors.push(error.message))
+  page.on('request', request => resourceUrls.push(request.url()))
   await page.routeWebSocket('**/hubs/user-events*', socket => socket.onMessage(message => { if (String(message).includes('"protocol"')) socket.send('{}\x1e') }))
   await page.route('**/*', async route => {
     const request = route.request(), url = new URL(request.url()), method = request.method(), body = request.postData() || ''
@@ -100,7 +107,7 @@ async function setup(role, { width = 1440, theme = 'light', enabled = true } = {
     if (!file.startsWith(dist + path.sep) || !fs.existsSync(file)) return route.abort()
     return route.fulfill({ path: file, headers: path.extname(file) === '.html' ? { 'content-security-policy': csp } : {} })
   })
-  return { state, page, fixture, open: route => page.goto(origin + route), async close() { check(!errors.length, errors.join('; ')); await context.close() } }
+  return { state, page, fixture, resourceUrls, open: route => page.goto(origin + route), async close() { check(!errors.length, errors.join('; ')); await context.close() } }
 }
 
 const appDialog = page => page.locator('.floor-plan-dialog[open]')
@@ -430,8 +437,207 @@ async function inactiveTableRecoveryTests() {
   }
 }
 
+async function viewerTests() {
+  for (const [width, language, theme] of [[320, 'az', 'light'], [390, 'az', 'light'], [390, 'ru', 'dark'], [1440, 'en', 'light']]) {
+    const c = await setup(5, { width, language, theme, bookingName: 'Sahil Restaurant' })
+    const { page, state, fixture } = c
+    const copy = JSON.parse(fs.readFileSync(`src/shared/i18n/catalog/${language}.json`, 'utf8'))
+    const table = (id, capacity) => ({ id, restaurantId: 1, tableNo: id, name: 'Masa-' + id, capacity, isActive: true, isPublic: true, status: 'Available' })
+    fixture.state.booking = { tables: [table(1, 6), table(2, 2)] }
+    state.points = [
+      { tableId: 1, tableNo: 1, capacity: 6, x: .25, y: .45 },
+      { tableId: 2, tableNo: 2, capacity: 2, x: .8, y: .27 },
+      { tableId: 3, tableNo: 3, capacity: 4, x: .8, y: .73 },
+      { tableId: 4, tableNo: 4, capacity: 1, x: .53, y: .49 },
+    ]
+    fixture.state.media.set(3, 1)
+    fixture.state.versions.set(3, 1)
+    const plan = appDialog(page)
+    const pano = page.locator('.table-panorama-dialog[open]')
+    const markers = plan.locator('.floor-plan-marker')
+    const selected = plan.locator('.floor-plan-selection')
+    const preview = selected.locator('.floor-plan-panorama-entry')
+    const choose = selected.locator('.ui-button-primary')
+    const mediaReads = () => state.requests.filter(r => /\/tables\/\d+\/panorama\//.test(r.path)).map(r => r.path)
+    const heavy = () => c.resourceUrls.filter(url => /pannellum|PanoramaCanvas/.test(url))
+    const planOpener = page.locator('.floor-plan-entry')
+    await c.open(booking)
+    const originalUrl = page.url()
+    await planOpener.click()
+    await markers.first().waitFor()
+    check(await plan.locator('.floor-plan-heading').innerText().then(value => value.includes('Sahil Restaurant')), 'Booking context is shown in the plan header')
+    check(await markers.count() === 4 && await selected.count() === 0 && await pano.count() === 0, 'The plan does not preselect a table or open a camera')
+    check(mediaReads().length === 0 && heavy().length === 0, 'The plan raster and marker metadata do not load panoramic media or its viewer')
+
+    await markers.nth(1).click()
+    check(await choose.count() === 1 && await preview.count() === 0, 'A bookable table with no panorama has only its reservation action')
+    await markers.nth(2).click()
+    await preview.waitFor()
+    check(await choose.count() === 0 && (await selected.locator('.floor-plan-status').innerText()).trim() === copy['ui.floorPlan.unavailable'], 'Occupied table retains its permitted panorama but cannot be booked')
+    await markers.nth(3).click()
+    check(await choose.count() === 0 && await preview.count() === 0 && (await selected.locator('.floor-plan-status').innerText()).trim() === copy['ui.floorPlan.tooSmall'], 'Small table explains capacity without inventing a panorama or purchase action')
+    await markers.first().click()
+    await preview.waitFor()
+    check(await choose.count() === 1 && (await preview.innerText()).trim() === copy['ui.floorPlan.panoramaView'], 'Permitted selected table has two separate localized actions')
+    check(await pano.count() === 0 && mediaReads().length === 0 && heavy().length === 0 && page.url() === originalUrl, 'Selecting markers only changes selected-table state')
+    check(await plan.evaluate(node => node.scrollWidth <= node.clientWidth + 1) && await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'No page or plan dialog horizontal clipping')
+    check((await choose.boundingBox()).height >= 44 && (await preview.boundingBox()).height >= 44, 'Both separate actions are 44px touch targets')
+    const tag = `${width}-${language}-${theme}`
+    await page.screenshot({ path: path.join(output, `floor-plan-v2-${tag}.png`) })
+
+    await plan.locator('.floor-plan-zoom button').last().click()
+    await plan.locator('.floor-plan-zoom button').last().click()
+    const viewport = plan.locator('.floor-plan-viewport')
+    await viewport.evaluate(node => { node.scrollLeft = 62; node.scrollTop = 28 })
+    await preview.scrollIntoViewIfNeeded()
+    await preview.focus()
+    const before = await plan.evaluate(node => {
+      const viewport = node.querySelector('.floor-plan-viewport')
+      return [node.scrollTop, viewport.scrollLeft, viewport.scrollTop, node.querySelector('.floor-plan-zoom output').textContent]
+    })
+    check(before[1] > 0 && before[3] === '200%', 'Zoomed plan has a real horizontal scroll offset')
+    if (width === 390 && language === 'az') await preview.tap()
+    else await page.keyboard.press('Enter')
+    await pano.locator('.panorama-renderer canvas').waitFor()
+    await pano.locator('.panorama-directions button:not(:disabled)').first().waitFor()
+    check(await pano.count() === 1 && await plan.count() === 1 && page.url() === originalUrl, 'Panorama opens in the foreground without route navigation or unmounting the plan')
+    check(mediaReads().join() === '/api/v1/restaurants/1/tables/1/panorama/1' && heavy().length > 0, 'Only the selected current table panorama loads on demand')
+    check(await pano.evaluate(node => node.scrollWidth <= node.clientWidth + 1), 'Panorama dialog fits the viewport')
+    if (language === 'az') await page.screenshot({ path: path.join(output, `floor-plan-v2-panorama-${tag}.png`) })
+    if (width === 320) await page.keyboard.press('Escape')
+    else await pano.locator('.panorama-heading').getByRole('button', { name: copy['ui.tablePanorama.close'], exact: true }).click()
+    await pano.waitFor({ state: 'detached' })
+    const after = await plan.evaluate(node => {
+      const viewport = node.querySelector('.floor-plan-viewport')
+      return [node.scrollTop, viewport.scrollLeft, viewport.scrollTop, node.querySelector('.floor-plan-zoom output').textContent]
+    })
+    check(await markers.first().getAttribute('aria-pressed') === 'true' && JSON.stringify(after) === JSON.stringify(before), 'Returning preserves selected marker, zoom and both scroll surfaces')
+    check(await preview.evaluate(node => node === document.activeElement), 'Panorama returns focus to its own opener')
+    check(await page.evaluate(() => document.body.style.overflow === 'hidden'), 'Closing the nested panorama does not unlock page scrolling')
+
+    if (language === 'ru') {
+      fixture.state.failImage = true
+      await preview.click()
+      await pano.getByRole('button', { name: copy['ui.tablePanorama.retry'], exact: true }).waitFor()
+      check(await plan.count() === 1 && page.url() === originalUrl, 'Panorama failure stays inside its own surface')
+      fixture.state.failImage = false
+      await pano.getByRole('button', { name: copy['ui.tablePanorama.retry'], exact: true }).click()
+      await pano.locator('.panorama-renderer canvas').waitFor()
+      await page.keyboard.press('Escape')
+      check(await preview.evaluate(node => node === document.activeElement), 'Successful panorama retry returns to the same selected table')
+    }
+    if (width === 1440) {
+      await preview.click()
+      await pano.waitFor()
+      await page.evaluate(() => {
+        history.pushState({}, '', '/restaurants/2')
+        dispatchEvent(new PopStateEvent('popstate'))
+      })
+      await plan.waitFor({ state: 'detached' })
+      await pano.waitFor({ state: 'detached' })
+      check(await page.evaluate(() => document.body.style.overflow === ''), 'Changing restaurant closes both surfaces and frees the scroll lock')
+    } else if (width === 390 && language === 'az') {
+      await choose.click()
+      await page.locator('.reservation-booking-review').waitFor()
+      check(page.url().includes('reviewTable=1') && state.requests.filter(r => r.path.endsWith('/tables/availability')).length === 2, 'Primary action retains the real availability recheck and existing review route')
+    } else {
+      await page.keyboard.press('Escape')
+      check(await plan.count() === 0 && await planOpener.evaluate(node => node === document.activeElement), 'Second Escape returns to the original table list opener')
+    }
+    check(!state.requests.some(r => r.method === 'POST' && /reservation/.test(r.path)), 'Neither surface creates a reservation')
+    await c.close()
+  }
+}
+
+async function panoramaFocusTests() {
+  for (const width of [320, 390]) {
+    const c = await setup(5, { width })
+    const { page, fixture, state, resourceUrls } = c
+    const plan = appDialog(page)
+    const pano = page.locator('.table-panorama-dialog[open]')
+    const marker = plan.locator('.floor-plan-marker')
+    const preview = plan.locator('.floor-plan-panorama-entry')
+    const media = () => state.requests.filter(r => /\/tables\/1\/panorama\//.test(r.path)).map(r => r.path)
+    const openingUrl = origin + booking
+    const refreshPanoramas = async () => {
+      const response = page.waitForResponse(res => res.url() === origin + '/api/v1/restaurants/1/table-panoramas' && res.status() === 200)
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await response
+    }
+    const openWithKeyboard = async () => {
+      await preview.focus()
+      await page.keyboard.press('Enter')
+      await pano.locator('.panorama-directions button:not(:disabled)').first().waitFor()
+    }
+    const layout = () => plan.evaluate(node => {
+      const viewport = node.querySelector('.floor-plan-viewport')
+      return [node.scrollTop, viewport.scrollLeft, viewport.scrollTop, node.querySelector('.floor-plan-zoom output').textContent]
+    })
+    const focus = () => marker.evaluate(node => ({
+      onMarker: document.activeElement === node,
+      visible: node.matches(':focus-visible'),
+      tag: document.activeElement?.tagName,
+    }))
+
+    await c.open(booking)
+    await page.locator('.floor-plan-entry').click()
+    await marker.click()
+    await plan.locator('.floor-plan-zoom button').last().click()
+    await plan.locator('.floor-plan-viewport').evaluate(node => { node.scrollLeft = 44; node.scrollTop = 15 })
+    await preview.scrollIntoViewIfNeeded()
+    await openWithKeyboard()
+    if (!process.env.FLOOR_PLAN_PROBE_FOCUS_BASELINE) {
+      await page.keyboard.press('Escape')
+      await pano.waitFor({ state: 'detached' })
+      check(await preview.evaluate(node => document.activeElement === node), `${width}: normal Escape still focuses the panorama opener`)
+      await openWithKeyboard()
+    }
+    const before = await layout()
+    const reads = media().length
+    fixture.state.media.delete(1)
+    await refreshPanoramas()
+    await pano.waitFor({ state: 'detached' })
+    await preview.waitFor({ state: 'detached' })
+    check(await plan.count() === 1 && await marker.getAttribute('aria-pressed') === 'true', `${width}: revocation closes only the panorama`)
+    check(await page.evaluate(() => document.body.style.overflow) === 'hidden', `${width}: revocation retains the parent scroll lock`)
+    const after = await focus()
+    if (process.env.FLOOR_PLAN_PROBE_FOCUS_BASELINE) {
+      check(!after.onMarker && after.tag === 'BODY', `${width}: original build loses focus to BODY`)
+      console.log(`REPRO P3 at ${width}px: open plan retains the marker but keyboard focus is ${after.tag}`)
+      await c.close()
+      continue
+    }
+    check(after.onMarker && after.visible, `${width}: keyboard focus visibly returns to the selected point`)
+    check(JSON.stringify(await layout()) === JSON.stringify(before), `${width}: revocation preserves dialog scroll, map scroll and zoom`)
+    check(media().length === reads && page.url() === openingUrl, `${width}: revocation does not load another image or navigate`)
+
+    fixture.state.media.set(1, 2)
+    fixture.state.versions.set(1, 2)
+    await refreshPanoramas()
+    await preview.waitFor()
+    check(await pano.count() === 0 && media().length === reads && (await focus()).onMarker,
+      `${width}: restoring permission creates only the button, without loading media or moving focus`)
+    if (width === 390) {
+      await openWithKeyboard()
+      check(media().at(-1) === '/api/v1/restaurants/1/tables/1/panorama/2', 'Explicit reopen uses the restored version')
+      const replacements = media().length
+      fixture.state.media.set(1, 3)
+      fixture.state.versions.set(1, 3)
+      await refreshPanoramas()
+      await pano.waitFor({ state: 'detached' })
+      await preview.waitFor()
+      check((await focus()).onMarker && media().length === replacements, 'Replacing an open panorama version restores marker focus without opening the new version')
+      check(resourceUrls.every(url => !url.includes('/panorama/3')), 'Replacement does not prefetch its file')
+    }
+    await page.keyboard.press('Escape')
+    check(await plan.count() === 0 && await page.locator('.floor-plan-entry').evaluate(node => document.activeElement === node), `${width}: closing the plan still returns to the list opener`)
+    check(!state.requests.some(r => r.method === 'POST' && /reservation/.test(r.path)), `${width}: focus restoration never creates a reservation`)
+    await c.close()
+  }
+}
+
 try {
-  if (!process.env.FLOOR_PLAN_RECOVERY_ONLY) {
+  if (!process.env.FLOOR_PLAN_RECOVERY_ONLY && !process.env.FLOOR_PLAN_VIEWER_V2_ONLY && !process.env.FLOOR_PLAN_FOCUS_ONLY) {
   for (const [width, theme] of [[320, 'light'], [390, 'dark']]) {
     const c = await setup(5, { width, theme }), { page, state } = c
     await c.open(booking)
@@ -527,8 +733,14 @@ try {
   await admin.page.screenshot({ path: path.join(output, 'app-admin-1440.png') })
   await admin.close()
   }
-  if (!process.env.FLOOR_PLAN_INACTIVE_ONLY) await recoveryTests()
-  if (!process.env.FLOOR_PLAN_PROBE_BASELINE) await inactiveTableRecoveryTests()
+  if (!process.env.FLOOR_PLAN_VIEWER_V2_ONLY && !process.env.FLOOR_PLAN_FOCUS_ONLY) {
+    if (!process.env.FLOOR_PLAN_INACTIVE_ONLY) await recoveryTests()
+    if (!process.env.FLOOR_PLAN_PROBE_BASELINE) await inactiveTableRecoveryTests()
+  }
+  if (!process.env.FLOOR_PLAN_RECOVERY_ONLY) {
+    if (!process.env.FLOOR_PLAN_FOCUS_ONLY) await viewerTests()
+    await panoramaFocusTests()
+  }
   console.log(`PASS ${checks} built-app synthetic floor-plan integration checks`)
 } finally {
   await browser.close()

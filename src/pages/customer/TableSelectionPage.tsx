@@ -436,9 +436,12 @@ function TableSelection() {
       <div className="reservation-table-plan-heading">
         <h2 id="reservation-tables-title" ref={tablesTitle} tabIndex={-1}>{i18n.t('ui.pages.customer.table_selection_page.uygun_masalar_ff19c4')}</h2>
         <BookingFloorPlan restaurantId={restaurantId}
-          context={[typeof navigationState?.restaurantName === 'string' ? navigationState.restaurantName : '', formatReservationDateTime(reservedAt, availability?.restaurantTimeZone), i18n.t('ui.floorPlan.capacity', { count: peopleCount })].filter(Boolean).join(' · ')}
+          restaurantName={typeof navigationState?.restaurantName === 'string' && navigationState.restaurantName.trim()
+            ? navigationState.restaurantName : i18n.t('ui.tablePanorama.restaurantNumber', { number: restaurantId })}
+          dateTime={formatReservationDateTime(reservedAt, availability?.restaurantTimeZone)}
           peopleCount={peopleCount} availability={isLoading || availabilityError ? null : availability}
           unavailableTableIds={unavailableTableIds}
+          panoramaTarget={panoramaTarget}
           recheck={signal => ecafeApi.tables.checkAvailability(restaurantId, reservedAt, signal)}
           select={handleTableSelect} />
       </div>

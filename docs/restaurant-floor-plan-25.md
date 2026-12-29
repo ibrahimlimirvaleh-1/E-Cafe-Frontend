@@ -8,6 +8,13 @@ and party size. Selecting a marker only reveals its details. The separate choose
 action checks the plan version and availability again and enters the existing
 reservation review. It never performs a reservation write.
 
+The selected table card may offer a separate 360-degree action. It uses the
+existing public panorama target for the same restaurant and table, independent
+of booking availability. The viewer and media load only on request. Closing the
+viewer returns focus to its opener without resetting the selected point, zoom
+or position in the plan. A table without permitted panorama metadata has no
+panorama action or preview. A missing or failed plan never blocks the table list.
+
 The manager entry is on the existing tables page and uses the active restaurant
 profile. It displays the stored plan even when disabled, but only exposes writes
 when the server returns `canManage`. The staff image goes through the authorized

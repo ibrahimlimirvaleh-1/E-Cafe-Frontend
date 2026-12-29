@@ -7,7 +7,7 @@ import './floor-plan.css'
 const maxZoom = 300
 const zoomStep = 50
 
-export function FloorPlanImage({ load, children, place }: FloorPlanImageProps) {
+export function FloorPlanImage({ load, children, place, toolbarStart }: FloorPlanImageProps) {
   const { t } = useTranslation()
   const [url, setUrl] = useState('')
   const [failed, setFailed] = useState(false)
@@ -57,10 +57,13 @@ export function FloorPlanImage({ load, children, place }: FloorPlanImageProps) {
         </div> : null}
       </>}
     </div>
-    <div className="floor-plan-zoom" role="group" aria-label={t('ui.tablePanorama.zoomGroup')}>
-      <button type="button" className="floor-plan-icon" aria-label={t('ui.tablePanorama.zoomOut')} disabled={!decoded || failed || zoom === 100} onClick={() => setZoom(n => n - zoomStep)}><Minus size={17} aria-hidden="true" /></button>
-      <output>{zoom}%</output>
-      <button type="button" className="floor-plan-icon" aria-label={t('ui.tablePanorama.zoomIn')} disabled={!decoded || failed || zoom === maxZoom} onClick={() => setZoom(n => n + zoomStep)}><Plus size={17} aria-hidden="true" /></button>
+    <div className="floor-plan-tools">
+      {toolbarStart}
+      <div className="floor-plan-zoom" role="group" aria-label={t('ui.tablePanorama.zoomGroup')}>
+        <button type="button" className="floor-plan-icon" aria-label={t('ui.tablePanorama.zoomOut')} disabled={!decoded || failed || zoom === 100} onClick={() => setZoom(n => n - zoomStep)}><Minus size={17} aria-hidden="true" /></button>
+        <output>{zoom}%</output>
+        <button type="button" className="floor-plan-icon" aria-label={t('ui.tablePanorama.zoomIn')} disabled={!decoded || failed || zoom === maxZoom} onClick={() => setZoom(n => n + zoomStep)}><Plus size={17} aria-hidden="true" /></button>
+      </div>
     </div>
   </>
 }

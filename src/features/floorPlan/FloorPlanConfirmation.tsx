@@ -1,12 +1,12 @@
 import { useId } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { useFloorPlanModal } from './useFloorPlanModal'
+import { useNativeModal } from '../../shared/hooks/useNativeModal'
 
 export function FloorPlanConfirmation({ message, disabled, confirm, close }: { message: string; disabled: boolean; confirm: () => void; close: () => void }) {
   const { t } = useTranslation()
   const id = useId()
-  const dialog = useFloorPlanModal()
+  const dialog = useNativeModal()
   return createPortal(<dialog ref={dialog} className="floor-plan-dialog floor-plan-confirm" aria-labelledby={id}
     onCancel={event => { event.preventDefault(); close() }}>
     <div className="floor-plan-heading"><h2 id={id}>{t('ui.floorPlan.title')}</h2></div>
