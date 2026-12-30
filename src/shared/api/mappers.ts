@@ -17,6 +17,7 @@ import { getRestaurantOpenState } from '../lib/workingHours'
 import { bool, num, str } from './responseUtils'
 import { parseCampaignDiscovery } from './campaignDiscovery'
 import { parseRestaurantReportDay } from './restaurantReportDay'
+import { parseContractPackage } from '../../features/packageCatalog/parseContractPackage'
 
 function resolvePublicApiAssetUrl(value: string) {
   if (!value) {
@@ -323,6 +324,9 @@ export function mapContract(record: AnyRecord, restaurantId: string): Restaurant
     startDate: str(record.startDate),
     endDate: str(record.endDate),
     amount: num(record.amount),
+    package: parseContractPackage(record.package),
+    floorPlanIncluded: typeof record.floorPlanIncluded === 'boolean' ? record.floorPlanIncluded : undefined,
+    panoramaAgreed: typeof record.panoramaAgreed === 'boolean' ? record.panoramaAgreed : undefined,
     monthlyFee: num(record.monthlyFee),
     commissionPercent: num(record.commissionPercent),
     settlementPeriod: str(record.staffSettlementPeriod || record.settlementPeriod),

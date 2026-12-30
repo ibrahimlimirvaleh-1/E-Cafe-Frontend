@@ -15,6 +15,7 @@ import { AuthShell } from '../shared/layout/AuthShell'
 import { SiteShell } from '../shared/layout/SiteShell'
 
 import { StaffShell } from '../shared/layout/StaffShell'
+import { publicPackagesPath } from '../features/packageCatalog/packageCatalog'
 
 const AuthPage = lazyRoute(() => import('../pages/auth/AuthPage').then(module => ({ default: module.AuthPage })))
 const ConfirmEmailChangePage = lazyRoute(() => import('../pages/auth/ConfirmEmailChangePage').then(module => ({ default: module.ConfirmEmailChangePage })))
@@ -23,6 +24,7 @@ const ForgotPasswordPage = lazyRoute(() => import('../pages/auth/ForgotPasswordP
 const ResetPasswordPage = lazyRoute(() => import('../pages/auth/ResetPasswordPage').then(module => ({ default: module.ResetPasswordPage })))
 const SetPasswordPage = lazyRoute(() => import('../pages/auth/SetPasswordPage').then(module => ({ default: module.SetPasswordPage })))
 const RestaurantCatalogPage = lazyRoute(() => import('../pages/customer/RestaurantCatalogPage').then(module => ({ default: module.RestaurantCatalogPage })))
+const PublicPackagesPage = lazyRoute(() => import('../pages/customer/PublicPackagesPage').then(module => ({ default: module.PublicPackagesPage })))
 const NotFoundPage = lazyRoute(() => import('../pages/NotFoundPage').then(module => ({ default: module.NotFoundPage })))
 
 const AdminDashboardPage = lazyRoute(() => import('../pages/admin/AdminDashboardPage').then(module => ({ default: module.AdminDashboardPage })))
@@ -36,6 +38,7 @@ const ManagerRefundPage = lazyRoute(() => import('../pages/admin/ManagerRefundPa
 const ContractDetailPage = lazyRoute(() => import('../pages/admin/contracts/ContractDetailPage').then(module => ({ default: module.ContractDetailPage })))
 const ContractFormPage = lazyRoute(() => import('../pages/admin/contracts/ContractFormPage').then(module => ({ default: module.ContractFormPage })))
 const ContractListPage = lazyRoute(() => import('../pages/admin/contracts/ContractListPage').then(module => ({ default: module.ContractListPage })))
+const PackageCatalogPage = lazyRoute(() => import('../pages/admin/PackageCatalogPage').then(module => ({ default: module.PackageCatalogPage })))
 const InventoryCreatePage = lazyRoute(() => import('../pages/admin/InventoryManagementPage').then(module => ({ default: module.InventoryCreatePage })))
 const InventoryManagementPage = lazyRoute(() => import('../pages/admin/InventoryManagementPage').then(module => ({ default: module.InventoryManagementPage })))
 const InventoryMovementCreatePage = lazyRoute(() => import('../pages/admin/InventoryManagementPage').then(module => ({ default: module.InventoryMovementCreatePage })))
@@ -148,6 +151,7 @@ export function AppRouter() {
     <Routes>
       <Route element={<SiteShell />}>
         <Route index element={<RestaurantCatalogEntry />} />
+        <Route path={publicPackagesPath} element={<PublicPackagesPage />} />
         <Route path="restaurants/:restaurantId" element={<RestaurantProfilePage />} />
         <Route path="restaurants/:restaurantId/reserve" element={<CustomerOnly><ReservationTimePage /></CustomerOnly>} />
         <Route path="restaurants/:restaurantId/tables" element={<CustomerOnly><TableSelectionPage /></CustomerOnly>} />
@@ -217,6 +221,11 @@ export function AppRouter() {
         <Route path="appearance/holiday" element={<RequireAuth allowedRoleIds={[RoleIds.PlatformAdmin]}><Suspense fallback={null}><HolidayAppearancePage /></Suspense></RequireAuth>} />
         <Route path="announcements" element={<RequireAuth allowedRoleIds={[RoleIds.PlatformAdmin]}><AnnouncementsPage /></RequireAuth>} />
         <Route path="localization" element={<RequireAuth allowedRoleIds={[RoleIds.PlatformAdmin]}><LocalizationPage /></RequireAuth>} />
+        <Route path="packages">
+          <Route index element={<RequireAuth allowedRoleIds={[RoleIds.PlatformAdmin]}><PackageCatalogPage /></RequireAuth>} />
+          <Route path="new" element={<RequireAuth allowedRoleIds={[RoleIds.PlatformAdmin]}><PackageCatalogPage create /></RequireAuth>} />
+          <Route path=":packageId" element={<RequireAuth allowedRoleIds={[RoleIds.PlatformAdmin]}><PackageCatalogPage /></RequireAuth>} />
+        </Route>
         <Route path="contracts">
           <Route index element={<AdminProtected moduleKey="contracts"><ContractListPage /></AdminProtected>} />
           <Route path="new" element={<AdminProtected moduleKey="contracts"><ContractFormPage /></AdminProtected>} />

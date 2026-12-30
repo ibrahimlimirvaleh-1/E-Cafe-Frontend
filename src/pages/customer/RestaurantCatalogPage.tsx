@@ -15,6 +15,8 @@ import { useCatalogRead } from '../../features/restaurantCatalog/useCatalogRead'
 import { useAuth } from '../../shared/auth/AuthContext'
 import { createRestaurantMapEmbedUrl } from '../../shared/config/mapConfig'
 import { PageHeader } from '../../shared/ui/PageHeader'
+import { publicPackagesPath } from '../../features/packageCatalog/packageCatalog'
+import { ButtonLink } from '../../shared/ui/Button'
 import { PaginationControls } from '../../shared/ui/PaginationControls'
 import { SafeImage } from '../../shared/ui/SafeImage'
 import { formatDateOnlyAz } from '../../shared/lib/dateFormatting'
@@ -143,6 +145,9 @@ export function RestaurantCatalogPage() {
         {page ? <PaginationControls ariaLabel={t('ui.pages.customer.restaurant_catalog_page.restoran_sehifeleme_01a408')} pageIndex={page.pageIndex} pageSize={pageSize} totalCount={page.totalCount} totalPages={page.totalPages} hasNextPage={page.hasNextPage} hasPreviousPage={page.hasPreviousPage} onPageChange={setPageNumber} onPageSizeChange={value => { setPageSize(value); setPageNumber(1) }} /> : null}
       </section>
     </div>
+    <footer>
+      <ButtonLink to={publicPackagesPath} variant="ghost">{t('ui.packageCatalog.forRestaurants')}</ButtonLink>
+    </footer>
     {mapRestaurant ? <RestaurantMapDialog restaurant={mapRestaurant} onClose={() => setMapRestaurant(null)} /> : null}
   </main>
 }

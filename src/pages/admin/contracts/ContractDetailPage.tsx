@@ -3,6 +3,7 @@ import { Ban, CheckCircle2, Download, Eye, FileText, Send, ShieldCheck } from 'l
 import { useEffect, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { ReservationReasonDialog } from '../../../features/reservations/ReservationReasonDialog'
+import { packageAddOnKeys, packageModuleKeys } from '../../../features/packageCatalog/packageCatalog'
 import type { ContractStatus, RestaurantContract, StatusTone, WorkflowAction } from '../../../entities/types'
 import { ecafeApi } from '../../../shared/api/ecafeApi'
 import { normalizeCaughtApiError, type ApiErrorDetail } from '../../../shared/api/httpClient'
@@ -210,6 +211,9 @@ export function ContractDetailPage() {
 
   const isBusy = actionName !== ''
   const availableActions = contract.availableActions ?? []
+  const packageVersion = contract.package
+  const addOns = (Object.keys(packageAddOnKeys) as (keyof typeof packageAddOnKeys)[])
+    .filter(addOn => contract[addOn] === true).map(addOn => i18n.t(packageAddOnKeys[addOn]))
   const approveAction = availableActions.find((action) => action.code === 'approve')
   const genericActions = availableActions.filter((action) => action.code !== 'approve')
   const hasVisibleAction = availableActions.length > 0
@@ -260,6 +264,27 @@ export function ContractDetailPage() {
             <dt>{i18n.t('ui.pages.admin.contracts.contract_detail_page.restoran_c4df56')}</dt>
             <dd>{record?.restaurantName || '-'}</dd>
           </div>
+          {packageVersion !== undefined ? (
+            <div>
+              <dt>{i18n.t('ui.packageCatalog.package')}</dt>
+              <dd>{packageVersion
+                ? i18n.t('ui.packageCatalog.namedVersion', { name: packageVersion.name, version: packageVersion.version })
+                : i18n.t('ui.packageCatalog.legacyContract')}</dd>
+            </div>
+          ) : null}
+          {packageVersion ? (
+            <div>
+              <dt>{i18n.t('ui.packageCatalog.modules')}</dt>
+              <dd>{packageVersion.modules.length ? packageVersion.modules.map(module => i18n.t(packageModuleKeys[module])).join(', ')
+                : i18n.t('ui.packageCatalog.baseOnly')}</dd>
+            </div>
+          ) : null}
+          {typeof contract.floorPlanIncluded === 'boolean' && typeof contract.panoramaAgreed === 'boolean' ? (
+            <div>
+              <dt>{i18n.t('ui.packageCatalog.addOns')}</dt>
+              <dd>{addOns.length ? addOns.join(', ') : i18n.t('ui.packageCatalog.noAddOns')}</dd>
+            </div>
+          ) : null}
           <div>
             <dt>{i18n.t('ui.pages.admin.contracts.contract_detail_page.baslama_tarixi_0b7c63')}</dt>
             <dd>{formatDate(contract.startDate)}</dd>
