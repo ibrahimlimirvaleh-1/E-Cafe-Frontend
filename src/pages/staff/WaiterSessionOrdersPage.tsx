@@ -7,6 +7,7 @@ import { clearPendingOrderIntent, pendingOrderStorageKey, readPendingOrderIntent
 import { buildOrderBody, validateOrderCart } from '../../features/orders/orderCart'
 import { clearWaiterOrderDraft, readWaiterOrderDraft, saveWaiterOrderDraft, waiterOrderDraftKey, type WaiterDraftLine } from '../../features/orders/waiterOrderDraft'
 import { serveWaiterOrder } from '../../features/orders/serveWaiterOrder'
+import { useWaiterOrderReady } from '../../features/orders/useWaiterOrderReady'
 import { OrderCancellationDialog } from '../../features/orders/OrderCancellationDialog'
 import { CancellationRequestDialog } from '../../features/orders/CancellationRequestDialog'
 import { CancellationRequestInfo } from '../../features/orders/CancellationRequestInfo'
@@ -52,12 +53,18 @@ function isPendingCustomerOrder(order: SessionOrderResponse) {
   return order.sourceId === 1 && order.statusId === orderStatusId.pendingWaiterConfirmation && !order.sentToKitchenAt
 }
 
+function waiterOrderStatus(order: SessionOrderResponse, sentAt = order.sentToKitchenAt) {
+  return order.usesWaiterPreparation && order.statusId === orderStatusId.created
+    ? i18n.t('ui.waiterPreparation.awaiting')
+    : orderKitchenLabel(order.statusId, sentAt)
+}
+
 function OrderContents({ order, sentAt }: { order: SessionOrderResponse; sentAt: string | null }) {
   const stages: number[] = [orderStatusId.created, orderStatusId.accepted, orderStatusId.preparing, orderStatusId.ready, orderStatusId.served]
   const position = order.statusId === orderStatusId.closed ? stages.length - 1 : stages.indexOf(order.statusId)
   const labels = ['ui.workspace.sent', 'ui.orderStatus.accepted', 'ui.orderStatus.preparing', 'ui.orderStatus.ready', 'ui.orderStatus.served']
   return <div className="waiter-order-contents">
-    {sentAt && position >= 0 ? <ol className="waiter-order-stages" aria-label={i18n.t('ui.workspace.stages')}>{labels.map((key, index) => <li key={key} className={index < position || order.statusId === orderStatusId.closed ? 'is-past' : index === position ? 'is-current' : ''} aria-current={index === position ? 'step' : undefined}>{index < position ? <Check size={12} aria-hidden="true" /> : null}<span>{i18n.t(key)}</span></li>)}</ol> : null}
+    {!order.usesWaiterPreparation && sentAt && position >= 0 ? <ol className="waiter-order-stages" aria-label={i18n.t('ui.workspace.stages')}>{labels.map((key, index) => <li key={key} className={index < position || order.statusId === orderStatusId.closed ? 'is-past' : index === position ? 'is-current' : ''} aria-current={index === position ? 'step' : undefined}>{index < position ? <Check size={12} aria-hidden="true" /> : null}<span>{i18n.t(key)}</span></li>)}</ol> : null}
     <table className="waiter-order-products"><caption className="visually-hidden">{i18n.t('ui.workspace.products')} #{order.id}</caption><thead><tr><th scope="col">{i18n.t('ui.workspace.products')}</th><th scope="col">{i18n.t('ui.workspace.quantity')}</th><th scope="col" className="waiter-product-unit">{i18n.t('ui.pages.admin.menu_management_page.qiymet_67850f')}</th><th scope="col">{i18n.t('ui.pages.staff.waiter_session_orders_page.mebleg_3d95ed')}</th></tr></thead><tbody>{order.items.map(line => <tr key={line.id}><td><strong>{line.name}</strong><small className="waiter-product-mobile-price">{money(line.unitPrice)}</small>{line.note ? <small>{line.note}</small> : null}</td><td><OrderLineQuantity line={line} /></td><td className="waiter-product-unit">{money(line.unitPrice)}</td><td>{money(line.lineTotal)}</td></tr>)}</tbody></table>
     {order.note ? <p className="waiter-order-card-note">{order.note}</p> : null}
   </div>
@@ -67,8 +74,8 @@ function OrderContents({ order, sentAt }: { order: SessionOrderResponse; sentAt:
 function OrderSummary({ order, timeZone, onClose }: { order: SessionOrderResponse; timeZone?: string; onClose: () => void }) {
   return <div className="waiter-order-summary">
     <div className="waiter-order-summary-heading"><div><span>{i18n.t('ui.pages.staff.waiter_session_orders_page.sifaris_cccd19')}{order.id}</span><h3>{i18n.t('ui.pages.staff.waiter_session_orders_page.sifaris_detali_f143a4')}</h3></div><div><strong>{money(order.subtotal)}</strong><button type="button" aria-label={i18n.t('ui.pages.staff.waiter_session_orders_page.sifaris_detalini_bagla_06f965')} title={i18n.t('ui.pages.staff.waiter_session_orders_page.sifaris_detalini_bagla_06f965')} onClick={onClose}><X size={16} /></button></div></div>
-    <p>{formatReservationDateTime(order.openedAt, timeZone)} · <strong>{orderKitchenLabel(order.statusId, order.sentToKitchenAt)}</strong></p>
-    {order.sentToKitchenAt ? <p>{i18n.t('ui.pages.staff.waiter_session_orders_page.metbexe_gonderilib_80fafd')} {formatReservationDateTime(order.sentToKitchenAt, timeZone)}</p> : null}
+    <p>{formatReservationDateTime(order.openedAt, timeZone)} · <strong>{waiterOrderStatus(order)}</strong></p>
+    {!order.usesWaiterPreparation && order.sentToKitchenAt ? <p>{i18n.t('ui.pages.staff.waiter_session_orders_page.metbexe_gonderilib_80fafd')} {formatReservationDateTime(order.sentToKitchenAt, timeZone)}</p> : null}
     {order.servedAt ? <p>{i18n.t('ui.pages.staff.waiter_session_orders_page.teqdim_edilib_00b1bf')} {formatReservationDateTime(order.servedAt, timeZone)}</p> : null}
     {order.cancelledAt ? <p>{i18n.t('ui.orderCancel.cancelledAt')} {formatReservationDateTime(order.cancelledAt, timeZone)}</p> : null}
     {order.cancellationReason ? <p className="waiter-order-note">{i18n.t('ui.orderCancel.cancelledReason')} {order.cancellationReason}</p> : null}
@@ -79,7 +86,7 @@ function OrderSummary({ order, timeZone, onClose }: { order: SessionOrderRespons
 }
 
 export function WaiterSessionOrdersPage() {
-  const { user, selectProfile } = useAuth()
+  const { user, selectProfile, scopeRevision } = useAuth()
   const { restaurantId = '', sessionId = '' } = useParams()
   const [searchParams] = useSearchParams()
   const parsedSessionId = Number(sessionId)
@@ -106,7 +113,7 @@ export function WaiterSessionOrdersPage() {
     return readyOrderId ? <main className="staff-page" role="status">{i18n.t('ui.pages.staff.waiter_session_orders_page.restoran_konteksti_yuklenir_4dcead')}</main> : <Navigate to="/waiter?view=tables" replace />
   }
 
-  return <SessionOrderWorkspace key={`${user.userId}:${restaurantId}:${parsedSessionId}`} userId={user.userId} restaurantId={restaurantId} sessionId={parsedSessionId} />
+  return <SessionOrderWorkspace key={`${scopeRevision}:${user.userId}:${restaurantId}:${parsedSessionId}`} userId={user.userId} restaurantId={restaurantId} sessionId={parsedSessionId} />
 }
 
 function SessionOrderWorkspace({ userId, restaurantId, sessionId }: { userId: string; restaurantId: string; sessionId: number }) {
@@ -132,6 +139,7 @@ function SessionOrderWorkspace({ userId, restaurantId, sessionId }: { userId: st
   const [ordersRevision, setOrdersRevision] = useState(0)
   const [selectedOrderId, setSelectedOrderId] = useState<number | null>(validRequestedOrderId)
   const [actionNotice, setActionNotice] = useState('')
+  const ready = useWaiterOrderReady(userId, restaurantId, sessionId, () => setOrdersRevision(value => value + 1), setActionNotice)
   const [feedback, setFeedback] = useState(pendingIntent ? 'Əvvəlki sifariş cəhdinin nəticəsi bilinmir. Eyni cəhdi yenidən yoxlayın.' : '')
   const [priceConflict, setPriceConflict] = useState(false)
   const [keyConflict, setKeyConflict] = useState(false)
@@ -203,6 +211,7 @@ function SessionOrderWorkspace({ userId, restaurantId, sessionId }: { userId: st
     (cancel.busy || cancel.intent.visible || Boolean(cancel.intent.uncertainReason))
   const requestBlocksOrder = (orderId: number) => cancellationRequest.intent?.order.id === orderId &&
     (cancellationRequest.busy || cancellationRequest.intent.visible || cancellationRequest.intent.uncertain)
+  const readyBlocksOrder = (orderId: number) => ready.busyId === orderId || ready.checkId === orderId
 
   useEffect(() => {
     if (validRequestedOrderId !== null) setSelectedOrderId(validRequestedOrderId)
@@ -344,7 +353,9 @@ function SessionOrderWorkspace({ userId, restaurantId, sessionId }: { userId: st
   // Cavabı itmiş göndərmə yalnız həmin sifariş ID-si ilə təkrarlanır; yeni sifariş yaradılmır.
   async function sendToKitchen(orderId: number) {
     if (sendInFlightRef.current || sessionUnavailable || session.error || busy || cancellationBlocksSend(orderId) || requestBlocksOrder(orderId)) return
-    const customerApproval = visibleOrders.some((order) => order.id === orderId && isPendingCustomerOrder(order))
+    const order = visibleOrders.find(record => record.id === orderId)
+    if (!order || order.usesWaiterPreparation) return
+    const customerApproval = isPendingCustomerOrder(order)
     sendInFlightRef.current = true
     setSendingOrderId(orderId)
     setDispatchError('')
@@ -381,7 +392,7 @@ function SessionOrderWorkspace({ userId, restaurantId, sessionId }: { userId: st
 
   // Nəticəsi itən təqdimetmə eyni sifarişə təkrarlanır; yeni sifariş və ödəniş yaratmır.
   async function markServed(orderId: number) {
-    if (serveInFlightRef.current || sessionUnavailable || session.error || busy || requestBlocksOrder(orderId)) return
+    if (serveInFlightRef.current || sessionUnavailable || session.error || busy || requestBlocksOrder(orderId) || readyBlocksOrder(orderId)) return
     serveInFlightRef.current = true
     setServingOrderId(orderId)
     setServeError('')
@@ -567,6 +578,11 @@ function SessionOrderWorkspace({ userId, restaurantId, sessionId }: { userId: st
     {billPaymentPending ? <StatusMessage tone="warning" autoHideMs={false}>{i18n.t('ui.pages.staff.waiter_session_orders_page.odenis_gozlemededir_yeni_sifaris_ucun__fe73dd')}</StatusMessage> : null}
     {activeTab === 'new' && session.data && !sessionUnavailable && !bill ? <StatusMessage tone="warning" autoHideMs={false}>{i18n.t('ui.waiter.billUnavailable')}</StatusMessage> : null}
     {actionNotice ? <StatusMessage tone="success" className="staff-action-toast">{actionNotice}</StatusMessage> : null}
+    {ready.error ? <StatusMessage details={ready.details} tone={ready.checkId === null ? 'danger' : 'warning'} autoHideMs={false} dismissible={ready.checkId === null}>
+      {ready.error}
+    </StatusMessage> : null}
+    {ready.checkId !== null ? <Button type="button" variant="secondary" disabled={sessionUnavailable || Boolean(session.error) || ready.busyId !== null}
+      onClick={() => { if (ready.checkId !== null) void ready.run(ready.checkId, true) }}><RefreshCw size={16} aria-hidden="true" />{i18n.t('ui.waiterPreparation.check')}</Button> : null}
     {dispatchError ? <StatusMessage details={dispatchErrorDetails} tone={uncertainOrderId !== null ? 'warning' : 'danger'} autoHideMs={false}>{dispatchError}</StatusMessage> : null}
     {serveError ? <StatusMessage tone={uncertainServedId !== null ? 'warning' : 'danger'} autoHideMs={false}>{serveError}</StatusMessage> : null}
     {cancel.notice && cancel.noticeTone !== 'success' ? <StatusMessage tone="warning" autoHideMs={false}>{cancel.notice}</StatusMessage> : null}
@@ -610,17 +626,27 @@ function SessionOrderWorkspace({ userId, restaurantId, sessionId }: { userId: st
       {orderPage && visibleOrders.length > 0 && filteredOrders.length === 0 ? <p className="waiter-orders-muted">{i18n.t('ui.workspace.noMatches')}</p> : null}
       {filteredOrders.length > 0 ? <div className="waiter-orders-history-list">{filteredOrders.map((record) => {
         const order = displayOrder(record)
-        return <div className={`waiter-order-row${selectedOrderId === order.id ? ' is-selected' : ''}${isPendingCustomerOrder(order) ? ' is-awaiting-approval' : ''}`} key={order.id}>
-          <button type="button" className="waiter-order-row-main" aria-expanded={selectedOrderId === order.id} onClick={() => setSelectedOrderId(selectedOrderId === order.id ? null : order.id)}><ReceiptText size={21} aria-hidden="true" /><span className="waiter-order-history-id"><strong>{i18n.t('ui.pages.staff.waiter_session_orders_page.sifaris_96cfd8')}{order.id}</strong><small>{formatReservationDateTime(order.openedAt, session.data?.timeZone)}</small></span><span className={`waiter-order-card-status status-${order.statusId}`}>{orderKitchenLabel(order.statusId, sentOrderTimes[order.id] || order.sentToKitchenAt)}</span></button>
+        const pendingCustomer = isPendingCustomerOrder(order)
+        const canSendToKitchen = !order.usesWaiterPreparation && (pendingCustomer || order.statusId === orderStatusId.created && !order.sentToKitchenAt)
+        const canMarkReady = order.usesWaiterPreparation && order.canMarkReadyByWaiter && !ready.blocked.has(order.id)
+        const readyBusy = ready.busyId === order.id
+        const readyLocked = readyBlocksOrder(order.id)
+        const orderActionUnavailable = busy || sessionUnavailable || !session.data || Boolean(session.error)
+        return <div className={`waiter-order-row${selectedOrderId === order.id ? ' is-selected' : ''}${pendingCustomer ? ' is-awaiting-approval' : ''}`} key={order.id}>
+          <button type="button" className="waiter-order-row-main" aria-expanded={selectedOrderId === order.id} onClick={() => setSelectedOrderId(selectedOrderId === order.id ? null : order.id)}><ReceiptText size={21} aria-hidden="true" /><span className="waiter-order-history-id"><strong>{i18n.t('ui.pages.staff.waiter_session_orders_page.sifaris_96cfd8')}{order.id}</strong><small>{formatReservationDateTime(order.openedAt, session.data?.timeZone)}</small></span><span className={`waiter-order-card-status status-${order.statusId}`}>{waiterOrderStatus(order, sentOrderTimes[order.id] || order.sentToKitchenAt)}</span></button>
           <OrderContents order={order} sentAt={sentOrderTimes[order.id] || order.sentToKitchenAt} />
           <div className="waiter-order-card-total"><span>{i18n.t('ui.pages.staff.waiter_session_orders_page.mehsul_cemi_82c1ba')}</span><strong>{money(order.subtotal)}</strong></div>
           {order.cancellationRequest ? <CancellationRequestInfo request={order.cancellationRequest} timeZone={session.data?.timeZone} /> : null}
-          {isPendingCustomerOrder(order) || order.statusId === orderStatusId.created && !order.sentToKitchenAt || order.canMarkServed || order.canCancel || order.canForwardCancellationRequest || order.canRequestCancellation || cancel.intent?.uncertainReason && cancel.intent.order.id === order.id || cancellationRequest.intent?.uncertain && cancellationRequest.intent.order.id === order.id ? <div className="waiter-order-row-actions">
-            {order.canCancel || order.canRequestCancellation ? <Button type="button" variant="secondary" disabled={itemCancel.blocked || busy || Boolean(pendingIntent) || sendingOrderId !== null || servingOrderId !== null || sessionUnavailable || Boolean(session.error || orders.error) || cancel.busy || Boolean(cancel.intent) || cancellationRequest.busy || Boolean(cancellationRequest.intent)} onClick={() => itemCancel.open(order)}><Minus size={16} />{i18n.t('ui.itemCancel.action')}</Button> : null}
-            {isPendingCustomerOrder(order) || order.statusId === orderStatusId.created && !order.sentToKitchenAt ? <Button type="button" variant={isPendingCustomerOrder(order) ? 'primary' : 'secondary'} disabled={itemCancel.blocked || busy || sessionUnavailable || !session.data || Boolean(session.error) || sendingOrderId !== null || cancellationBlocksSend(order.id) || requestBlocksOrder(order.id)} onClick={() => void sendToKitchen(order.id)}>{sendingOrderId === order.id ? <LoaderCircle className="waiter-order-dispatch-spinner" size={16} /> : <SendHorizontal size={16} />}{sendingOrderId === order.id ? i18n.t(isPendingCustomerOrder(order) ? 'ui.waiter.approvingAndSending' : 'ui.pages.staff.waiter_session_orders_page.gonderilir_e1bb27') : uncertainOrderId === order.id ? i18n.t('ui.pages.staff.waiter_session_orders_page.eyni_sifarisi_tekrar_gonder_a76b51') : i18n.t(isPendingCustomerOrder(order) ? 'ui.waiter.approveAndSend' : 'ui.pages.staff.waiter_session_orders_page.metbexe_gonder_784c49')}</Button> : null}
-            {order.canMarkServed ? <Button type="button" disabled={itemCancel.blocked || busy || sessionUnavailable || !session.data || Boolean(session.error) || servingOrderId !== null || requestBlocksOrder(order.id)} onClick={() => void markServed(order.id)}>{servingOrderId === order.id ? <LoaderCircle className="waiter-order-dispatch-spinner" size={16} /> : <CircleCheck size={16} />}{servingOrderId === order.id ? i18n.t('ui.pages.staff.waiter_session_orders_page.qeyd_edilir_b735f7') : uncertainServedId === order.id ? i18n.t('ui.waiter.checkServeResult') : i18n.t('ui.waiter.serve')}</Button> : null}
-            {order.canCancel || cancel.intent?.uncertainReason && cancel.intent.order.id === order.id ? <Button type="button" variant="secondary" className="waiter-order-cancel-action" disabled={itemCancel.blocked || busy || Boolean(pendingIntent) || sendingOrderId !== null || servingOrderId !== null || sendInFlightRef.current || serveInFlightRef.current || sessionUnavailable || !session.data || Boolean(session.error) || Boolean(orders.error) || cancel.busy || cancellationRequest.busy || Boolean(cancel.intent?.uncertainReason && cancel.intent.order.id !== order.id)} onClick={() => { if (inFlightRef.current || sendInFlightRef.current || serveInFlightRef.current || pendingIntent) return; cancel.open(order, session.data?.tableName || `Masa-${session.data?.tableNo ?? order.tableId}`) }}><Ban size={16} />{i18n.t('ui.orderCancel.action')}</Button>
-              : order.canForwardCancellationRequest || order.canRequestCancellation || cancellationRequest.intent?.uncertain && cancellationRequest.intent.order.id === order.id ? <Button type="button" variant="secondary" className="waiter-order-cancel-action" disabled={itemCancel.blocked || busy || Boolean(pendingIntent) || sendingOrderId !== null || servingOrderId !== null || sendInFlightRef.current || serveInFlightRef.current || sessionUnavailable || Boolean(session.error) || Boolean(orders.error) || cancel.busy || cancellationRequest.busy} onClick={() => { if (inFlightRef.current || sendInFlightRef.current || serveInFlightRef.current || pendingIntent) return; const uncertain = cancellationRequest.intent?.uncertain && cancellationRequest.intent.order.id === order.id ? cancellationRequest.intent : null; cancellationRequest.open(uncertain?.order ?? order, uncertain?.operation ?? (order.canForwardCancellationRequest ? 'forward' : 'request')) }}><Ban size={16} />{i18n.t(order.canForwardCancellationRequest ? 'ui.cancellationRequest.forward' : 'ui.cancellationRequest.action')}</Button> : null}
+          {canSendToKitchen || canMarkReady || order.canMarkServed || order.canCancel || order.canForwardCancellationRequest || order.canRequestCancellation || cancel.intent?.uncertainReason && cancel.intent.order.id === order.id || cancellationRequest.intent?.uncertain && cancellationRequest.intent.order.id === order.id ? <div className="waiter-order-row-actions">
+            {order.canCancel || order.canRequestCancellation ? <Button type="button" variant="secondary" disabled={readyLocked || itemCancel.blocked || busy || Boolean(pendingIntent) || sendingOrderId !== null || servingOrderId !== null || sessionUnavailable || Boolean(session.error || orders.error) || cancel.busy || Boolean(cancel.intent) || cancellationRequest.busy || Boolean(cancellationRequest.intent)} onClick={() => itemCancel.open(order)}><Minus size={16} />{i18n.t('ui.itemCancel.action')}</Button> : null}
+            {canSendToKitchen ? <Button type="button" variant={pendingCustomer ? 'primary' : 'secondary'} disabled={itemCancel.blocked || orderActionUnavailable || sendingOrderId !== null || cancellationBlocksSend(order.id) || requestBlocksOrder(order.id)} onClick={() => void sendToKitchen(order.id)}>{sendingOrderId === order.id ? <LoaderCircle className="waiter-order-dispatch-spinner" size={16} /> : <SendHorizontal size={16} />}{sendingOrderId === order.id ? i18n.t(pendingCustomer ? 'ui.waiter.approvingAndSending' : 'ui.pages.staff.waiter_session_orders_page.gonderilir_e1bb27') : uncertainOrderId === order.id ? i18n.t('ui.pages.staff.waiter_session_orders_page.eyni_sifarisi_tekrar_gonder_a76b51') : i18n.t(pendingCustomer ? 'ui.waiter.approveAndSend' : 'ui.pages.staff.waiter_session_orders_page.metbexe_gonder_784c49')}</Button> : null}
+            {canMarkReady ? <Button type="button" disabled={orderActionUnavailable || Boolean(orders.error) || orders.isRefreshing || ready.busyId !== null || ready.checkId !== null || cancellationBlocksSend(order.id) || requestBlocksOrder(order.id)} onClick={() => void ready.run(order.id)}>
+              {readyBusy ? <LoaderCircle className="waiter-order-dispatch-spinner" size={16} aria-hidden="true" /> : <CircleCheck size={16} aria-hidden="true" />}
+              {i18n.t(readyBusy ? 'ui.waiterPreparation.marking' : pendingCustomer ? 'ui.waiterPreparation.approveAndMark' : 'ui.waiterPreparation.mark')}
+            </Button> : null}
+            {order.canMarkServed ? <Button type="button" disabled={readyLocked || itemCancel.blocked || orderActionUnavailable || servingOrderId !== null || requestBlocksOrder(order.id)} onClick={() => void markServed(order.id)}>{servingOrderId === order.id ? <LoaderCircle className="waiter-order-dispatch-spinner" size={16} /> : <CircleCheck size={16} />}{servingOrderId === order.id ? i18n.t('ui.pages.staff.waiter_session_orders_page.qeyd_edilir_b735f7') : uncertainServedId === order.id ? i18n.t('ui.waiter.checkServeResult') : i18n.t('ui.waiter.serve')}</Button> : null}
+            {order.canCancel || cancel.intent?.uncertainReason && cancel.intent.order.id === order.id ? <Button type="button" variant="secondary" className="waiter-order-cancel-action" disabled={readyLocked || itemCancel.blocked || busy || Boolean(pendingIntent) || sendingOrderId !== null || servingOrderId !== null || sendInFlightRef.current || serveInFlightRef.current || sessionUnavailable || !session.data || Boolean(session.error) || Boolean(orders.error) || cancel.busy || cancellationRequest.busy || Boolean(cancel.intent?.uncertainReason && cancel.intent.order.id !== order.id)} onClick={() => { if (inFlightRef.current || sendInFlightRef.current || serveInFlightRef.current || pendingIntent || readyLocked) return; cancel.open(order, session.data?.tableName || `Masa-${session.data?.tableNo ?? order.tableId}`) }}><Ban size={16} />{i18n.t('ui.orderCancel.action')}</Button>
+              : order.canForwardCancellationRequest || order.canRequestCancellation || cancellationRequest.intent?.uncertain && cancellationRequest.intent.order.id === order.id ? <Button type="button" variant="secondary" className="waiter-order-cancel-action" disabled={readyLocked || itemCancel.blocked || busy || Boolean(pendingIntent) || sendingOrderId !== null || servingOrderId !== null || sendInFlightRef.current || serveInFlightRef.current || sessionUnavailable || Boolean(session.error) || Boolean(orders.error) || cancel.busy || cancellationRequest.busy} onClick={() => { if (inFlightRef.current || sendInFlightRef.current || serveInFlightRef.current || pendingIntent || readyLocked) return; const uncertain = cancellationRequest.intent?.uncertain && cancellationRequest.intent.order.id === order.id ? cancellationRequest.intent : null; cancellationRequest.open(uncertain?.order ?? order, uncertain?.operation ?? (order.canForwardCancellationRequest ? 'forward' : 'request')) }}><Ban size={16} />{i18n.t(order.canForwardCancellationRequest ? 'ui.cancellationRequest.forward' : 'ui.cancellationRequest.action')}</Button> : null}
           </div> : null}
         </div>
       })}</div> : null}

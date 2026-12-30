@@ -1,5 +1,5 @@
 import { matchPath, NavLink, Outlet, useLocation } from 'react-router-dom'
-import { Boxes, ChevronDown, ChevronLeft, ChevronRight, Languages, LayoutDashboard, MailWarning, Megaphone, Menu, MessageSquare, Paintbrush, X } from 'lucide-react'
+import { Boxes, ChevronDown, ChevronLeft, ChevronRight, Languages, LayoutDashboard, MailWarning, Megaphone, Menu, MessageSquare, Package, Paintbrush, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { adminModules, localizeAdminModule } from '../../entities/mockData'
 import { useAuth } from '../auth/AuthContext'
@@ -16,6 +16,7 @@ import { managerReviewAccess, moderationReviewAccess } from '../../features/rest
 import { getUserFromToken } from '../auth/jwt'
 import { getAccessToken } from '../auth/tokenStorage'
 import { managerFeedbackAccess, platformFeedbackAccess } from '../../features/customerFeedback/feedbackAccess'
+import { adminPackagesPath } from '../../features/packageCatalog/packageCatalog'
 
 const outboxAdminModule = {
   permissionKey: 'audit-logs',
@@ -188,6 +189,7 @@ export function AdminShell() {
               </div>
             </div>
           })}
+          {isPlatformAdmin ? <NavLink to={adminPackagesPath} {...navLabel(t('ui.packageCatalog.title'))}><Package size={18} aria-hidden="true" /><span className="admin-nav-label">{t('ui.packageCatalog.title')}</span></NavLink> : null}
           {isPlatformAdmin ? <NavLink to="/admin/localization" {...navLabel(t('ui.localization.title'))}><Languages size={18} aria-hidden="true" /><span className="admin-nav-label">{t('ui.localization.title')}</span></NavLink> : null}
           {isProfileVerified && moderationReviewAccess(user, getUserFromToken(getAccessToken())?.roleId) ? <NavLink to="/admin/restaurant-reviews" {...navLabel(t('ui.restaurantReviews.moderation'))}><MessageSquare size={18} aria-hidden="true" /><span className="admin-nav-label">{t('ui.restaurantReviews.moderation')}</span></NavLink> : null}
           {isProfileVerified && user?.restaurantId && managerReviewAccess(user, Number(user.restaurantId)) ? <NavLink to={`/restaurants/${user.restaurantId}#restaurant-reviews`} {...navLabel(t('ui.restaurantReviews.manage'))}><MessageSquare size={18} aria-hidden="true" /><span className="admin-nav-label">{t('ui.restaurantReviews.manage')}</span></NavLink> : null}

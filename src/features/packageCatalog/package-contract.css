@@ -1,0 +1,86 @@
+.package-contract-summary {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--surface-low);
+}
+
+.package-contract-summary h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 1rem;
+  letter-spacing: 0;
+}
+
+.package-contract-summary h2 svg {
+  flex: none;
+  color: var(--secondary);
+}
+
+.package-contract-summary__facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 168px), 1fr));
+  gap: 12px 20px;
+  margin: 0;
+}
+
+.package-contract-summary__facts > div {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.package-contract-summary__facts dt,
+.package-contract-summary__facts small {
+  color: var(--on-surface-variant);
+  font-size: .8125rem;
+}
+
+.package-contract-add-ons {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 0 0;
+  border: 0;
+}
+
+.package-contract-add-ons legend { padding: 0; font-weight: 600; }
+
+.package-contract-add-ons label {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 10px;
+}
+
+.package-contract-add-ons input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--primary);
+}
+
+.package-contract-version-preview {
+  display: block;
+  color: var(--on-surface-variant);
+  overflow-wrap: anywhere;
+}
+
+.package-contract-summary__facts dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.package-contract-summary__facts small {
+  display: block;
+  margin-top: 4px;
+  font-weight: 400;
+}

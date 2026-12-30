@@ -109,7 +109,7 @@ type ContractRecordQuery = {
   statusId?: string
 }
 
-type CreateContractRequest = {
+type UpdateContractRequest = {
   startDate: string
   endDate?: string | null
   amount: number
@@ -119,7 +119,11 @@ type CreateContractRequest = {
   paymentPolicyId: number
 }
 
-type UpdateContractRequest = CreateContractRequest
+type CreateContractRequest = UpdateContractRequest & {
+  packageVersionId: number
+  floorPlanIncluded?: boolean
+  panoramaAgreed?: boolean
+}
 
 type ApproveContractRequest = {
   hasAcceptedContractTerms: boolean
@@ -426,6 +430,8 @@ export type SessionOrderResponse = {
   openedAt: string
   sentToKitchenAt: string | null
   servedAt: string | null
+  usesWaiterPreparation: boolean
+  canMarkReadyByWaiter: boolean
   canMarkServed: boolean
   canCancel: boolean
   canRequestCancellation: boolean
@@ -587,6 +593,8 @@ function mapSessionOrder(record: AnyRecord): SessionOrderResponse {
     openedAt: str(record.openedAt),
     sentToKitchenAt: record.sentToKitchenAt == null ? null : str(record.sentToKitchenAt),
     servedAt: record.servedAt == null ? null : str(record.servedAt),
+    usesWaiterPreparation: record.usesWaiterPreparation === true,
+    canMarkReadyByWaiter: record.canMarkReadyByWaiter === true,
     canMarkServed: bool(record.canMarkServed),
     canCancel: bool(record.canCancel),
     canRequestCancellation: bool(record.canRequestCancellation),
@@ -2649,8 +2657,8 @@ export const ecafeApi = {
       const result = await httpClient<unknown>(`${endpoints.tableSessions.orders(restaurantId, sessionId)}?${query}`)
       return asPaginated(result.data, mapSessionOrder)
     },
-    getOrder: async (restaurantId: string, sessionId: number, orderId: number) => {
-      const result = await httpClient<unknown>(endpoints.tableSessions.orderDetail(restaurantId, sessionId, orderId))
+    getOrder: async (restaurantId: string, sessionId: number, orderId: number, signal?: AbortSignal) => {
+      const result = await httpClient<unknown>(endpoints.tableSessions.orderDetail(restaurantId, sessionId, orderId), signal ? { signal, cache: 'no-store', skipAuthRefresh: true, sessionEffects: 'none' } : undefined)
       return mapSessionOrder(result.data as AnyRecord)
     },
     createOrder: async (restaurantId: string, sessionId: number, key: string, payload: string) => {
@@ -2664,6 +2672,12 @@ export const ecafeApi = {
     sendOrderToKitchen: async (restaurantId: string, sessionId: number, orderId: number) => {
       const result = await httpClient<unknown>(endpoints.tableSessions.sendOrderToKitchen(restaurantId, sessionId, orderId), {
         method: 'POST',
+      })
+      return mapSessionOrder(result.data as AnyRecord)
+    },
+    markOrderReady: async (restaurantId: string, sessionId: number, orderId: number, signal: AbortSignal) => {
+      const result = await httpClient<unknown>(endpoints.tableSessions.markOrderReady(restaurantId, sessionId, orderId), {
+        method: 'POST', signal, skipAuthRefresh: true, sessionEffects: 'none',
       })
       return mapSessionOrder(result.data as AnyRecord)
     },
