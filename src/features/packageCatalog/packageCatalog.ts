@@ -1,7 +1,8 @@
 import type { PackageModule } from './PackageModule'
 
 export const adminPackagesPath = '/admin/packages'
-export const publicPackagesPath = '/restoranlar-ucun/paketler'
+export const restaurantSalesPath = '/restoranlar-ucun'
+export const publicPackagesPath = `${restaurantSalesPath}/paketler`
 
 export const packageModules = ['orders', 'kitchen', 'reports'] as const satisfies readonly PackageModule[]
 export const baseFeatureKeys = [

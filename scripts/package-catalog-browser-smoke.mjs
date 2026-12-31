@@ -10,6 +10,7 @@ const origin = 'http://127.0.0.1:59989'
 const dist = path.resolve('dist')
 const output = path.resolve(process.env.PACKAGE_CATALOG_PROOF || 'node_modules/.tmp/package-catalog-proof')
 const csp = fs.readFileSync('nginx.prod.conf', 'utf8').match(/add_header Content-Security-Policy "([^"]+)" always;/)?.[1]
+const salesRoute = '/restoranlar-ucun'
 const catalogRoute = '/restoranlar-ucun/paketler'
 const apiAdmin = '/api/v1/admin/packages'
 const apiPublic = '/api/v1/public/packages'
@@ -18,6 +19,7 @@ const version = (id, number, modules, monthlyPrice = 49.25) => ({ id, version: n
 const translations = Object.fromEntries(['az', 'en', 'ru'].map(language => [language, JSON.parse(fs.readFileSync(`src/shared/i18n/catalog/${language}.json`, 'utf8'))]))
 let checks = 0
 const screenshots = []
+const qrScreenshots = []
 const check = (value, message) => { assert.ok(value, message); checks++ }
 const same = (actual, expected, message) => { assert.deepEqual(actual, expected, message); checks++ }
 fs.mkdirSync(output, { recursive: true })
@@ -43,7 +45,7 @@ function defer() {
   return { promise, resolve }
 }
 
-async function setup({ role = 0, width = 1440, language = 'en', theme = 'light' } = {}) {
+async function setup({ role = 0, width = 1440, language = 'en', theme = 'light', siteOrigin = origin } = {}) {
   const fixture = panoramaFixture(role, language)
   const state = { packages: initialPackages(), requests: [], errors: [], contracts: [], publicResponse: null }
   const context = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 960 }, hasTouch: width < 600, colorScheme: theme })
@@ -60,7 +62,7 @@ async function setup({ role = 0, width = 1440, language = 'en', theme = 'light' 
   }))
   await page.route('**/*', async route => {
     const request = route.request(), url = new URL(request.url()), method = request.method()
-    if (url.origin !== origin) return route.abort()
+    if (url.origin !== siteOrigin) return route.abort()
     const pathname = url.pathname
     const body = request.postData() || ''
     const payload = body ? JSON.parse(body) : null
@@ -174,7 +176,7 @@ async function setup({ role = 0, width = 1440, language = 'en', theme = 'light' 
   })
   return {
     page, state, t: key => translations[language][`ui.packageCatalog.${key}`],
-    open: route => page.goto(origin + route),
+    open: route => page.goto(siteOrigin + route),
     close: async () => { same(state.errors, [], 'No browser exceptions'); await context.close() },
   }
 }
@@ -192,6 +194,51 @@ const pkgButton = (page, name) => page.getByRole('button', { name, exact: true }
 const contractFields = page => page.locator('.contract-form-page form')
 
 try {
+  for (const [width, language, theme, siteOrigin] of [
+    [320, 'az', 'light', origin], [390, 'az', 'light', origin], [390, 'ru', 'dark', origin],
+    [930, 'en', 'light', origin], [931, 'ru', 'light', 'https://restaurants-preview.example.test'],
+    [1280, 'az', 'light', 'https://2-28-52-34.sslip.io'], [1440, 'en', 'dark', origin],
+  ]) {
+    const { page, state, open, close } = await setup({ width, language, theme, siteOrigin })
+    const copy = key => translations[language][`ui.restaurantSales.${key}`]
+    await open(salesRoute + '?source=fixture#preview')
+    await page.getByRole('heading', { name: copy('title'), exact: true }).waitFor()
+    const sales = page.locator('.restaurant-sales')
+    const cta = sales.getByRole('link', { name: copy('browsePackages'), exact: true })
+    const expectedUrl = new URL(await cta.getAttribute('href'), page.url()).href
+    same(expectedUrl, siteOrigin + catalogRoute, 'The CTA stays on this deployment and uses the canonical catalog path')
+    await sales.locator('.restaurant-sales__photo').evaluate(image => image.decode())
+    const qr = sales.getByRole('img', { name: copy('qrLabel'), exact: true, includeHidden: true })
+    same(await qr.isVisible(), width > 930, 'QR is shown next to the action only on larger screens')
+    if (width > 930) {
+      const buttonBounds = await cta.boundingBox()
+      const scan = sales.locator('.restaurant-sales__scan')
+      const scanBounds = await scan.boundingBox()
+      check(scanBounds.x >= buttonBounds.x + buttonBounds.width && scanBounds.y < buttonBounds.y + buttonBounds.height
+        && scanBounds.y + scanBounds.height > buttonBounds.y, 'The QR card and the CTA occupy the same row')
+      await scan.locator('img').evaluate(image => image.decode())
+      const filename = `sales-qr-${language}-${width}.png`
+      await scan.locator('.restaurant-sales__qr').screenshot({ path: path.join(output, filename), scale: 'css' })
+      qrScreenshots.push({ filename, url: expectedUrl })
+    }
+    if (width <= 700) {
+      const actions = await sales.locator('.restaurant-sales__actions').boundingBox()
+      const button = await cta.boundingBox()
+      check(Math.abs(button.width - actions.width) < 1 && button.height >= 44, 'Mobile tap target uses the full action width')
+    }
+    await assertWidth(page)
+    same(await cta.locator('svg').count(), 1, 'A familiar arrow marks the catalog action')
+    await sales.locator('.restaurant-sales__back').focus()
+    await page.keyboard.press('Tab')
+    check(await cta.evaluate(link => link === document.activeElement && link.matches(':focus-visible')), 'Keyboard can reach the visible catalog action')
+    await screenshot(page, `sales-${language}-${theme}-${width}.png`)
+    await page.keyboard.press('Enter')
+    await page.waitForURL(expectedUrl)
+    await page.getByRole('heading', { name: 'Terrace', exact: true }).waitFor()
+    check(state.requests.some(item => item.pathname === apiPublic && !item.headers.authorization), 'The destination is the public package catalog')
+    await close()
+  }
+  fs.writeFileSync(path.join(output, 'sales-qr-targets.json'), JSON.stringify(qrScreenshots, null, 2))
   for (const [width, language, theme] of [[320, 'az', 'light'], [390, 'az', 'light'], [390, 'ru', 'dark'], [1440, 'en', 'light']]) {
     const { page, state, t, open, close } = await setup({ width, language, theme })
     await open(catalogRoute)
@@ -231,8 +278,11 @@ try {
     await page.getByText(t('noPublished'), { exact: true }).waitFor()
     same(await page.locator('.public-packages__offer').count(), 0, 'Empty/error shows no fake packages')
     await open('/')
-    await page.getByRole('link', { name: t('forRestaurants') }).click()
-    check(page.url().endsWith(catalogRoute), 'Guest catalog offers a real public route')
+    await page.getByRole('link', { name: translations.en['ui.restaurantSales.forRestaurants'], exact: true }).click()
+    await page.waitForURL(origin + salesRoute)
+    await page.getByRole('link', { name: translations.en['ui.restaurantSales.browsePackages'], exact: true }).click()
+    await page.waitForURL(origin + catalogRoute)
+    check(page.url().endsWith(catalogRoute), 'Guests reach the original catalog from the new public entrance')
     await close()
   }
 
