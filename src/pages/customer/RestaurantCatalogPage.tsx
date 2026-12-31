@@ -15,7 +15,7 @@ import { useCatalogRead } from '../../features/restaurantCatalog/useCatalogRead'
 import { useAuth } from '../../shared/auth/AuthContext'
 import { createRestaurantMapEmbedUrl } from '../../shared/config/mapConfig'
 import { PageHeader } from '../../shared/ui/PageHeader'
-import { publicPackagesPath } from '../../features/packageCatalog/packageCatalog'
+import { restaurantSalesPath } from '../../features/packageCatalog/packageCatalog'
 import { ButtonLink } from '../../shared/ui/Button'
 import { PaginationControls } from '../../shared/ui/PaginationControls'
 import { SafeImage } from '../../shared/ui/SafeImage'
@@ -146,7 +146,7 @@ export function RestaurantCatalogPage() {
       </section>
     </div>
     <footer>
-      <ButtonLink to={publicPackagesPath} variant="ghost">{t('ui.packageCatalog.forRestaurants')}</ButtonLink>
+      <ButtonLink to={restaurantSalesPath} variant="ghost">{t('ui.restaurantSales.forRestaurants')}</ButtonLink>
     </footer>
     {mapRestaurant ? <RestaurantMapDialog restaurant={mapRestaurant} onClose={() => setMapRestaurant(null)} /> : null}
   </main>
