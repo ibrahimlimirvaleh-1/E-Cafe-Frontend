@@ -86,6 +86,158 @@ async function reduce(f, page = f.page) { await section(page).getByRole('button'
 async function capture(f, name) { await f.page.evaluate(() => scrollTo(0, 0)); await f.page.screenshot({ path: path.join(shots, name + '.png'), fullPage: true }); screenshots++; check(await f.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, 'No page overflow'); check(await section(f.page).evaluate(e => e.scrollWidth <= e.clientWidth + 1), true, 'No selection overflow') }
 try {
   {
+    const f = await fixture({ mode: 'edit', additions: true })
+    try {
+      const within = section(f.page)
+      const archive = within.locator('[data-selection-draft-archive]')
+      const row = id => archive.locator(`[data-item-id="${id}"]`)
+      const pointer = () => f.page.evaluate(() => localStorage.getItem('ecafe.selection.v1:42:1:208'))
+      const body = () => f.page.evaluate(() => JSON.parse(sessionStorage.getItem('ecafe.selection.v1:42:1:208:synthetic-selection-42')))
+      const saved = structuredClone(f.state.selection.items)
+      const existingNote = 'Draft update to the existing item'
+      const newNote = 'Draft note for the new item'
+      await loaded(f); await edit(f); await reduce(f)
+      await within.locator('[data-item-id="1"] textarea').fill(existingNote)
+      await within.locator('[data-product-id="3"] button').click()
+      await within.locator('[data-item-id="3"] textarea').fill(newNote)
+      await within.locator('[data-item-id="3"] .selection-quantity button').last().click()
+      f.state.putError = 409; f.state.putCode = 5213; f.state.readError = 503
+      await within.getByRole('button', { name: f.t('save'), exact: true }).click()
+      await within.getByRole('button', { name: f.t('check'), exact: true }).waitFor()
+      const original = writes(f)[0].body
+      await f.page.reload()
+      const refresh = f.page.getByRole('button', { name: f.t('refresh'), exact: true })
+      await refresh.waitFor()
+      check(await pointer(), original.requestId)
+      check(await body(), original)
+
+      f.state.readError = 0
+      Object.assign(f.state.selection, { mode: 'readOnly', canCreateSelection: false, readOnlyReasonCode: 'PackageModuleUnavailable' })
+      const second = await f.secondPage(); await loaded(f, second)
+      await section(second).getByRole('button', { name: f.t('check'), exact: true }).waitFor()
+      check(await pointer(), original.requestId, 'A tab without the body cannot discard the shared request')
+      check(await section(second).locator('[data-selection-draft-archive]').count(), 0)
+
+      await f.page.evaluate(() => {
+        const original = Storage.prototype.setItem
+        window.restoreArchiveWrite = () => { Storage.prototype.setItem = original }
+        Storage.prototype.setItem = function (key, value) {
+          if (this === sessionStorage && key.startsWith('ecafe.selection.archive.v1:')) throw new DOMException('Fixture quota', 'QuotaExceededError')
+          return original.call(this, key, value)
+        }
+      })
+      await refresh.click()
+      await within.getByText(f.t('readonlyHint'), { exact: true }).waitFor()
+      const checkResult = within.getByRole('button', { name: f.t('check'), exact: true })
+      await checkResult.waitFor()
+      check(await pointer(), original.requestId, 'Archive failure keeps the recovery pointer')
+      check(await body(), original, 'Archive failure keeps the exact submitted body')
+      check(await archive.count(), 0)
+      check(await within.getByRole('button', { name: f.t('retry'), exact: true }).count(), 0)
+      await f.page.evaluate(() => window.restoreArchiveWrite())
+      await checkResult.click()
+      await archive.waitFor()
+      check(await archive.getByText(newNote, { exact: false }).count(), 1, 'The submitted draft is archived even after reload')
+      check(await row(1).textContent().then(s => s.includes('Latte × 2') && s.includes(existingNote)), true)
+      check(await row(3).textContent().then(s => s.includes('#3 × 2') && s.includes(newNote)), true)
+      check(await archive.locator('button, input, textarea').count(), 0)
+      check(await within.locator('.selection-layout').getByText(existingNote).count(), 0, 'Confirmed selection is separate from the archive')
+      check(await pointer(), null)
+      check(await body(), null)
+      await f.page.reload(); await archive.waitFor()
+      check(await archive.getByText(newNote, { exact: false }).count(), 1)
+      check(await section(second).locator('[data-selection-draft-archive]').count(), 0)
+      await within.getByRole('button', { name: f.t('history'), exact: true }).click()
+      await within.locator('.selection-history').waitFor()
+      check(f.state.selection.items, saved)
+      check(writes(f).length, 1)
+    } finally { await f.close() }
+  }
+  {
+    const f = await fixture()
+    try {
+      await loaded(f); await edit(f); await reduce(f)
+      const within = section(f.page)
+      const checkResult = within.getByRole('button', { name: f.t('check'), exact: true })
+      const retry = within.getByRole('button', { name: f.t('retry'), exact: true })
+      const pointer = () => f.page.evaluate(() => localStorage.getItem('ecafe.selection.v1:42:1:208'))
+      const receiptLookup = () => f.page.waitForResponse(r => r.status() === 404 && r.url().includes('/preselection/requests/'))
+      f.state.putError = 409; f.state.putCode = 5213; f.state.readError = 503
+      const firstRefresh = f.page.waitForResponse(r => r.status() === 503 && r.url().endsWith('/preselection'))
+      await within.getByRole('button', { name: f.t('save'), exact: true }).click()
+      await firstRefresh; await checkResult.waitFor()
+      const original = writes(f)[0].body
+      let lookup = receiptLookup()
+      await checkResult.click(); await lookup; await checkResult.waitFor()
+      check(await retry.count(), 0, 'A failed current read cannot undo a known package rejection')
+      check(await pointer(), original.requestId)
+      check(writes(f).length, 1, 'Checking the receipt never sends another PUT')
+      await within.getByRole('button', { name: f.t('history'), exact: true }).click()
+      await within.locator('.selection-history').waitFor()
+
+      await f.page.reload()
+      const refresh = f.page.getByRole('button', { name: f.t('refresh'), exact: true })
+      await refresh.waitFor()
+      lookup = receiptLookup()
+      await refresh.click(); await lookup; await refresh.waitFor()
+      check(await retry.count(), 0, 'The write stays blocked across reload')
+      check(await pointer(), original.requestId)
+      f.state.readError = 0; f.state.putError = 0
+      await refresh.click(); await retry.waitFor()
+      check(writes(f).length, 1, 'Restored rights do not automatically replay the intent')
+
+      f.state.readError = 503
+      const deniedRefresh = f.page.waitForResponse(r => r.status() === 503 && r.url().endsWith('/preselection'))
+      await retry.click(); await deniedRefresh; await checkResult.waitFor()
+      check(await retry.count(), 0, 'A retry click revalidates a formerly restored permission')
+      check(writes(f).length, 1)
+      f.state.readError = 0
+      await checkResult.click(); await retry.waitFor()
+      await retry.click(); await within.getByText(f.t('success'), { exact: true }).waitFor()
+      check(writes(f).length, 2)
+      check(writes(f)[1].body, original, 'Only an explicit, revalidated retry sends the original UUID and body')
+      check(await pointer(), null)
+    } finally { await f.close() }
+  }
+  {
+    const f = await fixture({ mode: 'edit', additions: true })
+    try {
+      await loaded(f); await edit(f)
+      const within = section(f.page)
+      await within.locator('[data-product-id="3"] button').click()
+      await within.locator('[data-item-id="3"] textarea').fill('Keep the original draft')
+      f.state.putError = 409; f.state.putCode = 'PackageModuleUnavailable'; f.state.readError = 503
+      await within.getByRole('button', { name: f.t('save'), exact: true }).click()
+      const checkResult = within.getByRole('button', { name: f.t('check'), exact: true })
+      await checkResult.waitFor()
+      f.state.readError = 0; f.state.putError = 0; f.state.selection.revision++
+      await checkResult.click()
+      await within.locator('.selection-comparison').getByText('Keep the original draft', { exact: false }).waitFor()
+      check(await within.getByRole('button', { name: f.t('retry'), exact: true }).count(), 0)
+      check(writes(f).length, 1, 'Restored rights with a newer revision require explicit conflict review')
+    } finally { await f.close() }
+  }
+  {
+    const f = await fixture({ mode: 'edit', additions: true }); await loaded(f); await edit(f)
+    await f.page.setViewportSize({ width: 390, height: 844 })
+    await section(f.page).locator('[data-product-id="3"] button').click()
+    await section(f.page).locator('[data-item-id="3"] textarea').fill('Unsaved package draft')
+    const saved = structuredClone(f.state.selection.items)
+    Object.assign(f.state.selection, { mode: 'readOnly', canCreateSelection: false, readOnlyReasonCode: 'PackageModuleUnavailable' })
+    f.state.putError = 409; f.state.putCode = 'PackageModuleUnavailable'
+    await section(f.page).getByRole('button', { name: f.t('save'), exact: true }).click()
+    await section(f.page).getByText(f.t('readonlyHint'), { exact: true }).waitFor()
+    check(await section(f.page).getByRole('button', { name: f.t('edit'), exact: true }).count(), 0)
+    check(await section(f.page).locator('[data-product-id]').count(), 0)
+    check(await section(f.page).getByText('Latte', { exact: false }).count() > 0, true)
+    check(await section(f.page).getByText('Unsaved package draft', { exact: false }).count(), 1)
+    check(f.state.selection.items, saved)
+    check(writes(f).length, 1)
+    await section(f.page).getByRole('button', { name: f.t('history'), exact: true }).click()
+    await section(f.page).getByText('Latte', { exact: false }).first().waitFor()
+    await f.close()
+  }
+  {
     const f = await fixture({ mode: 'edit', additions: true }); await loaded(f); await edit(f)
     await section(f.page).locator('[data-product-id="3"] button').click()
     const added = section(f.page).locator('[data-item-id="3"]'); await added.locator('textarea').fill('New <script>plain</script>')
@@ -122,7 +274,7 @@ try {
       check(await section(f.page).locator('.selection-history-heading').first().evaluate(e => { const [a,b]=[...e.children].map(x=>x.getBoundingClientRect()); return a.right + 6 <= b.left || a.bottom + 3 <= b.top || b.bottom + 3 <= a.top }), true, 'Version and date have a real gap, or wrap to separate lines')
       await capture(f, `history-${language}-${width}-${theme}`)
     }
-    await section(f.page).getByRole('button', { name: '2', exact: true }).click(); await f.page.waitForFunction(() => document.querySelector('.selection-history strong')?.textContent.includes('1'))
+    await section(f.page).getByRole('button', { name: catalogs[language]['ui.shared.ui.pagination_controls.novbeti_sehife_b7c4a2'], exact: true }).click(); await f.page.waitForFunction(() => document.querySelector('.selection-history strong')?.textContent.includes('1'))
     check(f.state.requests.some(r => r.query.includes('pageIndex=2')), true)
     await f.close()
   }

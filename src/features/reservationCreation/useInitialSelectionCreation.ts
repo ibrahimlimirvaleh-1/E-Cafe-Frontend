@@ -64,7 +64,7 @@ export function useInitialSelectionCreation(scope: InitialSelectionScope, onSave
         const notApplied = await recover(body.preselectionRequestId, signal, current)
         if (!current() || !notApplied) return
         clearInitialIntent(scope, body.preselectionRequestId); setPhase('idle'); setRetryBody(null)
-        setErrorKey(['PreselectionDisabled', '5139', 'PreselectionFlowNotReady', '5138'].includes(String(e.code)) ? 'disabled' : 'reviewRequired'); callbacks.current.onRejected()
+        setErrorKey(['PreselectionDisabled', '5139', 'PreselectionFlowNotReady', '5138', 'PackageModuleUnavailable', '5213'].includes(String(e.code)) ? 'disabled' : 'reviewRequired'); callbacks.current.onRejected()
       } else setErrorKey('unknown')
     }
   }

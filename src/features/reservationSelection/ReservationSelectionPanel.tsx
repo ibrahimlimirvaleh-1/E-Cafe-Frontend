@@ -57,7 +57,16 @@ function SelectionPanel({ scope, viewer, depositAmount }: ReservationSelectionPa
       {state.phase === 'unknown' && !state.busy ? <StatusMessage tone="warning" autoHideMs={false} dismissible={false}>{tr('unknown')}<div className="selection-actions"><Button type="button" variant="secondary" onClick={state.refresh}><RefreshCw size={16} />{tr('check')}</Button>{state.retry ? <Button type="button" onClick={state.retrySame}>{tr('retry')}</Button> : null}</div></StatusMessage> : null}
       {state.error && state.phase !== 'unknown' && state.phase !== 'conflict' ? <StatusMessage tone="danger" autoHideMs={false} dismissible={false}><p>{state.error}</p><Button type="button" variant="secondary" onClick={state.refresh} disabled={state.busy}>{tr('refresh')}</Button></StatusMessage> : null}
       {state.notice ? <p role="status" className="selection-hint"><Check size={16} />{state.notice}</p> : null}
-      {state.archived ? <section><h3>{tr('archivedDraft')}</h3><SelectionRows lines={state.archived} />{state.archivedNew.map(line => <p key={line.itemId}>#{line.itemId} × {line.quantity} · {line.note || tr('noNote')}</p>)}</section> : null}
+      {state.archived || state.archivedSubmission ? <section aria-label={tr('archivedDraft')}>
+        <h3>{tr('archivedDraft')}</h3>
+        {state.archived ? <><SelectionRows lines={state.archived} />{state.archivedNew.map(line => <p key={line.itemId}>#{line.itemId} × {line.quantity} · {line.note || tr('noNote')}</p>)}</> : null}
+        {state.archivedSubmission ? <div className="selection-lines" data-selection-draft-archive>
+          {state.archivedSubmission.length ? state.archivedSubmission.map(line => <article className="selection-line" key={line.itemId} data-item-id={line.itemId}>
+            <strong>{s.items.find(item => item.itemId === line.itemId)?.name || `#${line.itemId}`} × {line.quantity}</strong>
+            <p className="selection-note"><span>{tr('note')}</span>{line.note || tr('noNote')}</p>
+          </article>) : <p className="selection-hint">{tr('empty')}</p>}
+        </div> : null}
+      </section> : null}
     </>}
   </section>
 }

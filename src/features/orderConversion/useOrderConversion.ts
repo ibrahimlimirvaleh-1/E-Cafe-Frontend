@@ -12,7 +12,8 @@ import type { ArrivalConsent } from '../arrivalOffer/types/ArrivalConsent'
 const denied = (e: unknown) => e instanceof ApiError && [401, 403].includes(e.statusCode)
 const missing = (e: unknown) => e instanceof ApiError && e.statusCode === 404
 const changed = (e: unknown) => e instanceof ApiError && ['ConversionConsentChanged', '5157'].includes(String(e.code))
-export function useOrderConversion(scope: ConversionScope, viewer: 'customer' | 'restaurant' | 'waiter', expectedSessionId?: number | null) {
+const packageUnavailable = 'PackageModuleUnavailable'
+export function useOrderConversion(scope: ConversionScope, viewer: 'customer' | 'restaurant' | 'waiter', expectedSessionId?: number | null, canCreateOrders?: boolean) {
   const auth = useAuth(), epoch = auth.scopeRevision.split(':')[0]
   const [context, setContext] = useState<ConversionContext | null>(null), contextRef = useRef(context); contextRef.current = context
   const [review, setReview] = useState<ArrivalConsent | null>(null)
@@ -56,11 +57,14 @@ export function useOrderConversion(scope: ConversionScope, viewer: 'customer' | 
     try { const receipt = await conversionApi.create(scope, body, signal); if (current()) { clearConversionIntent(scope, body.requestId); install(receipt.context, receipt.isReplay) } }
     catch (e) {
       if (!current()) return
-      if (denied(e)) throw e
-      if (e instanceof ApiError && [400, 409].includes(e.statusCode)) {
+      const packageDenied = e instanceof ApiError && [400, 403, 409, 422].includes(e.statusCode) && [packageUnavailable, '5213'].includes(String(e.code))
+      if (denied(e) && !packageDenied) throw e
+      if (packageDenied || e instanceof ApiError && [400, 409].includes(e.statusCode)) {
         const value = await conversionApi.get(scope, viewer, signal)
         if (!current()) return
-        clearConversionIntent(scope, body.requestId); install(value, Boolean(value.conversion)); if (!value.conversion) setErrorKey(changed(e) ? 'customerOnlyConsent' : 'changed')
+        clearConversionIntent(scope, body.requestId)
+        install(packageDenied && !value.conversion ? { ...value, canConvert: false, unavailableReasonCode: packageUnavailable } : value, Boolean(value.conversion))
+        if (!value.conversion && !packageDenied) setErrorKey(changed(e) ? 'customerOnlyConsent' : 'changed')
       } else setErrorKey('unknown')
     }
   }
@@ -75,7 +79,8 @@ export function useOrderConversion(scope: ConversionScope, viewer: 'customer' | 
     window.addEventListener('storage', onStorage); return () => window.removeEventListener('storage', onStorage)
   }, [])
   const matchingSession = expectedSessionId === undefined || expectedSessionId === context?.tableSessionId
-  const canCreate = Boolean(viewer === 'waiter' && auth.user?.roleId === RoleIds.Waiter && matchingSession && context?.canConvert && context.candidateConsent && context.tableSessionId && !context.conversion && !busy && phase === 'ready')
+  const packageBlocked = !context?.conversion && (canCreateOrders === false || context?.unavailableReasonCode === packageUnavailable)
+  const canCreate = Boolean(!packageBlocked && viewer === 'waiter' && auth.user?.roleId === RoleIds.Waiter && matchingSession && context?.canConvert && context.candidateConsent && context.tableSessionId && !context.conversion && !busy && phase === 'ready')
   const reviewCurrent = Boolean(review && context?.candidateConsent?.id === review.id && context.candidateConsent.offerId === review.offerId && context.candidateConsent.offerRevision === review.offerRevision && context.candidateConsent.selectionRevision === review.selectionRevision)
   const confirm = () => {
     const value = contextRef.current
@@ -83,7 +88,7 @@ export function useOrderConversion(scope: ConversionScope, viewer: 'customer' | 
     const body = { requestId: crypto.randomUUID(), expectedTableSessionId: value.tableSessionId, expectedSelectionRevision: review.selectionRevision, offerId: review.offerId, expectedOfferRevision: review.offerRevision, consentId: review.id }
     void run((signal, current) => withConversionLock(scope, async () => { if (!current()) return; const pending = readConversionIntent(scope); if (pending) await recover(pending, signal, current); else await sendCreate(body, signal, current) }))
   }
-  const retry = () => { if (!retryBody || viewer !== 'waiter') return; void run((signal, current) => withConversionLock(scope, async () => { if (!current()) return; const body = readConversionIntent(scope); if (!body || JSON.stringify(body) !== JSON.stringify(retryBody)) return; const notApplied = await recover(body, signal, current); if (current() && notApplied && !contextRef.current?.conversion) await sendCreate(body, signal, current) })) }
+  const retry = () => { if (!retryBody || packageBlocked || viewer !== 'waiter') return; void run((signal, current) => withConversionLock(scope, async () => { if (!current()) return; const body = readConversionIntent(scope); if (!body || JSON.stringify(body) !== JSON.stringify(retryBody)) return; const notApplied = await recover(body, signal, current); if (current() && notApplied && !contextRef.current?.conversion && contextRef.current?.unavailableReasonCode !== packageUnavailable) await sendCreate(body, signal, current) })) }
   const send = () => {
     const saved = context?.conversion
     if (viewer !== 'waiter' || !matchingSession || !context?.canSendToKitchen || !saved || busy || phase !== 'ready') return
@@ -105,5 +110,5 @@ export function useOrderConversion(scope: ConversionScope, viewer: 'customer' | 
       }
     }))
   }
-  return { context, review, phase, busy, errorKey, restored, sendUnknown, sendFailure, canCreate, matchingSession, canSend: Boolean(viewer === 'waiter' && matchingSession && context?.canSendToKitchen), reviewCurrent, canRetry: Boolean(retryBody), refresh: () => void run(load), openReview: () => { if (canCreate) setReview(context!.candidateConsent) }, closeReview: () => { if (!busy) setReview(null) }, confirm, retry, send }
+  return { context, review, phase, busy, errorKey, restored, sendUnknown, sendFailure, canCreate, packageBlocked, matchingSession, canSend: Boolean(viewer === 'waiter' && matchingSession && context?.canSendToKitchen), reviewCurrent, canRetry: Boolean(retryBody && !packageBlocked), refresh: () => void run(load), openReview: () => { if (canCreate) setReview(context!.candidateConsent) }, closeReview: () => { if (!busy) setReview(null) }, confirm, retry, send }
 }

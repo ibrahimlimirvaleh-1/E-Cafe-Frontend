@@ -3290,6 +3290,7 @@
   "ui.orderConversion.noReconversion": "Bu rezervasiyanın ön seçimi artıq sifarişə çevrilib. Sonrakı ləğv yenidən çevrilməni açmır.",
   "ui.orderConversion.ordinaryOrder": "Yeni və ya əlavə məhsul üçün adi sifariş axınından istifadə edilir.",
   "ui.orderConversion.customerOnlyConsent": "Yeni müştəri razılığı lazımdır. Müştəri yenilənmiş təklifi öz hesabından qəbul etməlidir.",
+  "ui.orderConversion.packageConversionBlocked": "Seçim saxlanılıb. Bu paketdə sifarişə çevirmək mümkün deyil.",
   "ui.orderConversion.assignedOnly": "Seçimi yalnız bu masanın məsul ofisiantı sifarişə çevirə bilər.",
   "ui.orderConversion.empty": "Qəbul edilmiş məhsul yoxdur. Sifariş yaradılmır və rezervasiya ləğv edilmir.",
   "ui.orderConversion.storageUnavailable": "Təhlükəsiz nəticə bərpası mümkün deyil. Əməliyyat göndərilmədi.",

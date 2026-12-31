@@ -359,6 +359,7 @@ export type WaiterTableSessionResponse = {
   timeZone: string
   readyOrderCount: number
   unsentOrderCount: number
+  canCreateOrders?: boolean
 }
 
 export type WaiterReadyOrderResponse = {
@@ -572,7 +573,14 @@ function mapWaiterTableSession(record: AnyRecord): WaiterTableSessionResponse {
     timeZone: str(record.timeZone, 'Asia/Baku'),
     readyOrderCount: Math.max(0, num(record.readyOrderCount)),
     unsentOrderCount: Math.max(0, num(record.unsentOrderCount)),
+    canCreateOrders: readNewOrderAvailability(record),
   }
+}
+
+// Köhnə serverdə sahə yoxdur; mövcud sahəni yalnız həqiqi boolean kimi qəbul et.
+function readNewOrderAvailability(record: unknown) {
+  const value = (record as AnyRecord | null)?.canCreateOrders
+  return value == null ? undefined : value === true
 }
 
 function mapWaiterReadyOrder(record: AnyRecord): WaiterReadyOrderResponse {

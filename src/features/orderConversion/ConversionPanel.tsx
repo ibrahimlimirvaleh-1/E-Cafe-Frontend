@@ -13,8 +13,8 @@ import { ConversionCurrentOrder } from './ConversionCurrentOrder'
 import { useOrderConversion } from './useOrderConversion'
 import type { ConversionPanelProps } from './types/ConversionPanelProps'
 
-export function ConversionPanel({ scope, viewer, depositAmount, timeZone, tableSessionId, onOrderChanged, dispatchOrderIds = [] }: ConversionPanelProps) {
-  const { t } = useTranslation(), tr = (key: string) => t('ui.orderConversion.' + key), state = useOrderConversion(scope, viewer, tableSessionId)
+export function ConversionPanel({ scope, viewer, depositAmount, timeZone, tableSessionId, onOrderChanged, dispatchOrderIds = [], canCreateOrders }: ConversionPanelProps) {
+  const { t } = useTranslation(), tr = (key: string) => t('ui.orderConversion.' + key), state = useOrderConversion(scope, viewer, tableSessionId, canCreateOrders)
   const root = useRef<HTMLElement>(null), changedSignature = useRef(''), focusResult = useRef(false), focusBack = useRef(false)
   const [tab, setTab] = useState<'accepted' | 'order' | 'history'>('accepted')
   const [expanded, setExpanded] = useState(false)
@@ -39,7 +39,7 @@ export function ConversionPanel({ scope, viewer, depositAmount, timeZone, tableS
   const history = saved ? [[tr('consentStage'), saved.accepted.acceptedAt], [tr('conversionStage'), saved.createdAt], ...(order?.sentToKitchenAt ? [[tr('sendStage'), order.sentToKitchenAt]] : []), ...(order?.cancelledAt ? [[t('ui.orderStatus.cancelled'), order.cancelledAt]] : [])] : []
   const canStart = compact && !saved && state.canCreate && state.phase === 'ready'
   const dispatchHere = Boolean(saved && order && state.canSend && !dispatchOrderIds.includes(order.id))
-  const forceOpen = state.phase === 'unknown' || state.busy || Boolean(state.review) || dispatchHere || Boolean(state.sendFailure || state.sendUnknown)
+  const forceOpen = state.phase === 'unknown' || state.busy || Boolean(state.review && !state.packageBlocked) || dispatchHere || Boolean(state.sendFailure || state.sendUnknown)
   const showDetails = !compact || expanded || forceOpen
   const status = saved
     ? <Badge tone={order?.statusId === orderStatusId.cancelled ? 'warning' : 'info'}>{orderKitchenLabel(order!.statusId, order!.sentToKitchenAt)}</Badge>
@@ -52,14 +52,15 @@ export function ConversionPanel({ scope, viewer, depositAmount, timeZone, tableS
       {status}
       {canStart && !showDetails ? <Button data-convert type="button" onClick={() => { setExpanded(true); state.openReview() }}>{tr('convert')}</Button> : null}
     </header> : <header className="conversion-heading"><h2 tabIndex={-1}>{tr('title')}</h2>{status}</header>}
+    {state.packageBlocked && terms ? <StatusMessage tone="info" autoHideMs={false} dismissible={false}>{tr('packageConversionBlocked')}</StatusMessage> : null}
     {showDetails ? <>
     <div className="arrival-tabs" role="group" aria-label={tr('title')}><button type="button" aria-pressed={tab === 'accepted'} disabled={state.busy} onClick={() => setTab('accepted')}>{tr('products')}</button>{saved ? <><button type="button" aria-pressed={tab === 'order'} disabled={state.busy} onClick={() => setTab('order')}>{tr('orderTab')}</button><button type="button" aria-pressed={tab === 'history'} disabled={state.busy} onClick={() => setTab('history')}>{tr('history')}</button></> : null}</div>
     {state.phase === 'unknown' ? <StatusMessage tone="warning" autoHideMs={false} dismissible={false}><p>{tr(state.busy ? 'pending' : 'unknown')}</p>{!state.busy ? <div className="conversion-actions"><Button data-check-conversion type="button" variant="secondary" onClick={() => { setExpanded(true); state.refresh() }}>{tr('check')}</Button>{state.canRetry ? <Button type="button" onClick={() => { setExpanded(true); state.retry() }}>{tr('retry')}</Button> : null}</div> : null}</StatusMessage> : null}
     {state.errorKey && state.phase !== 'unknown' ? <StatusMessage tone="danger" autoHideMs={false} dismissible={false}>{tr(state.errorKey)}</StatusMessage> : null}
     {tab === 'history' && saved ? <ol className="conversion-history">{history.map(([name, timestamp]) => <li key={name}><strong>{name}</strong><time dateTime={timestamp}>{formatReservationDateTime(timestamp, timeZone || undefined)}</time></li>)}</ol> : <div className="conversion-layout"><div>
       {saved ? <><div className="conversion-heading"><div><h3 data-result-heading tabIndex={-1}><CheckCircle2 size={18} aria-hidden="true" /> {t('ui.orderConversion.order', { id: order!.id })}</h3><p className="conversion-hint">{tr(state.restored ? 'restored' : 'saved')}</p></div></div><p className="conversion-hint">{tr('noReconversion')}</p>{order?.statusId === orderStatusId.cancelled ? <StatusMessage tone="warning" autoHideMs={false} dismissible={false}>{tr('ordinaryOrder')}</StatusMessage> : null}</> : null}
-      {!saved && (!context.canConvert || !state.matchingSession) ? <StatusMessage tone="warning" autoHideMs={false} dismissible={false}>{!state.matchingSession ? tr('unavailable') : reasonText}</StatusMessage> : null}
-      {tab === 'order' && order ? <ConversionCurrentOrder order={order} /> : state.review ? <ConversionReview items={state.review.items} total={state.review.total} busy={state.busy} disabled={!state.canCreate || !state.reviewCurrent} error="" onCancel={() => { focusBack.current = true; state.closeReview() }} onConfirm={() => { focusResult.current = true; state.confirm() }} /> : terms ? <><ConversionTerms items={terms.items} total={terms.total} historical={Boolean(saved)} />{!saved && viewer === 'waiter' && state.phase !== 'unknown' ? <div className="conversion-actions"><Button data-convert type="button" disabled={!state.canCreate} onClick={state.openReview}>{tr('convert')}</Button></div> : null}</> : <p className="conversion-hint">{tr('empty')}</p>}
+      {!saved && !state.packageBlocked && (!context.canConvert || !state.matchingSession) ? <StatusMessage tone="warning" autoHideMs={false} dismissible={false}>{!state.matchingSession ? tr('unavailable') : reasonText}</StatusMessage> : null}
+      {tab === 'order' && order ? <ConversionCurrentOrder order={order} /> : state.review && !state.packageBlocked ? <ConversionReview items={state.review.items} total={state.review.total} busy={state.busy} disabled={!state.canCreate || !state.reviewCurrent} error="" onCancel={() => { focusBack.current = true; state.closeReview() }} onConfirm={() => { focusResult.current = true; state.confirm() }} /> : terms ? <><ConversionTerms items={terms.items} total={terms.total} historical={Boolean(saved)} />{!saved && !state.packageBlocked && viewer === 'waiter' && state.phase !== 'unknown' ? <div className="conversion-actions"><Button data-convert type="button" disabled={!state.canCreate} onClick={state.openReview}>{tr('convert')}</Button></div> : null}</> : <p className="conversion-hint">{tr('empty')}</p>}
       {saved && viewer === 'waiter' && state.phase === 'ready' ? <>
         {sendFeedback ? <StatusMessage tone="danger" autoHideMs={false} dismissible={false} details={details}><p>{shortage ? tr('stockBlocked') : sendFeedback.message}</p></StatusMessage> : null}
         {state.sendUnknown ? <StatusMessage tone="warning" autoHideMs={false} dismissible={false}>{tr('unknown')}</StatusMessage> : null}
