@@ -3296,6 +3296,7 @@
   "ui.orderConversion.noReconversion": "This reservation selection has already been converted. Later cancellation does not allow another conversion.",
   "ui.orderConversion.ordinaryOrder": "Use the ordinary order flow for new or additional products.",
   "ui.orderConversion.customerOnlyConsent": "New customer consent is required. The customer must accept the updated offer from their own account.",
+  "ui.orderConversion.packageConversionBlocked": "The selection has been saved. This plan does not allow it to be converted into an order.",
   "ui.orderConversion.assignedOnly": "Only the assigned waiter for this table may convert the selection.",
   "ui.orderConversion.empty": "There are no accepted products. No order is created and the reservation is not cancelled.",
   "ui.orderConversion.storageUnavailable": "Safe result recovery is unavailable. The operation was not sent.",

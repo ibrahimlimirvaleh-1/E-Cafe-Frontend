@@ -64,6 +64,26 @@ const scope = { userId: '42', sessionId: 's1', restaurantId: 1, reservationId: 2
 api.storeSelectionIntent(scope, write); check(api.readSelectionPointer(scope), requestId); check(api.readSelectionIntent(scope), write)
 check(api.readSelectionIntent({ ...scope, sessionId: 's2' }), null); check(api.readSelectionPointer({ ...scope, userId: '43' }), null); check(api.readSelectionPointer({ ...scope, restaurantId: 2 }), null)
 api.clearSelectionIntent(scope, 'other'); check(api.readSelectionPointer(scope), requestId); api.clearSelectionIntent(scope, requestId); check(api.readSelectionPointer(scope), null)
+const submitted = { ...write, items: [...write.items, { itemId: 3, quantity: 4, note: 'New product note' }] }
+api.storeSelectionIntent(scope, submitted)
+api.rememberSelectionPackageRejection(scope, requestId)
+check(api.archiveRejectedSelectionIntent(scope, '77f570e0-2fae-4cc2-8a13-975dc3851e17'), null)
+check(api.archiveRejectedSelectionIntent({ ...scope, sessionId: 's2' }, requestId), null)
+const setSessionValue = globalThis.sessionStorage.setItem
+globalThis.sessionStorage.setItem = () => {}
+rejects(() => api.archiveRejectedSelectionIntent(scope, requestId))
+check(api.readSelectionPointer(scope), requestId)
+check(api.readSelectionIntent(scope), submitted)
+check(api.hasSelectionPackageRejection(scope, requestId), true)
+globalThis.sessionStorage.setItem = setSessionValue
+check(api.archiveRejectedSelectionIntent(scope, requestId), submitted.items)
+api.clearSelectionIntent(scope, requestId)
+check(api.readSelectionIntent(scope), null); check(api.readSelectionPointer(scope), null)
+check(api.hasSelectionPackageRejection(scope, requestId), false)
+check(api.readSelectionDraftArchive(scope), submitted.items)
+for (const patch of [{ userId: '43' }, { sessionId: 's2' }, { restaurantId: 2 }, { reservationId: 209 }]) {
+  check(api.readSelectionDraftArchive({ ...scope, ...patch }), null)
+}
 for (const language of ['az', 'en', 'ru']) { const handoff = JSON.parse(fs.readFileSync('docs/reservation-selection-storage-ui-messages.json'))[language]; const catalog = JSON.parse(fs.readFileSync(`src/shared/i18n/catalog/${language}.json`)); for (const [k, v] of Object.entries(handoff)) check(catalog[k], v) }
 const panel = fs.readFileSync('src/features/reservationSelection/ReservationSelectionPanel.tsx', 'utf8')
 for (const forbidden of ['dangerouslySetInnerHTML', 'window.location.reload', 'simulate', 'sendToKitchen']) check(panel.includes(forbidden), false)

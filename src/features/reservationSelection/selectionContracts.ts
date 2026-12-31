@@ -39,9 +39,13 @@ export function parseSelection(value: unknown, restaurantId: number, reservation
   if (revision === 0 && (items.length || mode !== 'readOnly')) return invalid()
   return { restaurantId, reservationId, revision, active, mode: mode as SelectionSnapshot['mode'], readOnlyReasonCode: nullableText(r.readOnlyReasonCode), storageSupported: true, canCreateSelection, canConvertToOrder: false, maxNoteLength: selectionId(r.maxNoteLength), items, calculableTotal: total, updatedAt: r.updatedAt === null ? null : date(r.updatedAt) }
 }
+// Sorğu və yerli arxiv eyni məhsul, miqdar və qeyd formatından istifadə edir.
+export function parseSelectionDraftLines(value: unknown): SelectionWrite['items'] {
+  return list(value, v => { const r = object(v); return { itemId: selectionId(r.itemId), quantity: selectionId(r.quantity), note: nullableText(r.note)?.trim() || null } }, v => v.itemId).sort((a, b) => a.itemId - b.itemId)
+}
 export function parseSelectionWrite(value: unknown): SelectionWrite {
   const r = object(value)
-  return { requestId: requestId(r.requestId), expectedRevision: selectionRevision(r.expectedRevision), items: list(r.items, v => { const r = object(v); return { itemId: selectionId(r.itemId), quantity: selectionId(r.quantity), note: nullableText(r.note)?.trim() || null } }, v => v.itemId).sort((a, b) => a.itemId - b.itemId) }
+  return { requestId: requestId(r.requestId), expectedRevision: selectionRevision(r.expectedRevision), items: parseSelectionDraftLines(r.items) }
 }
 export function parseSelectionReceipt(value: unknown, restaurantId: number, reservationId: number, expectedRequestId: string): SelectionReceipt {
   const r = object(value), receipt = { requestId: requestId(r.requestId), appliedRevision: selectionRevision(r.appliedRevision), selection: parseSelection(r.selection, restaurantId, reservationId) }
