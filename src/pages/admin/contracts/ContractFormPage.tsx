@@ -4,8 +4,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { ContractSummary } from '../../../features/packageCatalog/ContractSummary'
+import type { ContractQuoteRequest } from '../../../features/packageCatalog/ContractQuoteRequest'
 import { packageAddOnKeys, packageModuleKeys } from '../../../features/packageCatalog/packageCatalog'
 import { packageCatalogApi } from '../../../features/packageCatalog/packageCatalogApi'
+import { formatPackageMoney, isMonthlyPrice, maxPriceEntry, parsePriceEntry } from '../../../features/packageCatalog/packageMoney'
+import { useContractQuote } from '../../../features/packageCatalog/useContractQuote'
 import { ecafeApi } from '../../../shared/api/ecafeApi'
 import { ApiError, normalizeCaughtApiError, type ApiErrorDetail } from '../../../shared/api/httpClient'
 import { useAuth } from '../../../shared/auth/AuthContext'
@@ -39,11 +42,21 @@ function toApiDate(value: string) {
   return value ? `${value}T00:00:00Z` : null
 }
 
+function isUnavailableVersion(error: unknown) {
+  return error instanceof ApiError &&
+    ['PackageVersionUnavailable', 'PackageChanged', 'PackageMonthlyPriceRequired'].includes(String(error.code))
+}
+
 export function ContractFormPage() {
+  const { contractId = '' } = useParams()
+  const { scopeRevision } = useAuth()
+  return <ContractForm key={`${contractId}:${scopeRevision}`} contractId={contractId} />
+}
+
+function ContractForm({ contractId }: { contractId: string }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { user, scopeRevision, isCurrentSession } = useAuth()
-  const { contractId = '' } = useParams()
   const isEditMode = contractId !== ''
   const canManageContracts = isInRole(user, [RoleIds.PlatformAdmin])
   const { data: restaurants, isLoading } = useAsyncData(() => ecafeApi.restaurants.list(), [])
@@ -64,11 +77,15 @@ export function ContractFormPage() {
   const [versionId, setVersionId] = useState('')
   const [rejectedPackageId, setRejectedPackageId] = useState<number | null>(null)
   const [reloadPackages, setReloadPackages] = useState(0)
+  const [quoteRevision, setQuoteRevision] = useState(0)
+  const [captureFee, setCaptureFee] = useState('')
+  const refreshQuote = () => setQuoteRevision(value => value + 1)
   const [addOns, setAddOns] = useState({ floorPlanIncluded: false, panoramaAgreed: false })
   const { data: packages, error: packageError, isLoading: packagesLoading } = useAsyncData(
     packageCatalogApi.listPublished, [], [reloadPackages], canManageContracts && !isEditMode,
   )
-  const packageOptions = packageError || packagesLoading ? [] : packages
+  const packageOptions = useMemo(() => packageError || packagesLoading ? [] :
+    packages.filter(pack => isMonthlyPrice(pack.currentVersion.monthlyPrice)), [packages, packageError, packagesLoading])
   const selectedPackage = packageOptions.find(pack => String(pack.currentVersion.id) === versionId)
   const updatedPackage = packageOptions.find(pack => pack.id === rejectedPackageId)
   const updatedModules = updatedPackage?.currentVersion.modules.map(module => t(packageModuleKeys[module])).join(', ')
@@ -92,8 +109,38 @@ export function ContractFormPage() {
     setExpiryReminderDaysBefore(String(record.contract.expiryReminderDaysBefore ?? 1))
   }, [record])
 
-  const selectedRestaurantId = restaurantId || firstRestaurantId
-  const canEditContract = canManageContracts && (!isEditMode || record?.contract?.status === 'Draft' || record?.contract?.status === 'PendingSignature')
+  const editContract = isEditMode && record?.contract?.id === contractId ? record.contract : undefined
+  const selectedRestaurantId = isEditMode ? editContract?.restaurantId ?? '' : restaurantId || firstRestaurantId
+  const canEditContract = canManageContracts && (!isEditMode || editContract?.status === 'Draft' || editContract?.status === 'PendingSignature')
+  const legacyEdit = Boolean(editContract && editContract.pricing === null && !isMonthlyPrice(editContract.package?.monthlyPrice))
+  const pricedEdit = editContract?.pricing
+  const panoramaAgreed = isEditMode ? editContract?.panoramaAgreed === true : addOns.panoramaAgreed
+  const fee = panoramaAgreed ? parsePriceEntry(captureFee, true) : null
+  const version = isEditMode ? editContract?.package?.versionId : selectedPackage?.currentVersion.id
+  const monthlyPrice = isEditMode ? pricedEdit?.monthlyPrice : selectedPackage?.currentVersion.monthlyPrice
+  const quoteRequest = useMemo<ContractQuoteRequest | null>(() => {
+    if (!canEditContract || !selectedRestaurantId || !startDate || !endDate || endDate <= startDate ||
+      !version || !isMonthlyPrice(monthlyPrice) || fee === undefined || (isEditMode && !pricedEdit)) return null
+    return {
+      packageVersionId: version, startDate: `${startDate}T00:00:00Z`, endDate: `${endDate}T00:00:00Z`, panoramaAgreed,
+      ...(fee === null ? {} : { panoramaCaptureFee: fee }),
+      ...(isEditMode ? { contractId: Number(contractId) } : {}),
+    }
+  }, [canEditContract, selectedRestaurantId, startDate, endDate, version, monthlyPrice, fee, isEditMode, pricedEdit, panoramaAgreed, contractId])
+  const quote = useContractQuote(selectedRestaurantId, quoteRequest, monthlyPrice ?? undefined, quoteRevision)
+  const quoteVersionUnavailable = !isEditMode && isUnavailableVersion(quote.error)
+
+  useEffect(() => {
+    if (!quoteVersionUnavailable || !selectedPackage) return
+    setRejectedPackageId(selectedPackage.id)
+    setVersionId('')
+    setReloadPackages(value => value + 1)
+  }, [quoteVersionUnavailable, selectedPackage])
+
+  const addOnLabels = (Object.keys(packageAddOnKeys) as (keyof typeof packageAddOnKeys)[]).filter(addOn =>
+    isEditMode ? editContract?.[addOn] === true : addOns[addOn]).map(addOn => t(packageAddOnKeys[addOn]))
+  const summaryVersion = isEditMode ? editContract?.package : selectedPackage && { ...selectedPackage.currentVersion, name: selectedPackage.name }
+  const hasFreshPricing = Boolean(quote.pricing && quoteRequest)
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -126,16 +173,24 @@ export function ContractFormPage() {
       return
     }
 
-    if (!amount || Number(amount) <= 0) {
+    if (legacyEdit && (!amount || !Number.isFinite(Number(amount)) || Number(amount) <= 0)) {
       setError('Müqavilə məbləği sıfırdan böyük olmalıdır.')
       setErrorDetails([])
       return
     }
+    if (!legacyEdit && (!quoteRequest || !quote.pricing)) {
+      setError(t('ui.packageCatalog.quoteRequired'))
+      return
+    }
 
     const request = {
-      startDate: toApiDate(startDate) ?? `${todayInputValue()}T00:00:00Z`,
-      endDate: toApiDate(endDate),
-      amount: Number(amount),
+      startDate: quoteRequest?.startDate ?? toApiDate(startDate) ?? `${todayInputValue()}T00:00:00Z`,
+      endDate: quoteRequest?.endDate ?? toApiDate(endDate),
+      amount: quote.pricing?.total ?? Number(amount),
+      ...(quote.pricing && quoteRequest ? {
+        expectedTotal: quote.pricing.total, packageVersionId: quoteRequest.packageVersionId, panoramaAgreed: quoteRequest.panoramaAgreed,
+        panoramaCaptureFee: quoteRequest.panoramaCaptureFee,
+      } : {}),
       commissionPercent: commissionPercent === '' ? null : Number(commissionPercent),
       staffSettlementPeriod: staffSettlementPeriod === '' ? null : Number(staffSettlementPeriod),
       expiryReminderDaysBefore: Number(expiryReminderDaysBefore || 1),
@@ -158,10 +213,15 @@ export function ContractFormPage() {
       }
     } catch (err) {
       if (!current()) return
-      if (selectedPackage && err instanceof ApiError && (err.code === 'PackageVersionUnavailable' || err.code === 'PackageChanged')) {
+      if (selectedPackage && isUnavailableVersion(err)) {
         setRejectedPackageId(selectedPackage.id)
         setVersionId('')
         setReloadPackages(value => value + 1)
+        return
+      }
+      if (!legacyEdit && err instanceof ApiError && err.code === 'ContractPricingChanged') {
+        setError(t('ui.packageCatalog.quoteChanged'))
+        refreshQuote()
         return
       }
       const feedback = normalizeCaughtApiError(err, 'Müqavilə saxlanılmadı.')
@@ -183,10 +243,10 @@ export function ContractFormPage() {
 
       <form className="form-card" onSubmit={handleSubmit}>
         <RestaurantSelectField
-          disabled={isEditMode || isLoading || restaurants.length === 0}
+          disabled={isEditMode || isSubmitting || isLoading || restaurants.length === 0}
           emptyOption={null}
           label={i18n.t('ui.pages.admin.contracts.contract_form_page.restoran_c4df56')}
-          onChange={setRestaurantId}
+          onChange={value => { setRestaurantId(value); refreshQuote() }}
           restaurants={restaurants}
           value={selectedRestaurantId}
         />
@@ -196,13 +256,14 @@ export function ContractFormPage() {
             <SelectField label={t('ui.packageCatalog.package')} aria-label={t('ui.packageCatalog.package')} value={selectedPackage ? versionId : ''}
               disabled={isSubmitting || !packageOptions.length} onChange={event => {
                 setVersionId(event.target.value)
+                refreshQuote()
                 setRejectedPackageId(null)
                 setError('')
                 setErrorDetails([])
               }}>
               <option value="">{t('ui.packageCatalog.selectVersion')}</option>
               {packageOptions.map(pack => <option key={pack.id} value={pack.currentVersion.id}>
-                {t('ui.packageCatalog.namedVersion', { name: pack.name, version: pack.currentVersion.version })}
+                {t('ui.packageCatalog.namedVersion', { name: pack.name, version: pack.currentVersion.version })} · {formatPackageMoney(pack.currentVersion.monthlyPrice!)}
               </option>)}
             </SelectField>
             {rejectedPackageId !== null ? (
@@ -219,17 +280,20 @@ export function ContractFormPage() {
                 <StatusMessage tone="danger" dismissible={false}>{t('ui.packageCatalog.readFailed')}</StatusMessage>
                 <Button type="button" variant="secondary" onClick={() => setReloadPackages(value => value + 1)}>{t('ui.content.retry')}</Button>
               </div>
-                : !packageOptions.length ? <StatusMessage tone="info" dismissible={false}>{t('ui.packageCatalog.noPublished')}</StatusMessage> : null}
+                : !packageOptions.length ? <StatusMessage tone="info" dismissible={false}>{t('ui.packageCatalog.noPricedPackages')}</StatusMessage> : null}
           </>
         ) : null}
 
         <div className="form-row">
-          <TextField label={i18n.t('ui.pages.admin.contracts.contract_form_page.baslama_tarixi_0b7c63')} onChange={(event) => setStartDate(event.target.value)} type="date" value={startDate} />
-          <TextField label={i18n.t('ui.pages.admin.contracts.contract_form_page.bitme_tarixi_5ab26f')} onChange={(event) => setEndDate(event.target.value)} type="date" value={endDate} />
+          <TextField label={i18n.t('ui.pages.admin.contracts.contract_form_page.baslama_tarixi_0b7c63')} disabled={isSubmitting}
+            onChange={event => { setStartDate(event.target.value); refreshQuote() }} type="date" value={startDate} />
+          <TextField label={i18n.t('ui.pages.admin.contracts.contract_form_page.bitme_tarixi_5ab26f')} disabled={isSubmitting}
+            onChange={event => { setEndDate(event.target.value); refreshQuote() }} type="date" value={endDate}
+            error={!legacyEdit && startDate && endDate && endDate <= startDate ? t('ui.packageCatalog.endAfterStart') : undefined} />
         </div>
 
         <div className="form-row">
-          <TextField label={i18n.t('ui.pages.admin.contracts.contract_form_page.muqavile_meblegi_e04723')} min="0.01" onChange={(event) => setAmount(event.target.value)} step="0.01" type="number" value={amount} />
+          {legacyEdit ? <TextField label={i18n.t('ui.pages.admin.contracts.contract_form_page.muqavile_meblegi_e04723')} min="0.01" onChange={(event) => setAmount(event.target.value)} step="0.01" type="number" value={amount} /> : null}
           <TextField label={i18n.t('ui.pages.admin.contracts.contract_form_page.bitme_xatirlatmasi_e19683')} min="1" max="365" onChange={(event) => setExpiryReminderDaysBefore(event.target.value)} type="number" value={expiryReminderDaysBefore} />
         </div>
 
@@ -245,29 +309,46 @@ export function ContractFormPage() {
         {error ? <StatusMessage details={errorDetails} tone="danger">{error}</StatusMessage> : null}
 
         {!isEditMode ? (
-          <>
-            <fieldset className="package-contract-add-ons" disabled={isSubmitting}>
+          <fieldset className="package-contract-add-ons" disabled={isSubmitting}>
               <legend>{t('ui.packageCatalog.addOns')}</legend>
               {Object.entries(packageAddOnKeys).map(([field, key]) => {
                 const addOn = field as keyof typeof packageAddOnKeys
                 return <label key={addOn}><input type="checkbox" checked={addOns[addOn]}
-                  onChange={event => setAddOns(value => ({ ...value, [addOn]: event.target.checked }))} />{t(key)}</label>
+                  onChange={event => {
+                    const checked = event.target.checked
+                    setAddOns(value => ({ ...value, [addOn]: checked }))
+                    if (addOn === 'panoramaAgreed') {
+                      if (!checked) setCaptureFee('')
+                      refreshQuote()
+                    }
+                  }} />{t(key)}</label>
               })}
             </fieldset>
-            <ContractSummary
-              startDate={startDate} endDate={endDate} amount={amount && Number(amount) > 0 ? Number(amount) : null}
-              packageVersion={selectedPackage ? {
-                name: selectedPackage.name,
-                version: selectedPackage.currentVersion.version,
-                modules: selectedPackage.currentVersion.modules.map(module => t(packageModuleKeys[module])),
-              } : undefined}
-              addOns={(Object.keys(packageAddOnKeys) as (keyof typeof packageAddOnKeys)[])
-                .filter(addOn => addOns[addOn]).map(addOn => t(packageAddOnKeys[addOn]))}
-            />
-          </>
         ) : null}
+        {panoramaAgreed && !legacyEdit ? (
+          <TextField label={t('ui.packageCatalog.captureFee')} type="number" min="0" max={maxPriceEntry} step="0.01"
+            value={captureFee} disabled={isSubmitting} onChange={event => { setCaptureFee(event.target.value); refreshQuote() }}
+            placeholder={pricedEdit ? String(pricedEdit.panoramaCaptureFee) : undefined}
+            error={fee === undefined ? t('ui.packageCatalog.invalidCaptureFee') : undefined} />
+        ) : null}
+        <div aria-live="polite" aria-busy={quote.isLoading}>
+          {quote.isLoading ? <p>{t('ui.packageCatalog.quoteLoading')}</p> : null}
+          {editContract && !legacyEdit && (!pricedEdit || !version) ?
+            <StatusMessage tone="danger" dismissible={false}>{t('ui.packageCatalog.invalidQuote')}</StatusMessage> : null}
+          {quote.error && !quoteVersionUnavailable ? <>
+            <StatusMessage tone="danger" dismissible={false}>{quote.error.message}</StatusMessage>
+            <Button type="button" variant="secondary" disabled={isSubmitting} onClick={refreshQuote}>{t('ui.content.retry')}</Button>
+          </> : null}
+          {!legacyEdit ? <ContractSummary startDate={startDate} endDate={endDate} amount={quote.pricing?.total ?? null}
+            pricing={quote.pricing}
+            packageVersion={summaryVersion ? {
+              name: summaryVersion.name, version: summaryVersion.version, modules: summaryVersion.modules.map(module => t(packageModuleKeys[module])),
+            } : undefined}
+            addOns={addOnLabels}
+          /> : null}
+        </div>
         <div className="form-actions">
-          <Button disabled={!canEditContract || isSubmitting || restaurants.length === 0 || (!isEditMode && !selectedPackage)} type="submit">
+          <Button disabled={!canEditContract || isSubmitting || !selectedRestaurantId || (!legacyEdit && !hasFreshPricing)} type="submit">
             {isSubmitting ?i18n.t('ui.pages.admin.contracts.contract_form_page.saxlanilir_da0933') : isEditMode ?i18n.t('ui.pages.admin.contracts.contract_form_page.yadda_saxla_78db97') :i18n.t('ui.pages.admin.contracts.contract_form_page.muqavile_yarat_8aba1a')}
           </Button>
           <ButtonLink to="/admin/contracts" variant="secondary">{i18n.t('ui.pages.admin.contracts.contract_form_page.legv_et_94727e')}</ButtonLink>

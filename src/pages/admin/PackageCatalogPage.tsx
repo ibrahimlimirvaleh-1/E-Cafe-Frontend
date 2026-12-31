@@ -11,6 +11,7 @@ import { PackageModuleEditor } from '../../features/packageCatalog/PackageModule
 import { PackageVersionDiff } from '../../features/packageCatalog/PackageVersionDiff'
 import { adminPackagesPath, packageModuleDiff } from '../../features/packageCatalog/packageCatalog'
 import { packageCatalogApi } from '../../features/packageCatalog/packageCatalogApi'
+import { formatPackageMoney, isMonthlyPrice, maxPriceEntry, parsePriceEntry } from '../../features/packageCatalog/packageMoney'
 import { usePackageMutation } from '../../features/packageCatalog/usePackageMutation'
 import { useAsyncData, useKeyedAsyncData } from '../../shared/hooks/useAsyncData'
 import { Badge } from '../../shared/ui/Badge'
@@ -75,6 +76,8 @@ function CreatePackage() {
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [modules, setModules] = useState<PackageModule[]>([])
+  const [price, setPrice] = useState('')
+  const monthlyPrice = parsePriceEntry(price, false)
   const [comingSoon, setComingSoon] = useState(false)
   const mutation = usePackageMutation()
 
@@ -83,8 +86,8 @@ function CreatePackage() {
       <PageHeader title={t('ui.packageCatalog.create')} />
       <form className="form-card" onSubmit={event => {
         event.preventDefault()
-        if (name.trim()) void mutation.run(
-          () => packageCatalogApi.create(name.trim(), description.trim(), modules, comingSoon),
+        if (name.trim() && monthlyPrice !== undefined) void mutation.run(
+          () => packageCatalogApi.create(name.trim(), description.trim(), modules, comingSoon, monthlyPrice ?? undefined),
           pack => navigate(`${adminPackagesPath}/${pack.id}`, { replace: true }),
         )
       }}>
@@ -95,13 +98,16 @@ function CreatePackage() {
           <PackageFeatureList base />
         </section>
         <PackageModuleEditor value={modules} onChange={setModules} disabled={mutation.busy} />
+        <TextField label={t('ui.packageCatalog.monthlyPrice')} type="number" min="0.01" max={maxPriceEntry} step="0.01"
+          value={price} onChange={event => setPrice(event.target.value)} disabled={mutation.busy}
+          error={monthlyPrice === undefined ? t('ui.packageCatalog.invalidMonthlyPrice') : undefined} />
         <label className="package-admin__checkbox">
           <input type="checkbox" checked={comingSoon} disabled={mutation.busy} onChange={event => setComingSoon(event.target.checked)} />
           {t('ui.packageCatalog.comingSoon')}
         </label>
         {mutation.error ? <StatusMessage tone="danger">{mutation.error}</StatusMessage> : null}
         <div className="form-actions">
-          <Button disabled={mutation.busy || mutation.needsRefresh || !name.trim()} type="submit">
+          <Button disabled={mutation.busy || mutation.needsRefresh || !name.trim() || monthlyPrice === undefined} type="submit">
             {t(mutation.busy ? 'ui.packageCatalog.saving' : 'ui.packageCatalog.saveDraft')}
           </Button>
           <ButtonLink to={adminPackagesPath} variant="secondary">{t('ui.common.cancel')}</ButtonLink>
@@ -122,10 +128,13 @@ function PackageEditor({ pack, refresh, onChanged }: {
   const [description, setDescription] = useState(pack.internalDescription ?? '')
   const initial = pack.draftModules
   const [modules, setModules] = useState(initial)
+  const [price, setPrice] = useState(() => String(pack.draftMonthlyPrice ?? ''))
+  const monthlyPrice = parsePriceEntry(price, false)
+  const savedPrice = isMonthlyPrice(pack.draftMonthlyPrice) ? pack.draftMonthlyPrice : null
   const [intent, setIntent] = useState<'publish' | 'archive' | null>(null)
   const statusRef = useRef<HTMLDivElement>(null)
   const diff = packageModuleDiff(initial, modules)
-  const dirty = diff.added.length > 0 || diff.removed.length > 0
+  const dirty = diff.added.length > 0 || diff.removed.length > 0 || (monthlyPrice != null && monthlyPrice !== savedPrice)
   const baseModules = pack.currentVersion?.modules ?? []
   const title = intent === 'archive' ? 'ui.packageCatalog.archive' : 'ui.packageCatalog.publish'
   const disabled = mutation.busy || mutation.needsRefresh
@@ -164,20 +173,28 @@ function PackageEditor({ pack, refresh, onChanged }: {
             <section className="form-card">
               <h2>{t('ui.packageCatalog.draft')}</h2>
               <PackageModuleEditor value={modules} onChange={setModules} disabled={disabled} />
+              <TextField label={t('ui.packageCatalog.monthlyPrice')} type="number" min="0.01" max={maxPriceEntry} step="0.01"
+                value={price} onChange={event => setPrice(event.target.value)} disabled={disabled}
+                onBlur={() => { if (price.trim() === '' && savedPrice !== null) setPrice(String(savedPrice)) }}
+                error={monthlyPrice === undefined ? t('ui.packageCatalog.invalidMonthlyPrice') : undefined} />
               <div>
                 <h2>{t('ui.packageCatalog.versionChanges')}</h2>
                 <PackageVersionDiff previous={baseModules} next={modules} />
               </div>
               <div className="form-actions">
-                <Button type="button" variant="secondary" disabled={disabled || !dirty}
-                  onClick={() => void mutation.run(() => packageCatalogApi.saveDraft(pack.id, pack.revision, modules), complete)}>
+                <Button type="button" variant="secondary" disabled={disabled || !dirty || monthlyPrice === undefined}
+                  onClick={() => void mutation.run(() => packageCatalogApi.saveDraft(pack.id, pack.revision, modules, monthlyPrice ?? undefined), updated => {
+                    setPrice(String(updated.draftMonthlyPrice ?? ''))
+                    complete(updated)
+                  })}>
                   {t('ui.packageCatalog.saveDraft')}
                 </Button>
-                {!pack.isComingSoon ? <Button type="button" disabled={disabled || dirty}
+                {!pack.isComingSoon ? <Button type="button" disabled={disabled || dirty || monthlyPrice === undefined || savedPrice === null}
                   onClick={() => { mutation.clearError(); setIntent('publish') }}>
                   {t('ui.packageCatalog.reviewPublication')}
                 </Button> : null}
               </div>
+              {!pack.isComingSoon && savedPrice === null ? <p className="package-muted">{t('ui.packageCatalog.savePriceBeforePublication')}</p> : null}
             </section>
           ) : null}
         </div>
@@ -195,6 +212,8 @@ function PackageEditor({ pack, refresh, onChanged }: {
                   <time dateTime={version.publishedAt}>{formatDateInBaku(version.publishedAt)}</time>
                 </summary>
                 <PackageFeatureList modules={version.modules} />
+                {isMonthlyPrice(version.monthlyPrice) ? <p>{t('ui.packageCatalog.monthlyPriceValue', { amount: formatPackageMoney(version.monthlyPrice) })}</p>
+                  : <p className="package-muted">{t('ui.packageCatalog.unpricedVersion')}</p>}
               </details>
             )) : <p className="package-muted">{t('ui.packageCatalog.noVersions')}</p>}
           </section>
@@ -216,7 +235,10 @@ function PackageEditor({ pack, refresh, onChanged }: {
             void mutation.run(() => operation(pack.id, pack.revision), complete)
           }}>
           <p>{t(intent === 'archive' ? 'ui.packageCatalog.archiveEffect' : 'ui.packageCatalog.publishEffect')}</p>
-          {intent === 'publish' ? <PackageVersionDiff previous={baseModules} next={modules} /> : null}
+          {intent === 'publish' && savedPrice !== null ? <>
+            <p>{t('ui.packageCatalog.monthlyPriceValue', { amount: formatPackageMoney(savedPrice) })}</p>
+            <PackageVersionDiff previous={baseModules} next={modules} />
+          </> : null}
         </PackageCatalogConfirmation>
       ) : null}
     </main>

@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { PackageFeatureList } from '../../features/packageCatalog/PackageFeatureList'
 import { packageModuleKeys, packageModules } from '../../features/packageCatalog/packageCatalog'
 import { packageCatalogApi } from '../../features/packageCatalog/packageCatalogApi'
+import { formatPackageMoney, isMonthlyPrice } from '../../features/packageCatalog/packageMoney'
 import { useAsyncData } from '../../shared/hooks/useAsyncData'
 import { Button } from '../../shared/ui/Button'
 import { StatusMessage } from '../../shared/ui/StatusMessage'
@@ -43,6 +44,7 @@ export function PublicPackagesPage() {
                   {packages.map(pack => (
                     <article className="public-packages__offer" key={pack.id}>
                       <h2>{pack.name}</h2>
+                      {isMonthlyPrice(pack.currentVersion.monthlyPrice) ? <p>{t('ui.packageCatalog.monthlyPriceValue', { amount: formatPackageMoney(pack.currentVersion.monthlyPrice) })}</p> : null}
                       <PackageFeatureList modules={pack.currentVersion.modules} />
                     </article>
                   ))}

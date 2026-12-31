@@ -14,7 +14,7 @@ const catalogRoute = '/restoranlar-ucun/paketler'
 const apiAdmin = '/api/v1/admin/packages'
 const apiPublic = '/api/v1/public/packages'
 const createContract = '/api/v1/admin/restaurants/1/contracts'
-const version = (id, number, modules) => ({ id, version: number, modules, publishedAt: '2026-12-05T10:00:00Z' })
+const version = (id, number, modules, monthlyPrice = 49.25) => ({ id, version: number, modules, monthlyPrice, publishedAt: '2026-12-05T10:00:00Z' })
 const translations = Object.fromEntries(['az', 'en', 'ru'].map(language => [language, JSON.parse(fs.readFileSync(`src/shared/i18n/catalog/${language}.json`, 'utf8'))]))
 let checks = 0
 const screenshots = []
@@ -26,10 +26,21 @@ function initialPackages() {
   const first = version(101, 1, ['orders'])
   const second = version(201, 1, ['orders', 'kitchen', 'reports'])
   return [
-    { id: 1, name: 'Terrace', internalDescription: 'Internal dispatch notes', revision: 2, isComingSoon: false, isArchived: false, draftModules: first.modules, currentVersion: first, versions: [first] },
-    { id: 2, name: 'Service', internalDescription: null, revision: 2, isComingSoon: false, isArchived: false, draftModules: second.modules, currentVersion: second, versions: [second] },
+    { id: 1, name: 'Terrace', internalDescription: 'Internal dispatch notes', revision: 2, isComingSoon: false, isArchived: false, draftModules: first.modules, draftMonthlyPrice: first.monthlyPrice, currentVersion: first, versions: [first] },
+    { id: 2, name: 'Service', internalDescription: null, revision: 2, isComingSoon: false, isArchived: false, draftModules: second.modules, draftMonthlyPrice: second.monthlyPrice, currentVersion: second, versions: [second] },
     { id: 3, name: 'Management preview', internalDescription: 'Never public', revision: 1, isComingSoon: true, isArchived: false, draftModules: [], currentVersion: null, versions: [] },
   ]
+}
+
+const fixtureQuote = (state, price, captureFee = 0) => {
+  const packageFee = state.packageFee ?? 131.25
+  return { monthlyPrice: price, packageFee, panoramaCaptureFee: captureFee, total: Number((packageFee + captureFee).toFixed(2)) }
+}
+
+function defer() {
+  let resolve
+  const promise = new Promise(done => { resolve = done })
+  return { promise, resolve }
 }
 
 async function setup({ role = 0, width = 1440, language = 'en', theme = 'light' } = {}) {
@@ -70,7 +81,8 @@ async function setup({ role = 0, width = 1440, language = 'en', theme = 'light' 
       if (pathname === apiAdmin && method === 'GET') return json(state.packages.map(({ versions, ...pack }) => ({ ...pack, versions: null })))
       if (pathname === apiAdmin && method === 'POST') {
         const pack = { id: state.packages.length + 1, name: payload.name, internalDescription: payload.internalDescription,
-          revision: 1, isComingSoon: payload.isComingSoon, isArchived: false, draftModules: payload.modules, currentVersion: null, versions: [] }
+          revision: 1, isComingSoon: payload.isComingSoon, isArchived: false, draftModules: payload.modules,
+          draftMonthlyPrice: payload.monthlyPrice ?? null, currentVersion: null, versions: [] }
         state.packages.push(pack)
         return json(pack)
       }
@@ -81,11 +93,15 @@ async function setup({ role = 0, width = 1440, language = 'en', theme = 'light' 
       if (pack.revision !== payload.expectedRevision) return fail(409, 'PackageChanged')
       if (pack.isArchived) return fail(409, 'PackageVersionUnavailable')
       if (action === 'metadata') Object.assign(pack, { name: payload.name, internalDescription: payload.internalDescription })
-      else if (action === 'draft') pack.draftModules = payload.modules
+      else if (action === 'draft') {
+        pack.draftModules = payload.modules
+        if (payload.monthlyPrice !== undefined) pack.draftMonthlyPrice = payload.monthlyPrice
+      }
       else if (action === 'publish') {
         if (pack.isComingSoon) return fail(409, 'PackageVersionUnavailable')
+        if (!pack.draftMonthlyPrice) return fail(409, 'PackageMonthlyPriceRequired')
         const number = (pack.currentVersion?.version ?? 0) + 1
-        pack.currentVersion = version(pack.id * 100 + number, number, pack.draftModules)
+        pack.currentVersion = version(pack.id * 100 + number, number, pack.draftModules, pack.draftMonthlyPrice)
         pack.versions.unshift(pack.currentVersion)
       } else if (action === 'archive') pack.isArchived = true
       else return fail(404, 'PackageNotFound')
@@ -99,16 +115,50 @@ async function setup({ role = 0, width = 1440, language = 'en', theme = 'light' 
     if (pathname === '/api/v1/restaurants/getAll') return json([{ id: 1, name: 'Fixture restaurant 1', isActive: true, hasActiveContract: true }])
     if (/^\/api\/v1\/restaurants\/\d+\/contracts$/.test(pathname)) return json(pathname.includes('/1/') ? state.contracts : [])
     if (pathname === '/api/v1/files/77/view') return route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4\n%%EOF' })
+    if (pathname === createContract + '/quote' && method === 'POST') {
+      if (role !== 1) return fail(403, 'AccessDenied')
+      const old = payload.contractId ? state.contracts.find(contract => contract.id === payload.contractId) : null
+      const current = old?.package ?? state.packages.find(pack => !pack.isArchived && !pack.isComingSoon && pack.currentVersion?.id === payload.packageVersionId)?.currentVersion
+      if (!current) return fail(409, 'PackageVersionUnavailable')
+      if (!current.monthlyPrice) return fail(409, 'PackageMonthlyPriceRequired')
+      const pricing = fixtureQuote(state, current.monthlyPrice, payload.panoramaCaptureFee ?? old?.pricing?.panoramaCaptureFee)
+      if (state.holdQuote) {
+        const hold = state.holdQuote
+        state.holdQuote = null
+        hold.started.resolve()
+        await hold.release.promise
+        try { return await json(pricing) } catch { return }
+        finally { hold.finished.resolve() }
+      }
+      if (state.invalidQuote) { state.invalidQuote = false; return json({ ...pricing, total: -1 }) }
+      return json(pricing)
+    }
     if (pathname === createContract && method === 'POST') {
       if (role !== 1) return fail(403, 'AccessDenied')
       if (state.staleName) { state.staleName = false; return fail(409, 'PackageChanged') }
       const current = state.packages.find(pack => !pack.isArchived && !pack.isComingSoon && pack.currentVersion?.id === payload.packageVersionId)
       if (!current) return fail(409, 'PackageVersionUnavailable')
+      if (state.reprice) { state.reprice = false; state.packageFee = 147.50 }
+      const pricing = fixtureQuote(state, current.currentVersion.monthlyPrice, payload.panoramaCaptureFee)
+      if (payload.expectedTotal !== pricing.total || payload.amount !== pricing.total) return fail(409, 'ContractPricingChanged')
       state.contracts.push({
-        ...payload, id: 21, contractNumber: 'Fixture-21', restaurantId: 1, status: 'Draft',
-        package: { id: current.id, versionId: current.currentVersion.id, version: current.currentVersion.version, name: current.name, modules: current.currentVersion.modules },
+        ...payload, id: 21, contractNumber: 'Fixture-21', restaurantId: 1, status: 'Draft', pricing,
+        package: { id: current.id, versionId: current.currentVersion.id, version: current.currentVersion.version, name: current.name,
+          modules: current.currentVersion.modules, monthlyPrice: current.currentVersion.monthlyPrice },
       })
       return json(21)
+    }
+    if (method === 'PUT' && pathname.startsWith(createContract + '/')) {
+      if (role !== 1) return fail(403, 'AccessDenied')
+      const record = state.contracts.find(contract => contract.id === Number(pathname.split('/').at(-1)))
+      if (!record) return fail(404, 'ContractNotFound')
+      if (record.pricing) {
+        const pricing = fixtureQuote(state, record.package.monthlyPrice, payload.panoramaCaptureFee ?? record.pricing.panoramaCaptureFee)
+        if (payload.expectedTotal !== pricing.total) return fail(409, 'ContractPricingChanged')
+        record.pricing = pricing
+      }
+      Object.assign(record, { startDate: payload.startDate, endDate: payload.endDate, amount: payload.amount })
+      return json(null)
     }
     if (pathname === '/api/v1/restaurants/1/contracts/21/approve' && method === 'POST') {
       if (role !== 2) return fail(403, 'AccessDenied')
@@ -208,6 +258,9 @@ try {
     same(state.requests.find(r => r.method === 'POST' && r.pathname === apiAdmin)?.payload,
       { name: 'Courtyard', internalDescription: 'Admin only', modules: ['orders'], isComingSoon: false }, 'Exact create draft contract')
     check(!state.packages[3].currentVersion, 'Create only saves a draft')
+    check(await pkgButton(page, t('reviewPublication')).isDisabled(), 'Unpriced draft cannot be published')
+    await page.getByLabel(t('monthlyPrice'), { exact: true }).fill('58.75')
+    await pkgButton(page, t('saveDraft')).click()
     await pkgButton(page, t('reviewPublication')).click()
     await page.getByRole('dialog').waitFor()
     check(await page.getByRole('dialog').getByText(t('moduleOrders'), { exact: true }).isVisible(), 'Publish confirmation shows version difference')
@@ -220,10 +273,12 @@ try {
     await page.waitForFunction(() => document.activeElement?.classList.contains('package-admin__status'))
     checks++
     same(state.packages[3].currentVersion?.version, 1, 'Explicit publication opens version 1')
+    same(state.packages[3].currentVersion?.monthlyPrice, 58.75, 'Published version stores the saved tariff')
     await open('/admin/packages/1')
     await page.getByRole('heading', { name: 'Terrace', exact: true }).waitFor()
     await page.getByRole('checkbox', { name: t('moduleReports') }).check()
     await orders.uncheck()
+    await page.getByLabel(t('monthlyPrice'), { exact: true }).fill('70.25')
     check(await page.locator('[data-change="added"]').getByText(t('moduleReports')).isVisible(), 'Added modules displayed')
     check(await page.locator('[data-change="removed"]').getByText(t('moduleOrders')).isVisible(), 'Removed modules displayed')
     check(await pkgButton(page, t('reviewPublication')).isDisabled(), 'Unsaved changes cannot be published')
@@ -234,6 +289,7 @@ try {
     await page.getByRole('dialog').getByRole('button', { name: t('publish'), exact: true }).click()
     await page.getByText('Current version 2', { exact: true }).waitFor()
     same(state.packages[0].versions.map(v => v.modules), [['reports'], ['orders']], 'New publication preserves the previous version')
+    same(state.packages[0].versions.map(v => v.monthlyPrice), [70.25, 49.25], 'Price change preserves the previously published tariff')
     await page.getByLabel(t('name'), { exact: true }).fill('Updated terrace name')
     state.packages[0].revision++
     await pkgButton(page, t('save')).click()
@@ -258,12 +314,14 @@ try {
 
   for (const [width, language, theme, staleName] of [[320, 'az', 'light', false], [390, 'ru', 'dark', true]]) {
     const { page, state, t, open, close } = await setup({ role: 1, width, language, theme })
+    const unpriced = version(901, 1, ['orders'], null)
+    state.packages.push({ id: 9, name: 'Old offer', currentVersion: unpriced, versions: [unpriced], isArchived: false, isComingSoon: false })
     await open('/admin/contracts/new')
     const form = contractFields(page)
     const pack = form.getByRole('combobox', { name: t('package'), exact: true })
     const submit = form.locator('button[type="submit"]')
     const dates = form.locator('input[type="date"]')
-    const amount = form.locator('input[type="number"]').first()
+    const amountLabel = translations[language]['ui.pages.admin.contracts.contract_form_page.muqavile_meblegi_e04723']
     try {
       await pack.locator('option[value="101"]').waitFor({ state: 'attached' })
     } catch (error) {
@@ -272,13 +330,31 @@ try {
     }
     check(await submit.isDisabled(), 'No default package can be silently submitted')
     same(await pack.locator('option').count(), 3, 'Only current published versions are available for a new contract')
+    same(await pack.locator('option[value="901"]').count(), 0, 'Unpriced published version cannot be selected for a new contract')
     await pack.selectOption('101')
     await dates.nth(0).fill('2027-02-01')
     await dates.nth(1).fill('2027-08-01')
-    await amount.fill('143.50')
     await form.getByRole('checkbox', { name: t('floorPlan') }).check()
     await form.getByRole('checkbox', { name: t('panorama') }).check()
+    const fee = form.getByRole('spinbutton', { name: t('captureFee'), exact: true })
+    same(await fee.inputValue(), '', 'New contract does not inherit a capture fee')
+    same(await form.getByRole('spinbutton', { name: amountLabel, exact: true }).count(), 0, 'No manual amount on a priced contract')
     const summary = form.locator('.package-contract-summary')
+    const hold = state.holdQuote = { started: defer(), release: defer(), finished: defer() }
+    await fee.fill('11.00')
+    await hold.started.promise
+    check(await submit.isDisabled(), 'Pending quote disables submit')
+    await fee.fill('12.25')
+    await summary.getByText(t('packageFee'), { exact: true }).waitFor()
+    hold.release.resolve()
+    await hold.finished.promise
+    check(await summary.getByText(/12[.,]25/).isVisible(), 'Late response cannot replace the newer capture fee')
+    state.invalidQuote = true
+    await fee.fill('13')
+    await page.getByText(t('invalidQuote'), { exact: true }).waitFor()
+    check(await submit.isDisabled(), 'Malformed quote cannot be submitted')
+    await fee.fill('12.25')
+    await summary.getByText(t('packageFee'), { exact: true }).waitFor()
     check(await summary.getByText(t('floorPlan'), { exact: false }).isVisible(), 'Summary includes selected add-ons')
     check((await summary.boundingBox()).y < (await submit.boundingBox()).y, 'Summary precedes submit in the mobile layout')
     await assertWidth(page)
@@ -293,19 +369,70 @@ try {
     same(await pack.inputValue(), '', 'Version conflict clears the choice without selecting a replacement')
     check(await submit.isDisabled(), 'Must explicitly accept the new version')
     check(await page.getByText(new RegExp(t('moduleKitchen'))).isVisible(), 'New composition is available before reselection')
-    same(await amount.inputValue(), '143.50', 'Agreed amount kept')
+    same(await fee.inputValue(), '12.25', 'Capture fee kept across explicit package reselection')
     same(await dates.nth(0).inputValue(), '2027-02-01', 'Start date kept')
     same(await dates.nth(1).inputValue(), '2027-08-01', 'End date kept')
     check(await form.getByRole('checkbox', { name: t('floorPlan') }).isChecked(), 'Add-on kept')
     same(state.contracts.length, 0, 'Old version cannot create a contract')
     await pack.selectOption('102')
+    await summary.getByText(t('packageFee'), { exact: true }).waitFor()
+    if (!staleName) state.reprice = true
     await submit.click()
+    if (!staleName) {
+      await page.getByText(t('quoteChanged'), { exact: true }).waitFor()
+      same(state.contracts.length, 0, 'Adjusted total is not resubmitted automatically')
+      await summary.getByText(/159[.,]75/).waitFor()
+      await submit.click()
+    }
     await page.waitForURL('**/admin/contracts/21')
     await page.getByRole('heading', { name: 'Fixture-21', exact: true }).waitFor()
     same(state.requests.filter(r => r.method === 'POST' && r.pathname === createContract).map(r => [
-      r.payload.packageVersionId, r.payload.amount, r.payload.floorPlanIncluded, r.payload.panoramaAgreed,
-    ]), [[101, 143.5, true, true], [102, 143.5, true, true]], 'Contract payload keeps actual selected version, amount and add-ons')
+      r.payload.packageVersionId, r.payload.expectedTotal, r.payload.floorPlanIncluded, r.payload.panoramaAgreed, r.payload.panoramaCaptureFee,
+    ]), [[101, 143.5, true, true, 12.25], [102, 143.5, true, true, 12.25],
+      ...(!staleName ? [[102, 159.75, true, true, 12.25]] : [])], 'Create keeps the accepted quote and separate capture fee')
     check(await page.getByText(t('moduleKitchen'), { exact: false }).isVisible(), 'Contract detail uses stored version modules')
+    await close()
+  }
+
+  {
+    const { page, state, t, open, close } = await setup({ role: 1, width: 390 })
+    const snapshot = { id: 1, versionId: 90, version: 1, name: 'Original', modules: ['orders'], monthlyPrice: 37.5 }
+    state.packages[0].isArchived = true
+    state.contracts.push({
+      id: 21, restaurantId: 1, contractNumber: 'Priced-21', status: 'Draft', startDate: '2027-02-01', endDate: '2027-08-01',
+      amount: 150.5, package: snapshot, pricing: fixtureQuote(state, snapshot.monthlyPrice, 19.25), panoramaAgreed: true,
+    }, {
+      id: 22, restaurantId: 1, contractNumber: 'Legacy-22', status: 'Draft', startDate: '2027-02-01', endDate: '2027-08-01',
+      amount: 95, package: null, pricing: null,
+    })
+    await open('/admin/contracts/21/edit')
+    const form = contractFields(page)
+    const summary = form.locator('.package-contract-summary')
+    await summary.getByText(t('packageFee'), { exact: true }).waitFor()
+    const request = state.requests.find(req => req.pathname === createContract + '/quote')
+    same([request.payload.contractId, request.payload.packageVersionId, request.payload.panoramaCaptureFee], [21, 90, undefined], 'Edit anchors to the old version and omits an untouched fee')
+    check(await summary.getByText(/19[.,]25/).isVisible(), 'The fetched quote preserves the saved fee')
+    await form.locator('button[type="submit"]').click()
+    await page.waitForURL('**/admin/contracts/21')
+    const edit = state.requests.find(req => req.method === 'PUT' && req.pathname === createContract + '/21')
+    same([edit.payload.expectedTotal, edit.payload.packageVersionId, edit.payload.panoramaCaptureFee], [150.5, 90, undefined], 'PUT uses the quote and does not reset the existing fee')
+    await open('/admin/contracts/21/edit')
+    await form.getByRole('spinbutton', { name: t('captureFee'), exact: true }).fill('0')
+    await summary.getByText(/131[.,]25/).last().waitFor()
+    await form.locator('button[type="submit"]').click()
+    await page.waitForURL('**/admin/contracts/21')
+    const cleared = state.requests.filter(req => req.method === 'PUT' && req.pathname === createContract + '/21').at(-1)
+    same([cleared.payload.expectedTotal, cleared.payload.panoramaCaptureFee], [131.25, 0], 'Explicit zero is different from an omitted fee')
+    const quotesBefore = state.requests.filter(req => req.pathname.endsWith('/quote')).length
+    await open('/admin/contracts/22/edit')
+    const amountLabel = translations.en['ui.pages.admin.contracts.contract_form_page.muqavile_meblegi_e04723']
+    const manual = form.getByRole('spinbutton', { name: amountLabel, exact: true })
+    await manual.fill('96.10')
+    await form.locator('button[type="submit"]').click()
+    await page.waitForURL('**/admin/contracts/22')
+    const legacy = state.requests.find(req => req.method === 'PUT' && req.pathname === createContract + '/22')
+    same([legacy.payload.amount, legacy.payload.expectedTotal], [96.1, undefined], 'Legacy unpriced draft retains manual update')
+    same(state.requests.filter(req => req.pathname.endsWith('/quote')).length, quotesBefore, 'Legacy edit does not request a price')
     await close()
   }
 
@@ -313,7 +440,8 @@ try {
     const { page, state, t, open, close } = await setup({ role: 2, width: 390 })
     state.contracts.push({
       id: 21, restaurantId: 1, contractNumber: 'Owner-21', status: 'PendingSignature', startDate: '2027-02-01', endDate: '2027-08-01',
-      amount: 140, package: { id: 1, versionId: 101, version: 1, name: 'Historic terrace', modules: ['orders'] }, floorPlanIncluded: true, panoramaAgreed: false,
+      amount: 131.25, package: { id: 1, versionId: 101, version: 1, name: 'Historic terrace', modules: ['orders'], monthlyPrice: 49.25 },
+      pricing: fixtureQuote(state, 49.25), floorPlanIncluded: true, panoramaAgreed: false,
       fileId: 77, fileUrl: '/api/v1/files/77/view',
       availableActions: [{ code: 'approve', label: 'Approve agreement', endpoint: '/api/v1/restaurants/1/contracts/21/approve', httpMethod: 'POST' }],
     }, { id: 22, restaurantId: 1, contractNumber: 'Legacy-22', status: 'Active', package: null, amount: 95, floorPlanIncluded: false, panoramaAgreed: false })
@@ -325,6 +453,7 @@ try {
     await open('/admin/contracts/21?restaurantId=1')
     await page.getByRole('heading', { name: 'Owner-21', exact: true }).waitFor()
     check(await page.getByText(/Historic terrace/).isVisible(), 'Owner sees historical snapshot and not current catalog metadata')
+    check(await page.getByText(t('packageFee'), { exact: true }).isVisible(), 'Owner sees the saved package fee')
     check(await page.getByText(t('floorPlan'), { exact: true }).isVisible(), 'Owner sees the bound add-on')
     check(await page.locator('.contract-file-actions button').last().isVisible(), 'PDF download remains visible on mobile')
     await page.setViewportSize({ width: 1440, height: 960 })

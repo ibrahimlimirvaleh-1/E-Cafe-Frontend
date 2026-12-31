@@ -1,17 +1,15 @@
 import { ClipboardList } from 'lucide-react'
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
-import { getCurrentLanguage } from '../../shared/i18n/i18n'
-import { getIntlLocale } from '../../shared/i18n/language'
 import { formatDateInBaku } from '../../shared/lib/dateFormatting'
+import { ContractPriceBreakdown } from './ContractPriceBreakdown'
+import { formatPackageMoney } from './packageMoney'
 import type { ContractSummaryProps } from './ContractSummaryProps'
 import './package-contract.css'
 
-export function ContractSummary({ startDate, endDate, amount, packageVersion, addOns }: ContractSummaryProps) {
+export function ContractSummary({ startDate, endDate, amount, pricing, packageVersion, addOns }: ContractSummaryProps) {
   const id = useId()
   const { t } = useTranslation()
-  const locale = getIntlLocale(getCurrentLanguage())
-  const currency = new Intl.NumberFormat(locale, { style: 'currency', currency: 'AZN' })
   const start = startDate ? formatDateInBaku(startDate) : null
   const end = endDate ? formatDateInBaku(endDate) : null
   const missing = '\u2014'
@@ -33,9 +31,10 @@ export function ContractSummary({ startDate, endDate, amount, packageVersion, ad
           <dt>{t('ui.packageCatalog.contractTerm')}</dt>
           <dd>{start ? (end ? t('ui.packageCatalog.dateRange', { start, end }) : start) : missing}</dd>
         </div>
+        {pricing ? <ContractPriceBreakdown pricing={pricing} /> : null}
         <div>
           <dt>{t('ui.packageCatalog.agreedAmount')}</dt>
-          <dd>{amount !== null && Number.isFinite(amount) ? currency.format(amount) : missing}</dd>
+          <dd>{amount !== null && Number.isFinite(amount) ? formatPackageMoney(amount) : missing}</dd>
         </div>
         {addOns ? (
           <div>

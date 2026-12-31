@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react'
 import type { CampaignDiscovery } from './CampaignDiscovery'
 import type { ContractPackageSnapshot } from '../features/packageCatalog/ContractPackageSnapshot'
+import type { ContractPricing } from '../features/packageCatalog/ContractPricing'
 
 export type Role = 'PlatformAdmin' | 'Owner' | 'Manager' | 'Waiter' | 'Kitchen' | 'Customer'
 
@@ -73,6 +74,7 @@ export type RestaurantContract = {
   endDate: string
   amount: number
   package?: ContractPackageSnapshot | null
+  pricing?: ContractPricing | null
   floorPlanIncluded?: boolean
   panoramaAgreed?: boolean
   monthlyFee: number
