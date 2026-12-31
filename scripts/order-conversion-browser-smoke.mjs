@@ -10,7 +10,7 @@ const catalogs = Object.fromEntries(['az', 'en', 'ru'].map(l => [l, JSON.parse(f
 let checks = 0, screenshots = 0
 const check = (a, b, m) => { assert.deepEqual(a, b, m); checks++ }, defer = () => { let resolve; const promise = new Promise(r => resolve = r); return { resolve, promise } }
 const canonicalId = '42f570e0-2fae-4cc2-8a13-975dc3851e17'
-async function fixture({ language = 'az', role = 4, globalRole = role, readError = 0, eligible = true, empty = false, free = false, existing = false, cancelled = false, badIdentity = false, targetSession = 55, longText = false, ordersOnPage = false, photos = false, photoError = 0 } = {}) {
+async function fixture({ language = 'az', role = 4, globalRole = role, readError = 0, eligible = true, empty = false, free = false, existing = false, cancelled = false, badIdentity = false, targetSession = 55, longText = false, ordersOnPage = false, photos = false, photoError = 0, packageBlocked = false } = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' })
   const items = [{ itemId: 1, name: 'Latte', quantity: 2, unitPrice: free ? 0 : 7, lineAmount: free ? 0 : 14, note: 'Az şəkərli <img src=x onerror=alert(1)>' }, { itemId: 2, name: 'Toyuqlu sendviç', quantity: 1, unitPrice: free ? 0 : 10, lineAmount: free ? 0 : 10, note: 'Soğansız <script>window.hacked=true</script>' }, { itemId: 4, name: 'Americano', quantity: 1, unitPrice: free ? 0 : 5, lineAmount: free ? 0 : 5, note: null }]
   if (longText) { items[0].name = 'VeryLongAcceptedProductName'.repeat(7); items[0].note = 'Очень длинное примечание клиента. '.repeat(12) }
@@ -21,7 +21,7 @@ async function fixture({ language = 'az', role = 4, globalRole = role, readError
   const buildOrder = () => ({ id: 1048, restaurantId: 1, reservationId: 208, tableId: 7, tableSessionId: 55, waiterUserId: 42, sourceId: 2, statusId: cancelled ? 2007 : 2001, openedAt: '2026-12-11T10:01:00Z', sentToKitchenAt: null, cancelledAt: cancelled ? '2026-12-11T10:02:00Z' : null, subtotal: cancelled ? 0 : accepted.total, items: items.map((l, i) => ({ id: i + 101, ...l, cancelledQuantity: cancelled ? l.quantity : 0, lineTotal: cancelled ? 0 : l.lineAmount })), canCancel: false, canMarkServed: false, canRequestCancellation: false, canForwardCancellationRequest: false, cancellationRequest: null, cancellationReason: null, note: null, servedAt: null })
   const create = (requestId, body) => { if (!state.saved) { state.created++; state.canonicalBody = structuredClone(body); state.saved = { id: 31, reservationId: 208, requestId, createdAt: '2026-12-11T10:01:00Z', actorUserId: 42, tableSessionId: 55, accepted: structuredClone(state.accepted), order: buildOrder() } } }
   if (existing || cancelled) create(canonicalId, { requestId: canonicalId, expectedTableSessionId: 55, expectedSelectionRevision: 3, offerId: 11, expectedOfferRevision: 2, consentId: 21 })
-  const current = () => ({ restaurantId: state.badIdentity ? 2 : 1, reservationId: 208, tableSessionId: targetSession, canConvert: role === 4 && state.eligible && !state.empty && !state.saved, unavailableReasonCode: state.saved ? 'ConversionAlreadyExists' : state.empty ? 'ConversionUnavailable' : !state.eligible ? 'ConversionConsentChanged' : null, candidateConsent: state.saved || state.empty ? null : structuredClone(state.accepted), conversion: structuredClone(state.saved), canSendToKitchen: role === 4 && Boolean(state.saved && state.saved.order.statusId === 2001 && !state.saved.order.sentToKitchenAt && state.eligible) })
+  const current = () => ({ restaurantId: state.badIdentity ? 2 : 1, reservationId: 208, tableSessionId: targetSession, canConvert: role === 4 && state.eligible && !state.empty && !state.saved && !packageBlocked, unavailableReasonCode: state.saved ? 'ConversionAlreadyExists' : state.empty ? 'ConversionUnavailable' : packageBlocked ? 'PackageModuleUnavailable' : !state.eligible ? 'ConversionConsentChanged' : null, candidateConsent: state.saved || state.empty ? null : structuredClone(state.accepted), conversion: structuredClone(state.saved), canSendToKitchen: role === 4 && Boolean(state.saved && state.saved.order.statusId === 2001 && !state.saved.order.sentToKitchenAt && state.eligible) })
   await context.addInitScript(({ language, role }) => { localStorage.setItem('ecafe.language', language); if (role !== 5) localStorage.setItem('ecafe.activeProfile.42', '1:' + role) }, { language, role })
   await context.routeWebSocket('**/hubs/user-events*', socket => { state.sockets.push(socket); socket.onMessage(raw => { if (String(raw).includes('protocol')) socket.send('{}\x1e') }) })
   const ping = setInterval(() => { for (const socket of state.sockets) try { socket.send('{"type":6}\x1e') } catch {} }, 5000)
@@ -98,6 +98,22 @@ async function confirm(f, page = f.page) { await review(f, page); await panel(pa
 async function result(f, page = f.page) { await panel(page).locator('[data-result-heading]').waitFor() }
 async function capture(f, name) { await f.page.evaluate(() => scrollTo(0, 0)); await f.page.screenshot({ path: path.join(shots, name + '.png'), fullPage: true, animations: 'disabled' }); screenshots++; check(await f.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true); check(await panel(f.page).evaluate(e => e.scrollWidth <= e.clientWidth + 1), true) }
 try {
+  for (const [language, width] of [['az', 320], ['en', 390], ['ru', 390]]) {
+    const f = await fixture({ language, packageBlocked: true }); await f.page.setViewportSize({ width, height: 844 }); await loaded(f)
+    await panel(f.page).getByText(f.t('packageConversionBlocked'), { exact: true }).waitFor()
+    check(await panel(f.page).getByText('Latte', { exact: false }).count() > 0, true)
+    check(await panel(f.page).getByRole('button', { name: f.t('convert'), exact: true }).count(), 0)
+    check(posts(f).length, 0); await capture(f, `package-blocked-${language}-${width}`); await f.close()
+  }
+  {
+    const f = await fixture(); await loaded(f)
+    f.state.reject = 'PackageModuleUnavailable'
+    await confirm(f)
+    await panel(f.page).getByText(f.t('packageConversionBlocked'), { exact: true }).waitFor()
+    check(await panel(f.page).locator('[data-convert]').count(), 0)
+    check(await panel(f.page).getByText(f.t('changed'), { exact: true }).count(), 0)
+    check(posts(f).length, 1); check(f.state.created, 0); await f.close()
+  }
   for (const language of ['az', 'en', 'ru']) {
     const f = await fixture({ language, photos: true, existing: true, ordersOnPage: true }); await loaded(f); await result(f)
     const sendLabel = catalogs[language]['ui.pages.staff.waiter_session_orders_page.metbexe_gonder_784c49']

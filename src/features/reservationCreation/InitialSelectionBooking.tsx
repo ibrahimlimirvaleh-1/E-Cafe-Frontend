@@ -36,7 +36,8 @@ export function InitialSelectionBooking({ scope, onClose }: InitialSelectionBook
   const mounted = useRef(false), checkOwner = useRef<symbol | null>(null), checkAbort = useRef<AbortController | null>(null), reviewHeading = useRef<HTMLHeadingElement>(null)
   const root = useRef<HTMLElement>(null), wasReview = useRef(false)
   const capability = useWorkspaceOrderRead(`initial-selection-cap:${scope.restaurantId}`, true, revision, signal => preselectionApi.availability(scope.restaurantId, signal))
-  const menu = useWorkspaceOrderRead(`initial-selection-menu:${scope.restaurantId}:${i18n.language}`, true, revision, signal => initialSelectionApi.menu(scope.restaurantId, signal))
+  const selectionDisabled = capability.data?.canCreateSelection === false
+  const menu = useWorkspaceOrderRead(`initial-selection-menu:${scope.restaurantId}:${i18n.language}`, !selectionDisabled, revision, signal => initialSelectionApi.menu(scope.restaurantId, signal))
   const tables = useWorkspaceOrderRead(`initial-selection-table:${scope.restaurantId}:${scope.reservedAt}`, true, revision, signal => ecafeApi.tables.checkAvailability(String(scope.restaurantId), scope.reservedAt, signal))
   const creation = useInitialSelectionCreation(scope, receipt => { try { sessionStorage.removeItem(draftKey) } catch { /* Cleanup is not a persistence failure. */ }; navigate(`/confirmation?reservationId=${receipt.reservationId}`, { replace: true }) }, () => { setRevision(v => v + 1); setReview(false); setLimitedAccepted(false) })
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; checkOwner.current = null; checkAbort.current?.abort() } }, [])
@@ -91,9 +92,13 @@ export function InitialSelectionBooking({ scope, onClose }: InitialSelectionBook
     {tables.data && !tables.loading && !tables.refreshing && !tables.error && !metadata ? <StatusMessage tone="warning" autoHideMs={false} dismissible={false}>{tr('invalidBooking')}</StatusMessage> : null}
     {storageError ? <StatusMessage tone="danger" autoHideMs={false} dismissible={false}>{tr('storageUnavailable')}</StatusMessage> : null}
     {pageError || creation.errorKey && creation.phase !== 'unknown' ? <StatusMessage tone="danger" autoHideMs={false} dismissible={false}>{pageError || tr(creation.errorKey)}</StatusMessage> : null}
-    {creation.phase === 'unknown' ? <StatusMessage tone="warning" autoHideMs={false} dismissible={false}><p>{tr(busy ? 'saving' : 'unknown')}</p>{!busy ? <div className="selection-actions"><Button type="button" variant="secondary" onClick={creation.check}>{tr('check')}</Button>{creation.canRetry ? <Button type="button" onClick={creation.retry}>{tr('retry')}</Button> : null}</div> : null}</StatusMessage> : null}
+    {creation.phase === 'unknown' ? <StatusMessage tone="warning" autoHideMs={false} dismissible={false}><p>{tr(busy ? 'saving' : 'unknown')}</p>{!busy ? <div className="selection-actions"><Button type="button" variant="secondary" onClick={creation.check}>{tr('check')}</Button>{creation.canRetry && !selectionDisabled ? <Button type="button" onClick={creation.retry}>{tr('retry')}</Button> : null}</div> : null}</StatusMessage> : null}
+    {selectionDisabled && creation.phase === 'idle' && !busy ? <div className="selection-create-actions">{onClose
+      ? <Button type="button" variant="secondary" onClick={onClose}>{tr('withoutProducts')}</Button>
+      : <><Link className="ui-button ui-button-secondary" to={`/restaurants/${scope.restaurantId}/tables?${back}`}>{tr('withoutProducts')}</Link>
+        <Link className="ui-button ui-button-secondary" to={`/restaurants/${scope.restaurantId}/menu`}>{t('ui.preselection.menuTitle')}</Link></>}</div> : null}
     {menu.loading ? <p role="status">{tr('loading')}</p> : null}
-    <div className="selection-create-layout"><section>
+    {!selectionDisabled ? <div className="selection-create-layout"><section>
       {review ? <section className="selection-create-review"><h2 ref={reviewHeading} tabIndex={-1}>{tr('review')}</h2><SelectionRows lines={lines} /><p className="selection-hint">{tr('priceHint')}</p>{limitedDeadline !== null ? <label className="selection-limited-consent"><input type="checkbox" checked={limitedAccepted} disabled={locked} onChange={event => setLimitedAccepted(event.target.checked)} /><span>{t('ui.reservationCreate.limitedUntil', { time: formatReservationDateTime(new Date(limitedDeadline).toISOString(), tables.data?.restaurantTimeZone) })}</span></label> : null}<div className="selection-actions"><Button type="button" variant="secondary" disabled={locked} onClick={() => setReview(false)}>{tr('back')}</Button><Button type="button" disabled={!canReview || (limitedDeadline !== null && !limitedAccepted)} onClick={() => void confirm()}><Check size={16} />{tr(busy ? 'saving' : 'save')}</Button></div></section> : <><div className="category-tabs"><button type="button" className={category === 'all' ? 'active' : ''} onClick={() => setCategory('all')}>{t('ui.pages.customer.menu_selection_page.hamisi_fba8f8')}</button>{categories.map(c => <button key={c.id} type="button" className={category === c.id ? 'active' : ''} onClick={() => setCategory(c.id)}>{c.name}</button>)}</div><SelectionProductPicker items={items.filter(item => category === 'all' || item.categoryId === category)} draft={draft} readOnly={!allowed} disabled={locked} maxNoteLength={selectionNoteLimit} onChange={change} />{missing.map(l => <div className="selection-create-missing" key={l.itemId}><span>#{l.itemId} · {tr('unavailable')}</span><Button type="button" variant="secondary" disabled={locked} onClick={() => removeMissing(l.itemId)}>{tr('remove')}</Button></div>)}</>}
     </section><aside className="selection-create-summary"><h2>{tr('summary')}</h2>
       <ReservationBookingFacts reservedAt={scope.reservedAt} timeZone={tables.data?.restaurantTimeZone} peopleCount={scope.peopleCount}
@@ -106,6 +111,6 @@ export function InitialSelectionBooking({ scope, onClose }: InitialSelectionBook
           ? <Button type="button" variant="secondary" onClick={onClose}>{tr('withoutProducts')}</Button>
           : <Link className="ui-button ui-button-secondary" to={`/restaurants/${scope.restaurantId}/tables?${back}`}>{tr('withoutProducts')}</Link> : null}
       </div>
-    </aside></div>
+    </aside></div> : null}
   </Container>
 }

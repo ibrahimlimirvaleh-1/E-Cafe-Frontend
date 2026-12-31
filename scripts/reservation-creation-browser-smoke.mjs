@@ -10,7 +10,7 @@ const catalogs = Object.fromEntries(['az', 'en', 'ru'].map(l => [l, JSON.parse(f
 let checks = 0, screenshots = 0
 const check = (a, b, m) => { assert.deepEqual(a, b, m); checks++ }, defer = () => { let resolve; const promise = new Promise(r => resolve = r); return { promise, resolve } }
 const time = '2026-12-13T18:00:00+04:00', url = '/restaurants/1/menu?' + new URLSearchParams({ tableId: '7', peopleCount: '2', reservedAt: time })
-async function fixture({ language = 'az', ready = true, enabled = true, free = false, missingMenu = false, seatingDeadline = null, route = url } = {}) {
+async function fixture({ language = 'az', ready = true, enabled = true, free = false, missingMenu = false, seatingDeadline = null, route = url, packageBlocked = false } = {}) {
   const state = { user: '42', ready, enabled, deposit: 0, seatingDeadline, tableUnavailable: false, tableReads: 0, saved: null, canonical: null, posts: [], lookups: [], errors: [], loss: '', lookupStatus: 0, reject: '', badReceipt: false, badMoney: false, snapshotStatus: 0, hold: null }
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' })
   const json = (r, data) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ data }) }), error = (r, status, code) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ code, message: 'Synthetic' }) })
@@ -32,7 +32,7 @@ async function fixture({ language = 'az', ready = true, enabled = true, free = f
     if (p.endsWith('/announcements/pending')) return json(r, { roleId: 5, restaurantId: null, items: [], hasMore: false })
     if (p.endsWith('/notifications/paged')) return json(r, { items: [], totalCount: 0, pageIndex: 1, totalPages: 0, hasNextPage: false, hasPreviousPage: false })
     if (p.endsWith('/unread-count')) return json(r, { count: 0 })
-    if (p.endsWith('/reservation-preselection')) return json(r, { restaurantId: 1, enabled: state.enabled && state.ready, ready: state.ready, canCreateSelection: state.enabled && state.ready, existingSelectionSupported: state.ready, unavailableReasonCode: state.ready ? null : 'PreselectionFlowNotReady' })
+    if (p.endsWith('/reservation-preselection')) return json(r, { restaurantId: 1, enabled: !packageBlocked && state.enabled && state.ready, ready: state.ready, canCreateSelection: !packageBlocked && state.enabled && state.ready, existingSelectionSupported: packageBlocked || state.ready, unavailableReasonCode: packageBlocked ? 'PackageModuleUnavailable' : state.ready ? null : 'PreselectionFlowNotReady' })
     if (p.endsWith('/restaurants/1/menu')) return json(r, [{ id: 1, name: 'Meals', items: [{ id: 1, name: 'Meal', basePrice: free ? 0 : 3, fileUrl: null, description: 'Local' }, { id: 2, name: 'Soup', basePrice: 2, fileUrl: null }] }])
     if (p.endsWith('/tables/availability')) {
       state.tableReads++
@@ -67,7 +67,10 @@ async function fixture({ language = 'az', ready = true, enabled = true, free = f
   })
   const page = await context.newPage(); page.setDefaultTimeout(10000); page.on('pageerror', e => state.errors.push(e.message)); await page.goto(origin + route)
   const tr = key => catalogs[language]['ui.reservationCreate.' + key]
-  if (route === url) await page.locator('.selection-product-choice').first().waitFor()
+  if (route === url) {
+    if (ready && enabled && !packageBlocked) await page.locator('.selection-product-choice').first().waitFor()
+    else await page.getByRole('link', { name: catalogs[language]['ui.preselection.menuTitle'], exact: true }).waitFor()
+  }
   return { page, state, context, tr, async second() { const page = await context.newPage(); page.setDefaultTimeout(10000); await page.goto(origin + url); await page.locator('.selection-product-choice').first().waitFor(); return page }, async close() { await context.close(); check(state.errors, []) } }
 }
 async function draft(f, page = f.page) { const p = page.locator('[data-product-id="1"]'); await p.getByRole('button', { name: f.tr('add'), exact: true }).click(); await p.getByRole('button').nth(1).click(); await p.locator('textarea').fill('  <script>plain text</script>  ') }
@@ -87,6 +90,17 @@ async function capture(f, name) {
   }
 }
 try {
+  for (const width of [320, 390]) {
+    const route = '/restaurants/1/tables?' + new URLSearchParams({ reviewTable: '7', peopleCount: '2', reservedAt: time })
+    const f = await fixture({ route, packageBlocked: true })
+    await f.page.setViewportSize({ width, height: 844 })
+    await f.page.locator('.reservation-review-submit').waitFor()
+    check(await f.page.locator('#reservation-choose-products').count(), 0, 'Unavailable preselection is not offered')
+    check(await f.page.locator('.reservation-review-submit').isEnabled(), true, 'Ordinary reservation remains available')
+    check(await f.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true)
+    check(f.state.posts.length, 0)
+    await f.close()
+  }
   {
     const route = '/restaurants/1/tables?' + new URLSearchParams({ reviewTable: '7', peopleCount: '2', reservedAt: time })
     const f = await fixture({ route })
