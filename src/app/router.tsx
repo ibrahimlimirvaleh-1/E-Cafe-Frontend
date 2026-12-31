@@ -15,7 +15,7 @@ import { AuthShell } from '../shared/layout/AuthShell'
 import { SiteShell } from '../shared/layout/SiteShell'
 
 import { StaffShell } from '../shared/layout/StaffShell'
-import { publicPackagesPath } from '../features/packageCatalog/packageCatalog'
+import { publicPackagesPath, restaurantSalesPath } from '../features/packageCatalog/packageCatalog'
 
 const AuthPage = lazyRoute(() => import('../pages/auth/AuthPage').then(module => ({ default: module.AuthPage })))
 const ConfirmEmailChangePage = lazyRoute(() => import('../pages/auth/ConfirmEmailChangePage').then(module => ({ default: module.ConfirmEmailChangePage })))
@@ -25,6 +25,7 @@ const ResetPasswordPage = lazyRoute(() => import('../pages/auth/ResetPasswordPag
 const SetPasswordPage = lazyRoute(() => import('../pages/auth/SetPasswordPage').then(module => ({ default: module.SetPasswordPage })))
 const RestaurantCatalogPage = lazyRoute(() => import('../pages/customer/RestaurantCatalogPage').then(module => ({ default: module.RestaurantCatalogPage })))
 const PublicPackagesPage = lazyRoute(() => import('../pages/customer/PublicPackagesPage').then(module => ({ default: module.PublicPackagesPage })))
+const RestaurantSalesPage = lazyRoute(() => import('../pages/customer/RestaurantSalesPage').then(module => ({ default: module.RestaurantSalesPage })))
 const NotFoundPage = lazyRoute(() => import('../pages/NotFoundPage').then(module => ({ default: module.NotFoundPage })))
 
 const AdminDashboardPage = lazyRoute(() => import('../pages/admin/AdminDashboardPage').then(module => ({ default: module.AdminDashboardPage })))
@@ -151,6 +152,7 @@ export function AppRouter() {
     <Routes>
       <Route element={<SiteShell />}>
         <Route index element={<RestaurantCatalogEntry />} />
+        <Route path={restaurantSalesPath} element={<RestaurantSalesPage />} />
         <Route path={publicPackagesPath} element={<PublicPackagesPage />} />
         <Route path="restaurants/:restaurantId" element={<RestaurantProfilePage />} />
         <Route path="restaurants/:restaurantId/reserve" element={<CustomerOnly><ReservationTimePage /></CustomerOnly>} />
