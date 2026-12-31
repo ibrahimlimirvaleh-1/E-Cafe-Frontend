@@ -38,12 +38,12 @@ export const packageCatalogApi = {
   },
   listAdmin: (signal: AbortSignal) => readList<AdminPackage>(adminRoot, signal),
   get: (id: number, signal: AbortSignal) => read<AdminPackageDetail>(`${adminRoot}/${id}`, signal),
-  create: (name: string, internalDescription: string, modules: PackageModule[], isComingSoon: boolean) =>
-    write<AdminPackageDetail>(adminRoot, 'POST', { name, internalDescription, modules, isComingSoon }),
+  create: (name: string, internalDescription: string, modules: PackageModule[], isComingSoon: boolean, monthlyPrice?: number) =>
+    write<AdminPackageDetail>(adminRoot, 'POST', { name, internalDescription, modules, isComingSoon, monthlyPrice }),
   updateMetadata: (id: number, expectedRevision: number, name: string, internalDescription: string) =>
     write<AdminPackageDetail>(`${adminRoot}/${id}/metadata`, 'PUT', { expectedRevision, name, internalDescription }),
-  saveDraft: (id: number, expectedRevision: number, modules: PackageModule[]) =>
-    write<AdminPackageDetail>(`${adminRoot}/${id}/draft`, 'PUT', { expectedRevision, modules }),
+  saveDraft: (id: number, expectedRevision: number, modules: PackageModule[], monthlyPrice?: number) =>
+    write<AdminPackageDetail>(`${adminRoot}/${id}/draft`, 'PUT', { expectedRevision, modules, monthlyPrice }),
   publish: (id: number, expectedRevision: number) =>
     write<AdminPackageDetail>(`${adminRoot}/${id}/publish`, 'POST', { expectedRevision }),
   archive: (id: number, expectedRevision: number) =>

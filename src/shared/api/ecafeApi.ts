@@ -12,6 +12,8 @@ import {
   staff,
   tables,
 } from '../../entities/mockData'
+import type { ContractQuoteRequest } from '../../features/packageCatalog/ContractQuoteRequest'
+import { parseContractPricing } from '../../features/packageCatalog/packageMoney'
 import type {
   AdminModuleKey,
   AdminRow,
@@ -117,6 +119,10 @@ type UpdateContractRequest = {
   staffSettlementPeriod?: number | null
   expiryReminderDaysBefore: number
   paymentPolicyId: number
+  expectedTotal?: number
+  panoramaCaptureFee?: number
+  packageVersionId?: number
+  panoramaAgreed?: boolean
 }
 
 type CreateContractRequest = UpdateContractRequest & {
@@ -2234,6 +2240,14 @@ export const ecafeApi = {
   },
 
   contracts: {
+    quote: async (restaurantId: string, request: ContractQuoteRequest, signal: AbortSignal) => {
+      const result = await httpClient<unknown>(endpoints.contracts.quote(restaurantId), {
+        method: 'POST', body: JSON.stringify(request), signal, cache: 'no-store', skipAuthRefresh: true, sessionEffects: 'none',
+      })
+      const pricing = parseContractPricing(result.data)
+      if (result.success === false || !pricing) throw new Error(i18n.t('ui.packageCatalog.invalidQuote'))
+      return pricing
+    },
     list: (restaurantId: string) =>
       safe(async () => {
         const result = await httpClient<unknown>(endpoints.contracts.list(restaurantId))

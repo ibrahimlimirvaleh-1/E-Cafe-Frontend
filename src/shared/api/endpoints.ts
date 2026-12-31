@@ -109,6 +109,7 @@ export const endpoints = {
     list: (restaurantId: string) => `/restaurants/${restaurantId}/contracts`,
     paged: (restaurantId: string) => `/restaurants/${restaurantId}/contracts/paged`,
     create: (restaurantId: string) => `/admin/restaurants/${restaurantId}/contracts`,
+    quote: (restaurantId: string) => `/admin/restaurants/${restaurantId}/contracts/quote`,
     update: (restaurantId: string, contractId: string) => `/admin/restaurants/${restaurantId}/contracts/${contractId}`,
     active: (restaurantId: string) => `/restaurants/${restaurantId}/contracts/active`,
     actions: (restaurantId: string, contractId: string) => `/restaurants/${restaurantId}/contracts/${contractId}/actions`,

@@ -9,5 +9,6 @@ export type AdminPackage = {
   isComingSoon: boolean
   isArchived: boolean
   draftModules: PackageModule[]
+  draftMonthlyPrice?: number | null
   currentVersion: PackageVersion | null
 }

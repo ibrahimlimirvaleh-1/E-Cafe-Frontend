@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { ReservationReasonDialog } from '../../../features/reservations/ReservationReasonDialog'
 import { packageAddOnKeys, packageModuleKeys } from '../../../features/packageCatalog/packageCatalog'
+import { ContractPriceBreakdown } from '../../../features/packageCatalog/ContractPriceBreakdown'
+import { formatPackageMoney } from '../../../features/packageCatalog/packageMoney'
 import type { ContractStatus, RestaurantContract, StatusTone, WorkflowAction } from '../../../entities/types'
 import { ecafeApi } from '../../../shared/api/ecafeApi'
 import { normalizeCaughtApiError, type ApiErrorDetail } from '../../../shared/api/httpClient'
@@ -293,9 +295,10 @@ export function ContractDetailPage() {
             <dt>{i18n.t('ui.pages.admin.contracts.contract_detail_page.bitme_tarixi_5ab26f')}</dt>
             <dd>{formatDate(contract.endDate)}</dd>
           </div>
+          {contract.pricing ? <ContractPriceBreakdown pricing={contract.pricing} /> : null}
           <div>
             <dt>{i18n.t('ui.pages.admin.contracts.contract_detail_page.mebleg_3d95ed')}</dt>
-            <dd>{formatMoney(contract.amount)}</dd>
+            <dd>{contract.pricing ? formatPackageMoney(contract.pricing.total) : formatMoney(contract.amount)}</dd>
           </div>
           <div>
             <dt>{i18n.t('ui.pages.admin.contracts.contract_detail_page.komissiya_08e231')}</dt>

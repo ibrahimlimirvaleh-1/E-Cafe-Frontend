@@ -4,5 +4,6 @@ export type PackageVersion = {
   id: number
   version: number
   modules: PackageModule[]
+  monthlyPrice?: number | null
   publishedAt: string
 }

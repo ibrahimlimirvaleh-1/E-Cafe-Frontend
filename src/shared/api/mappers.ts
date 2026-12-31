@@ -18,6 +18,7 @@ import { bool, num, str } from './responseUtils'
 import { parseCampaignDiscovery } from './campaignDiscovery'
 import { parseRestaurantReportDay } from './restaurantReportDay'
 import { parseContractPackage } from '../../features/packageCatalog/parseContractPackage'
+import { parseContractPricing } from '../../features/packageCatalog/packageMoney'
 
 function resolvePublicApiAssetUrl(value: string) {
   if (!value) {
@@ -325,6 +326,7 @@ export function mapContract(record: AnyRecord, restaurantId: string): Restaurant
     endDate: str(record.endDate),
     amount: num(record.amount),
     package: parseContractPackage(record.package),
+    pricing: record.pricing == null ? null : parseContractPricing(record.pricing),
     floorPlanIncluded: typeof record.floorPlanIncluded === 'boolean' ? record.floorPlanIncluded : undefined,
     panoramaAgreed: typeof record.panoramaAgreed === 'boolean' ? record.panoramaAgreed : undefined,
     monthlyFee: num(record.monthlyFee),

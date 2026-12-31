@@ -6,4 +6,5 @@ export type ContractPackageSnapshot = {
   version: number
   name: string
   modules: PackageModule[]
+  monthlyPrice?: number | null
 }
