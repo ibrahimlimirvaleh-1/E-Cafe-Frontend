@@ -10,6 +10,7 @@ import { formatFinanceReportMetric } from './formatFinanceReportMetric'
 import { useAuth } from '../../shared/auth/AuthContext'
 import { canAccessRestaurant, hasPermission } from '../../shared/auth/authz'
 import type { ReportDrilldownViewProps } from './types/ReportDrilldownViewProps'
+import { ReportAccessPanel } from './ReportAccessPanel'
 
 export function ReportDrilldownView({ state, view, userId, target, periodSnapshot, finance, locale, t, formatters, onInspect }: ReportDrilldownViewProps) {
   const [reload, setReload] = useState(0)
@@ -36,6 +37,7 @@ export function ReportDrilldownView({ state, view, userId, target, periodSnapsho
     <div className="report-drilldown-actions"><button type="button" className="payments-v2-secondary" onClick={() => setReload(value => value + 1)} aria-label={t('dashboard.refresh')}><RefreshCw size={17} aria-hidden="true" /></button><button type="button" className="payments-v2-secondary" disabled={!data || report.exporting} onClick={() => void report.download()}><Download size={17} aria-hidden="true" />{t('dashboardReports.export')}</button></div>
     {report.loading ? <p role="status">{t('dashboardReports.loading')}</p> : null}
     {report.error || report.exportError ? <StatusMessage tone="danger" autoHideMs={false}>{report.error || report.exportError}</StatusMessage> : null}
+    <ReportAccessPanel access={report.access} window={report.period?.effectiveWindow} onSelect={report.selectWindow} t={t} />
     {data ? <>
       {sourceOrderLink ? <p><Link to={sourceOrderLink} target="_blank" rel="noopener">{t('reports160.originalOrder')} #{target.sourceOrderId}</Link></p> : null}
       {accountMetrics.length ? <section aria-label={t('reports160.allTimeAccountTotals')}><h3>{t('reports160.allTimeAccountTotals')}</h3>

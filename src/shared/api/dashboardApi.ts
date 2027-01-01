@@ -7,6 +7,7 @@ import type { DashboardReportMonth } from './types/DashboardReportMonth'
 import type { DashboardProductRanks } from './types/DashboardProductRanks'
 import { parseFinanceReportResponse } from '../../features/paymentsReports/parseFinanceReportResponse'
 import type { DashboardReportDrilldown } from './types/DashboardReportDrilldown'
+import type { DashboardReportWindow } from './types/DashboardReportWindow'
 
 export type DashboardView = 'platform' | 'owner' | 'manager'
 export type DashboardPeriod = 'today' | 'week' | 'month' | 'custom' | 'quarter' | 'year'
@@ -89,6 +90,7 @@ export type DashboardReportQuery = DashboardQuery & DashboardFinanceFilters & Da
   paymentEvent?: DashboardPaymentEvent
   dayStartHour?: number
   productView?: 'sales' | 'never-sold'
+  window?: DashboardReportWindow
 }
 
 export type DashboardReportDetail = {
@@ -100,6 +102,7 @@ export type DashboardReportResponse = {
   productView?: 'sales' | 'never-sold' | null
   productRanks?: DashboardProductRanks | null
   months?: DashboardReportMonth[] | null
+  effectiveWindow?: DashboardReportWindow | null
   filterOptions?: DashboardFinanceFilterOptions | null
   kind: DashboardReportKind
   dayStartHour: number
@@ -139,6 +142,10 @@ function reportParams(query: DashboardReportQuery) {
   })
   if (query.dayStartHour !== undefined) params.set('dayStartHour', String(query.dayStartHour))
   if (query.restaurantId) params.set('restaurantId', String(query.restaurantId))
+  if (query.window) {
+    params.set('windowStartUtc', query.window.startUtc)
+    params.set('windowEndUtc', query.window.endUtc)
+  }
   if (['custom', 'quarter', 'year'].includes(query.period) && query.from && query.to) {
     params.set('from', query.from)
     params.set('to', query.to)

@@ -90,6 +90,7 @@
 .finance-months-key[data-state='negative'] { rotate: 45deg; border-radius: 1px; background: var(--chart-negative); }
 .finance-months-key[data-state='zero'] { border: 1.5px solid var(--chart-ink); background: var(--surface-lowest); }
 .finance-months-key[data-state='missing'] { width: 12px; height: 0; background: none; border-radius: 0; border-top: 2px dashed var(--chart-ink); }
+.finance-months-key[data-state='outside'] { background: none; border-radius: 2px; border: 1px dotted var(--chart-ink); }
 
 @media (prefers-reduced-motion: no-preference) {
   .finance-months-stem { animation: finance-months-stem-in 420ms cubic-bezier(.18, .62, .25, 1) var(--delay) both; }

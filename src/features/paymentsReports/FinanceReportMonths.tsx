@@ -20,20 +20,22 @@ export function FinanceReportMonths({ data, locale, t, formatters }: FinanceRepo
   const monthName = (month: number) => t(`reportMonths.name.${month}`)
   const active = rows.find(row => row.month === selectedMonth)
     ?? rows.findLast(row => row.amount !== null && row.amount !== 0)
-    ?? rows.findLast(row => row.amount !== null) ?? rows[0]
+    ?? rows.findLast(row => row.amount !== null)
+    ?? rows.findLast(row => row.coverage !== 'outside-window') ?? rows[0]
   const scale = monthlyReportScale(rows.map(row => row.amount))
   const largeScale = scale.ticks.some(tick => Math.abs(tick) >= 1_000_000)
   const tickFormatter = new Intl.NumberFormat(locale, largeScale ? { notation: 'compact', maximumFractionDigits: 2 } : { maximumFractionDigits: 6 })
   const year = /^\d{4}-/.test(data.from) ? data.from.slice(0, 4) : undefined
-  const states = ['positive', 'negative', 'zero', 'missing'] as const
+  const states = ['positive', 'negative', 'zero', 'missing', 'outside'] as const
   const stateLabel = (state: typeof states[number]) => state === 'missing' ? incompleteLabel : t(`reportMonths.${state}`)
-  const activeAmount = active.amount === null ? incompleteLabel : amountFormatter.format(active.amount)
+  const activeAmount = active.coverage === 'outside-window' ? stateLabel('outside') : active.amount === null ? incompleteLabel : amountFormatter.format(active.amount)
   const activeQuantity = data.kind !== 'purchases' && active.quantity !== null ? formatters.preciseNumber.format(active.quantity) : undefined
   const selectedDetails = () => <dl className="finance-months-reading" aria-live="polite">
     <div><dt>{t('paymentsReports.month')}</dt><dd data-month-detail="name">{monthName(active.month)}</dd></div>
     <div><dt>{amountLabel}</dt><dd>
       <span data-month-detail="amount" data-negative={active.amount !== null && active.amount < 0 || undefined}>{activeAmount}</span>
       {active.incomplete && active.amount !== null ? <small>{incompleteLabel}</small> : null}
+      {active.coverage === 'partial' ? <small>{t('reportMonths.partial')}</small> : null}
     </dd>
     </div>
     {activeQuantity !== undefined ? <div><dt>{quantityLabel}</dt><dd data-month-detail="quantity">{activeQuantity}</dd></div> : null}
@@ -56,19 +58,19 @@ export function FinanceReportMonths({ data, locale, t, formatters }: FinanceRepo
               style={{ '--tick': `${scale.position(tick)}%` } as CSSProperties}><i>{tickFormatter.format(tick)}</i></span>)}</div>
             {rows.filter(row => row.month >= first && row.month < first + 3).map(row => {
               const name = monthName(row.month)
-              const state = row.amount === null ? 'missing' : row.amount === 0 ? 'zero' : row.amount < 0 ? 'negative' : 'positive'
+              const state = row.coverage === 'outside-window' ? 'outside' : row.amount === null ? 'missing' : row.amount === 0 ? 'zero' : row.amount < 0 ? 'negative' : 'positive'
               const point = row.amount === null ? scale.zero : scale.position(row.amount)
               const amount = row.amount === null ? incompleteLabel : amountFormatter.format(row.amount)
               const quantity = data.kind !== 'purchases' && row.quantity !== null ? `${quantityLabel}: ${formatters.preciseNumber.format(row.quantity)}` : null
-              const accessibleLabel = [name, `${amountLabel}: ${amount}`, state === 'missing' ? null : stateLabel(state),
-                row.incomplete && state !== 'missing' ? incompleteLabel : null, quantity].filter(Boolean).join(', ')
+              const accessibleLabel = state === 'outside' ? [name, stateLabel(state)].join(', ') : [name, `${amountLabel}: ${amount}`, state === 'missing' ? null : stateLabel(state),
+                row.incomplete && state !== 'missing' ? incompleteLabel : null, row.coverage === 'partial' ? t('reportMonths.partial') : null, quantity].filter(Boolean).join(', ')
               return <button key={row.month} type="button" className="finance-months-month" data-month={row.month} data-state={state}
                 aria-label={accessibleLabel} aria-pressed={row.month === active.month} onClick={() => setSelectedMonth(row.month)}
                 style={{ '--point': `${point}%`, '--stem-start': `${Math.min(scale.zero, point)}%`, '--stem-size': `${Math.abs(scale.zero - point)}%`,
                   '--delay': `${(row.month - 1) * 24}ms` } as CSSProperties}>
                 <span className="finance-months-mark-area" aria-hidden="true">
                   {state === 'positive' || state === 'negative' ? <span className="finance-months-stem" /> : null}
-                  <span className="finance-months-point" />
+                  {state !== 'outside' ? <span className="finance-months-point" /> : null}
                 </span>
                 <span className="finance-months-name">{name}</span>
               </button>
@@ -78,6 +80,6 @@ export function FinanceReportMonths({ data, locale, t, formatters }: FinanceRepo
         </div>
       })}
     </div>
-    <ul className="finance-months-legend">{states.map(state => <li key={state}><span className="finance-months-key" data-state={state} aria-hidden="true" />{stateLabel(state)}</li>)}</ul>
+    <ul className="finance-months-legend">{states.filter(state => state !== 'outside' || rows.some(row => row.coverage === 'outside-window')).map(state => <li key={state}><span className="finance-months-key" data-state={state} aria-hidden="true" />{stateLabel(state)}</li>)}</ul>
   </section>
 }

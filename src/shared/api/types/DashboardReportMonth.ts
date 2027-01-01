@@ -3,4 +3,5 @@ export type DashboardReportMonth = {
   quantity: number | null
   amount: number | null
   incomplete: boolean
+  coverage?: 'full' | 'partial' | 'outside-window' | null
 }
