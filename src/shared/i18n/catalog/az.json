@@ -26,6 +26,7 @@
   "ui.packageCatalog.title": "Paketlər",
   "ui.packageCatalog.forRestaurants": "Restoranlar üçün paketlər",
   "ui.restaurantSales.forRestaurants": "Restoranlar üçün",
+  "ui.restaurantSales.software": "Restoran proqramı",
   "ui.restaurantSales.title": "Restoranınıza uyğun paket",
   "ui.restaurantSales.intro": "Rezervasiya, masa sifarişləri və mətbəx imkanlarını müqayisə edib filialınıza uyğun paketi tapın.",
   "ui.restaurantSales.browsePackages": "Paketlərə bax",

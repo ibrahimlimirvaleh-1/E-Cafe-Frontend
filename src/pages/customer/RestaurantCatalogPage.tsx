@@ -1,4 +1,4 @@
-import { CircleHelp, Clock, ImageOff, MapPin, Phone, Search, Star, Wallet, X } from 'lucide-react'
+import { ArrowRight, CircleHelp, Clock, ImageOff, MapPin, Phone, Search, Star, Wallet, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
@@ -13,6 +13,7 @@ import { CatalogFilterSurface } from '../../features/restaurantCatalog/CatalogFi
 import { stripLegacyCatalogDate } from '../../features/restaurantCatalog/catalogLocation'
 import { useCatalogRead } from '../../features/restaurantCatalog/useCatalogRead'
 import { useAuth } from '../../shared/auth/AuthContext'
+import { isInRole, RoleIds } from '../../shared/auth/authz'
 import { createRestaurantMapEmbedUrl } from '../../shared/config/mapConfig'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { restaurantSalesPath } from '../../features/packageCatalog/packageCatalog'
@@ -24,7 +25,7 @@ import '../../features/restaurantCatalog/catalog.css'
 
 export function RestaurantCatalogPage() {
   const { t, i18n } = useTranslation()
-  const { scopeRevision } = useAuth()
+  const { isAuthenticated, scopeRevision, user } = useAuth()
   const location = useLocation(), navigate = useNavigate()
   const text = (key: string, options?: Record<string, unknown>) => t('ui.catalogFilters.' + key, options)
   const [draft, setDraft] = useState<CatalogFilterState>({ ...emptyCatalogFilters })
@@ -89,8 +90,18 @@ export function RestaurantCatalogPage() {
   if (applied.depositMode === 'maximum' && applied.maximum) chips.push({ key: 'depositMode', label: text('maxChip', { amount: applied.maximum }) })
   if (applied.groupId) chips.push({ key: 'groupId', label: groupName })
 
+  const catalogTitle = t('ui.pages.customer.restaurant_catalog_page.restoranlar_f1a146')
+  const salesLink = !isAuthenticated || isInRole(user, [RoleIds.Customer]) ? (
+    <Link className="catalog-sales-link" data-catalog-sales-link to={restaurantSalesPath}>
+      {t('ui.restaurantSales.software')}<ArrowRight size={16} aria-hidden="true" />
+    </Link>
+  ) : null
+
   return <main className="page restaurant-catalog-page catalog-filter-page">
-    <HolidayCatalogHeader fallback={<PageHeader title={t('ui.pages.customer.restaurant_catalog_page.restoranlar_f1a146')} />} />
+    <div className="catalog-heading">
+      <HolidayCatalogHeader fallback={<PageHeader title={catalogTitle} />} />
+      {salesLink ? <div className="catalog-heading-link"><h2>{catalogTitle}</h2>{salesLink}</div> : null}
+    </div>
     <form id="catalog-filters" noValidate onSubmit={submit} className="catalog-filter-search" data-pending={pendingDraft}>
       <label className="catalog-search-field"><Search size={18} aria-hidden="true" /><span className="visually-hidden">{text('search')}</span><input ref={searchInput} type="search" maxLength={100} value={draft.search} onChange={event => setDraft({ ...draft, search: event.target.value })} placeholder={text('searchHint')} /></label>
       <button className="catalog-primary" type="submit"><Search size={17} aria-hidden="true" />{text('searchAction')}</button>

@@ -1,0 +1,82 @@
+.site-topbar--guest-catalog .site-topbar-inner {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+}
+
+.site-catalog-brand {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.site-topbar--guest-catalog .site-topbar-inner .site-actions {
+  width: auto;
+  margin-inline-start: auto;
+  justify-content: flex-end;
+}
+
+.site-topbar-inner .site-catalog-sales-link {
+  display: inline-flex;
+  min-height: 44px;
+  padding: 5px 10px;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--outline-variant);
+  border-radius: 8px;
+  background: var(--warning-bg);
+  color: var(--on-surface);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.site-catalog-sales-link svg { flex-shrink: 0; }
+.site-topbar-inner .site-catalog-sales-link:hover { background: var(--surface-highest); }
+.site-topbar-inner .site-catalog-sales-link:focus-visible {
+  outline: 2px solid var(--warning);
+  outline-offset: -2px;
+}
+
+@media (520px < width <= 1080px) {
+  .site-topbar--customer-catalog .site-topbar-inner .site-nav {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+}
+
+@media (max-width: 640px) {
+  .site-topbar--guest-catalog .site-topbar-inner,
+  .site-catalog-brand { gap: 8px; }
+}
+
+@media (max-width: 520px) {
+  /* Keep a focused desktop link available until the compact header commits. */
+  .app-shell[data-compact-header="false"] .site-topbar--customer-catalog .site-topbar-inner .site-nav {
+    display: flex;
+  }
+
+  .site-topbar--guest-catalog .site-topbar-inner {
+    min-height: 0;
+    padding-block: 8px;
+  }
+
+  .site-topbar--guest-catalog .site-catalog-brand .brand { gap: 5px; margin: 0; }
+  .site-topbar--guest-catalog .brand strong { font-size: 16px; }
+  .site-topbar--guest-catalog .brand-icon.axin-mark { width: 30px; }
+
+  .site-topbar--guest-catalog .site-topbar-inner .site-actions,
+  .site-topbar--customer-catalog .site-topbar-inner .site-actions { gap: 4px; }
+
+  :is(.site-topbar--guest-catalog, .site-topbar--customer-catalog) .site-actions
+    :is(.language-switcher-trigger, .icon-action, .user-pill, .workspace-switcher-home, .workspace-switcher-trigger) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .site-topbar--guest-catalog .site-actions > .ui-button {
+    min-height: 44px;
+    padding-inline: 12px;
+  }
+}
