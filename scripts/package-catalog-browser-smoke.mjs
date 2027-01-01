@@ -16,6 +16,8 @@ const catalogRoute = '/restoranlar-ucun/paketler'
 const apiAdmin = '/api/v1/admin/packages'
 const apiPublic = '/api/v1/public/packages'
 const createContract = '/api/v1/admin/restaurants/1/contracts'
+const contractView = '/api/v1/files/77/view'
+const contractDownload = '/api/v1/files/77/download'
 const version = (id, number, modules, monthlyPrice = 49.25) => ({ id, version: number, modules, monthlyPrice, publishedAt: '2026-12-05T10:00:00Z' })
 const translations = Object.fromEntries(['az', 'en', 'ru'].map(language => [language, JSON.parse(fs.readFileSync(`src/shared/i18n/catalog/${language}.json`, 'utf8'))]))
 let checks = 0
@@ -24,6 +26,26 @@ const qrScreenshots = []
 const check = (value, message) => { assert.ok(value, message); checks++ }
 const same = (actual, expected, message) => { assert.deepEqual(actual, expected, message); checks++ }
 fs.mkdirSync(output, { recursive: true })
+
+function createOriginalPdf() {
+  const stream = 'BT /F1 20 Tf 48 180 Td (Original contract fixture) Tj ET\n'
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 360 240] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${stream.length} >>\nstream\n${stream}endstream`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  ]
+  let pdf = '%PDF-1.4\n'
+  const references = objects.map((object, index) => {
+    const offset = pdf.length
+    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`
+    return `${String(offset).padStart(10, '0')} 00000 n \n`
+  })
+  return Buffer.from(`${pdf}xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${references.join('')}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${pdf.length}\n%%EOF\n`)
+}
+
+const originalPdf = createOriginalPdf()
 
 function initialPackages() {
   const first = version(101, 1, ['orders'])
@@ -125,7 +147,15 @@ async function setup({ role = 0, width = 1440, language = 'en', theme = 'light',
     }
     if (pathname === '/api/v1/restaurants/getAll') return json([{ id: 1, name: 'Fixture restaurant 1', isActive: true, hasActiveContract: true }])
     if (/^\/api\/v1\/restaurants\/\d+\/contracts$/.test(pathname)) return json(pathname.includes('/1/') ? state.contracts : [])
-    if (pathname === '/api/v1/files/77/view') return route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4\n%%EOF' })
+    if (pathname === contractView || pathname === contractDownload) {
+      if (method !== 'GET' || ![1, 2].includes(role)) return fail(403, 'AccessDenied')
+      if (pathname === contractView && state.previewGate) {
+        state.previewGate.started.resolve()
+        await state.previewGate.release.promise
+      }
+      if (pathname === contractView && state.previewError) return fail(503, 'FixtureUnavailable')
+      return route.fulfill({ contentType: 'application/pdf', body: originalPdf })
+    }
     if (pathname === createContract + '/quote' && method === 'POST') {
       if (role !== 1) return fail(403, 'AccessDenied')
       const old = payload.contractId ? state.contracts.find(contract => contract.id === payload.contractId) : null
@@ -201,6 +231,84 @@ async function assertWidth(page) {
 
 const pkgButton = (page, name) => page.getByRole('button', { name, exact: true })
 const contractFields = page => page.locator('.contract-form-page form')
+
+async function verifyContractPreview({ width, theme, role = 2, checkFailure = false }) {
+  const { page, state, open, close } = await setup({ role, width, theme, language: 'az' })
+  try {
+    state.contracts.push({
+      id: 21, restaurantId: 1, contractNumber: 'Fixture-21', status: 'Active', amount: 95,
+      fileId: 77, fileName: 'original-contract.pdf', fileUrl: contractView, fileDownloadUrl: contractDownload,
+    })
+    await open('/admin/contracts/21?restaurantId=1')
+    const preview = page.locator('.contract-preview-panel')
+    const openButton = page.locator('.contract-preview-action')
+    const downloadButton = page.locator('.contract-file-actions button').last()
+    await downloadButton.waitFor()
+    same(await preview.count(), 0, 'Preview and brand are not mounted before opening')
+    if (width < 600) {
+      check(!(await openButton.isVisible()), 'Initial mobile view keeps the existing download-only entry')
+      check(await downloadButton.isVisible(), 'Mobile can download without opening the PDF')
+      await page.setViewportSize({ width: 1440, height: 844 })
+    }
+    await openButton.waitFor()
+    if (checkFailure) {
+      state.previewGate = { started: defer(), release: defer() }
+      state.previewError = true
+      await openButton.click()
+      await state.previewGate.started.promise
+      try {
+        check(await openButton.isDisabled(), 'Opening a PDF keeps the loading guard')
+        same(await preview.count(), 0, 'No header appears while the document is still loading')
+      } finally {
+        state.previewGate.release.resolve()
+      }
+      await page.locator('.contract-detail-panel [role="alert"]').waitFor()
+      same(await preview.count(), 0, 'A failed read does not create a branded PDF preview')
+      check(await openButton.isEnabled(), 'Existing error state permits a fresh preview request')
+      state.previewError = false
+    }
+    await openButton.press('Enter')
+    const iframe = preview.locator('iframe')
+    await iframe.waitFor()
+    if (width < 600) await page.setViewportSize({ width, height: 844 })
+    const brand = preview.locator('.brand')
+    const logo = brand.locator(`img.brand-icon-${theme}`)
+    await logo.waitFor()
+    await page.waitForFunction(() => [...document.querySelectorAll('.contract-preview-header img')].some(img => img.naturalWidth > 0 && img.getClientRects().length > 0))
+    same(await brand.count(), 1, 'The preview contains one shared ECafe brand')
+    check(await brand.locator('a, button, [tabindex]').count() === 0, 'Brand adds no keyboard stop')
+    same(await logo.getAttribute('src'), `/brand/ecafe-mark-${theme}-v9.svg`, 'The existing theme-specific ECafe mark is used')
+    check(!(await brand.locator(`img.brand-icon-${theme === 'light' ? 'dark' : 'light'}`).isVisible()), 'The opposite theme mark is hidden')
+    const [markBounds, frameBounds] = await Promise.all([logo.boundingBox(), iframe.boundingBox()])
+    check(markBounds.x >= 0 && markBounds.x + markBounds.width <= width && markBounds.y + markBounds.height <= frameBounds.y, 'The mark fits above the native PDF frame')
+    check(frameBounds.x >= 0 && frameBounds.x + frameBounds.width <= width + 1, 'The native PDF frame fits the viewport')
+    await assertWidth(page)
+    const iframeBytes = await iframe.evaluate(async frame => {
+      const original = await fetch(frame.src)
+      return { type: original.headers.get('content-type'), bytes: [...new Uint8Array(await original.arrayBuffer())] }
+    })
+    same(iframeBytes, { type: 'application/pdf', bytes: [...originalPdf] }, 'The native iframe opens precisely the original PDF')
+    await screenshot(page, `contract-preview-${width}-${theme}.png`)
+    await preview.getByRole('button').press('Enter')
+    await preview.waitFor({ state: 'detached' })
+    check(await downloadButton.isEnabled(), 'Keyboard close keeps the original download action available')
+    const downloadPromise = page.waitForEvent('download')
+    await downloadButton.press('Enter')
+    const download = await downloadPromise
+    same(download.suggestedFilename(), 'original-contract.pdf', 'The download keeps the original filename')
+    same(fs.readFileSync(await download.path()), originalPdf, 'The download contains the identical original PDF bytes')
+    const fileReads = state.requests.filter(request => request.pathname.startsWith('/api/v1/files/'))
+    same(fileReads.map(request => [request.method, request.pathname]), [
+      ...Array(checkFailure ? 2 : 1).fill(['GET', contractView]), ['GET', contractDownload],
+    ], 'Only the existing view and download paths are used')
+    check(fileReads.every(request => request.headers.authorization?.startsWith('Bearer ')), 'Existing protected file requests still carry auth')
+    if (role === 2) {
+      check(fileReads.every(({ headers }) => headers['x-active-restaurant-id'] === '1' && headers['x-active-role-id'] === '2'), 'Existing owner profile headers remain scoped to the restaurant')
+    }
+  } finally {
+    await close()
+  }
+}
 
 async function verifyCatalogNavigation({ role, width, language, theme, holiday = false }) {
   const { page, state, open, close } = await setup({ role, width, language, theme, holiday, catalogSample: true })
@@ -330,6 +438,11 @@ async function verifyCatalogFocusDuringResize(role, from, to) {
 }
 
 try {
+  for (const width of [320, 390, 1440]) {
+    for (const theme of ['light', 'dark']) {
+      await verifyContractPreview({ width, theme, role: width === 1440 ? 1 : 2, checkFailure: width === 320 && theme === 'light' })
+    }
+  }
   for (const role of [0, 5]) {
     await verifyCatalogFocusDuringResize(role, 520, 521)
     await verifyCatalogFocusDuringResize(role, 521, 520)

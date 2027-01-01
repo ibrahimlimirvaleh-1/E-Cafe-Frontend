@@ -3057,6 +3057,13 @@ img {
   gap: 16px;
 }
 
+.contract-preview-heading {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .contract-preview-panel iframe {
   width: 100%;
   min-height: min(760px, 75vh);

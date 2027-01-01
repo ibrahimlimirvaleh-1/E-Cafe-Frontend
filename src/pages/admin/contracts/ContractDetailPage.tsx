@@ -11,6 +11,7 @@ import { ecafeApi } from '../../../shared/api/ecafeApi'
 import { normalizeCaughtApiError, type ApiErrorDetail } from '../../../shared/api/httpClient'
 import { contractStatusLabel } from '../../../shared/api/mappers'
 import { useKeyedAsyncData } from '../../../shared/hooks/useAsyncData'
+import { Brand } from '../../../shared/layout/Brand'
 import { Badge } from '../../../shared/ui/Badge'
 import { Button, ButtonLink } from '../../../shared/ui/Button'
 import { TextareaField } from '../../../shared/ui/FormField'
@@ -339,9 +340,12 @@ export function ContractDetailPage() {
       {previewUrl ? (
         <section className="contract-preview-panel" aria-label={i18n.t('ui.pages.admin.contracts.contract_detail_page.muqavile_pdf_baxisi_2651fc')}>
           <div className="contract-preview-header">
-            <div>
-              <span className="eyebrow">{i18n.t('ui.pages.admin.contracts.contract_detail_page.senede_baxis_cd2328')}</span>
-              <h2>{contract.contractNumber || `Müqavilə #${contract.id}`}</h2>
+            <div className="contract-preview-heading">
+              <Brand linked={false} />
+              <div>
+                <span className="eyebrow">{i18n.t('ui.pages.admin.contracts.contract_detail_page.senede_baxis_cd2328')}</span>
+                <h2>{contract.contractNumber || `Müqavilə #${contract.id}`}</h2>
+              </div>
             </div>
             <Button onClick={closePreview} type="button" variant="secondary">{i18n.t('ui.pages.admin.contracts.contract_detail_page.bagla_c1cf91')}</Button>
           </div>
