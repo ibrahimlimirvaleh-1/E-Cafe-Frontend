@@ -12,6 +12,8 @@ export function FinanceReportFilters({ value, options, onChange, t, waiterOnly =
   return <div className="payments-v2-report-filters">
     {!waiterOnly ? <label>{t('paymentsReports.method')}<select value={value.paymentMethodId ?? ''} disabled={!options} onChange={event => onChange({ ...value, paymentMethodId: event.target.value ? Number(event.target.value) : undefined })}>
       <option value="">{t('paymentsReports.all')}</option>
+      {value.paymentMethodId && !options?.paymentMethodIds.includes(value.paymentMethodId)
+        ? <option value={value.paymentMethodId}>{reportPaymentMethodLabel(value.paymentMethodId, t)}</option> : null}
       {options?.paymentMethodIds.map(id => <option key={id} value={id}>{reportPaymentMethodLabel(id, t)}</option>)}
     </select></label> : null}
     {actors('salesWaiterId', options?.salesWaiters)}

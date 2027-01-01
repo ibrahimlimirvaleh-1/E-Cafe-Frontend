@@ -22,6 +22,7 @@ import '../../features/paymentsReports/reports-160.css'
 import { reportDrilldown } from '../../features/paymentsReports/reportDrilldown'
 import { ReportDetailDialog } from '../../features/paymentsReports/ReportDetailDialog'
 import { ReportDrilldownView } from '../../features/paymentsReports/ReportDrilldownView'
+import { ReportAccessPanel } from '../../features/paymentsReports/ReportAccessPanel'
 import type { ReportDrilldownTarget } from '../../features/paymentsReports/types/ReportDrilldownTarget'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../shared/auth/AuthContext'
@@ -176,7 +177,8 @@ export function DashboardReports({ state, view, userId, kind, onKindChange, relo
   const reportFinance = waiterOnly ? commissionFinance : finance
   const report = useDashboardReportData(state, view, userId, kind, statusId, paymentEvent, requestedDayStartHour, reloadKey, t, reportFinance, productView)
   const data = report.data
-  const detailScope = JSON.stringify([state.identityKey, report.query, reloadKey, data?.from, data?.to, data?.timeZone, data?.dayStartHour])
+  const appliedDayHour = data?.dayStartHour ?? report.access?.dayStartHour
+  const detailScope = JSON.stringify([state.identityKey, report.query, reloadKey, report.period])
   const [detail, setDetail] = useState<{ key: string; target: ReportDrilldownTarget } | null>(null)
   const target = data && detail?.key === detailScope ? detail.target : null
   const statuses = kind === 'orders' ? orderStatuses : kind === 'reservations' ? reservationStatuses : []
@@ -223,7 +225,7 @@ export function DashboardReports({ state, view, userId, kind, onKindChange, relo
           {Array.from({ length: 13 }, (_, hour) => <option key={hour} value={hour}>{String(hour).padStart(2, '0')}:00</option>)}
         </select>
       </label> : null}
-      {(kind !== 'product-sales' || productView !== 'never-sold') && selectedRestaurant ? <div className="report-day-current"><span>{t('reports160.savedDayStart')}</span><strong>{data ? `${String(data.dayStartHour).padStart(2, '0')}:00` : '\u2014'}</strong>{canEditDay ? <Link to={`/admin/restaurants/${selectedRestaurant}/edit`}>{t('reports160.editDay')}</Link> : null}</div> : null}
+      {(kind !== 'product-sales' || productView !== 'never-sold') && selectedRestaurant ? <div className="report-day-current"><span>{t('reports160.savedDayStart')}</span><strong>{appliedDayHour !== undefined ? `${String(appliedDayHour).padStart(2, '0')}:00` : '\u2014'}</strong>{canEditDay ? <Link to={`/admin/restaurants/${selectedRestaurant}/edit`}>{t('reports160.editDay')}</Link> : null}</div> : null}
       <button className="role-dashboard-report-export" type="button" disabled={!data || report.exporting || !report.canLoad} onClick={() => void report.download()}>
         <Download size={16} aria-hidden="true" />{report.exporting ? t('dashboardReports.exporting') : t('dashboardReports.export')}
       </button>
@@ -238,6 +240,7 @@ export function DashboardReports({ state, view, userId, kind, onKindChange, relo
 
     {report.exportError ? <StatusMessage tone="danger" autoHideMs={false}>{report.exportError}</StatusMessage> : null}
     {report.error && report.canLoad ? <StatusMessage tone="danger" autoHideMs={false}>{report.error}</StatusMessage> : null}
+    <ReportAccessPanel access={report.access} window={report.period?.effectiveWindow} onSelect={report.selectWindow} onReset={report.resetWindow} t={t} />
     {!data && report.loading ? <div className="role-dashboard-loading" role="status">{t('dashboardReports.loading')}</div> : null}
 
     {data ? <>
@@ -290,10 +293,10 @@ export function DashboardReports({ state, view, userId, kind, onKindChange, relo
       {operationalKinds.includes(kind) ? <p className="role-dashboard-report-footnote">{t(showProductProfitNote ? 'operationalReports.note.productProfit' : `operationalReports.note.${kind}`)}</p> : null}
       <p className="role-dashboard-report-updated">{t('dashboard.updated')}: {formatDashboardMoment(data.generatedAtUtc, locale, data.timeZone)}</p>
     </> : null}
-    {target && data ? <ReportDetailDialog title={target.kind === 'sales-corrections'
+    {target && report.period ? <ReportDetailDialog title={target.kind === 'sales-corrections'
       ? target.tableSessionId ? `${t('reports160.originalAccount')} #${target.tableSessionId}` : t('paymentsReports.sales-corrections')
       : t(target.kind === 'sales' ? 'reports160.saleDetails' : 'paymentsReports.account-sales')} onClose={() => setDetail(null)}>
-      <ReportDrilldownView key={JSON.stringify([detailScope, target])} state={state} view={view} userId={userId} target={target} periodSnapshot={data} finance={reportFinance} locale={locale} t={t} formatters={formatters} onInspect={next => setDetail({ key: detailScope, target: next })} />
+      <ReportDrilldownView key={JSON.stringify([detailScope, target])} state={state} view={view} userId={userId} target={target} periodSnapshot={report.period} finance={reportFinance} locale={locale} t={t} formatters={formatters} onInspect={next => setDetail({ key: detailScope, target: next })} />
     </ReportDetailDialog> : null}
   </section>
 }

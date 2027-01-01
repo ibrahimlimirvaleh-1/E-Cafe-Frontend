@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { reports160Fixture } from './reports-160-fixture.mjs'
+import { annualCalendar, annualWindow, continuousWindow, quarterCalendar, quarterWindow, reportAccessResponse, rollingCalendar, splitWindows } from './report-entitlement-windows-fixture.mjs'
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe' })
@@ -19,7 +20,8 @@ async function setup(role = 2, language = 'en', edit = false, prepare, { restaur
     const req = route.request(), u = new URL(req.url())
     if (u.origin !== origin) return route.abort()
     if (u.pathname.endsWith('/negotiate')) return route.fulfill({ json: { negotiateVersion: 1, connectionId: 'reports160', connectionToken: 'reports160', availableTransports: [{ transport: 'WebSockets', transferFormats: ['Text', 'Binary'] }] } })
-    const result = await fixture.respond({ url: u.href, method: req.method(), body: req.postData() || '', headers: req.headers() })
+    const base = await fixture.respond({ url: u.href, method: req.method(), body: req.postData() || '', headers: req.headers() })
+    const result = reportAccessResponse(u, base, fixture.state.entitlement)
     if (result?.abort) return route.abort()
     if (result) return route.fulfill(result)
     const file = path.resolve(dist, path.extname(u.pathname) ? u.pathname.slice(1) : 'index.html')
@@ -48,6 +50,256 @@ async function switchRestaurantProfile(c, id, kind) {
   await choose(c, kind)
 }
 const periods = ['today', 'week', 'month', 'quarter', 'year']
+
+async function csvEntitlementRecovery() {
+  const scenarios = [
+    ['year', annualCalendar, annualWindow, { from: '2026-02-15', to: '2026-03-31' }, '2026-02-20'],
+    ['quarter', quarterCalendar, quarterWindow, { from: '2026-11-01', to: '2026-12-01' }, '2026-11-12'],
+  ]
+  for (const [period, calendar, initial, clippedDates, gapDay] of scenarios) {
+    const c = await setup()
+    const joinedFilters = ['1', '4003', '71', '81']
+    const exportButton = c.page.locator('.role-dashboard-report-export')
+    const selectPeriod = c.page.locator('.role-dashboard-toolbar fieldset').first().getByRole('button').nth(periods.indexOf(period))
+    const picker = c.page.locator('.role-dashboard-reports > .report-access .report-access-options button')
+    const exportQuery = () => c.state.requests.filter(row => row.path.endsWith('/export')).at(-1)?.query
+    const assertPinned = (query, window) => {
+      check([query.period, query.from, query.to, query.dayStartHour], [period, calendar.from, calendar.to, '3'])
+      check([query.windowStartUtc, query.windowEndUtc], [window.startUtc, window.endUtc])
+      check([query.restaurantId, query.paymentMethodId, query.salesWaiterId, query.paymentRecorderId], joinedFilters)
+    }
+    const download = async button => {
+      const promise = c.page.waitForEvent('download')
+      await button.click()
+      return fs.readFileSync(await (await promise).path(), 'utf8')
+    }
+    await choose(c, 'account-sales')
+    for (const [index, value] of joinedFilters.slice(1).entries()) {
+      await c.page.locator('.payments-v2-report-filters select').nth(index).selectOption(value)
+      await mainTable(c).locator('tbody tr').first().waitFor()
+    }
+    c.state.entitlement = { calendar, windows: [initial], appliedDates: clippedDates }
+    await selectPeriod.click()
+    await settled(c, () => last(c)?.period === period)
+    check(last(c).windowStartUtc, undefined)
+    const windows = [
+      { startUtc: initial.startUtc, endUtc: `${gapDay}T06:15:00.100002Z` },
+      { startUtc: `${gapDay}T06:15:00.100003+00:00`, endUtc: initial.endUtc },
+    ]
+    const lateSplit = { calendar, windows, appliedDates: { from: gapDay, to: clippedDates.to },
+      lateCsvGap: { window: initial, dates: clippedDates } }
+    c.state.entitlement = lateSplit
+    let downloads = 0
+    c.page.on('download', () => { downloads++ })
+    await exportButton.click()
+    await picker.first().waitFor()
+    assertPinned(exportQuery(), initial)
+    check(await picker.count(), 2)
+    check(await mainTable(c).count(), 0)
+    check(await exportButton.isDisabled(), true)
+    check(downloads, 0)
+    await c.shot(`csv-recovery-${period}-picker`)
+    await picker.last().click()
+    await settled(c, () => last(c)?.windowStartUtc === windows[1].startUtc)
+    assertPinned(last(c), windows[1])
+    check(last(c).pageIndex, '1')
+    check(await c.page.locator('.finance-months-month').count(), period === 'year' ? 12 : 0)
+    await c.page.locator('.role-dashboard-reports .pagination-page').filter({ hasText: /^2$/ }).click()
+    await settled(c, () => last(c)?.pageIndex === '2')
+    assertPinned(last(c), windows[1])
+    const csv = await download(exportButton)
+    check(csv.startsWith(`period_start_utc,period_end_utc_exclusive\r\n${gapDay}T06:15:00.1000030Z,`), true)
+    assertPinned(exportQuery(), windows[1])
+    await mainTable(c).getByRole('button', { name: c.t('reports160.details'), exact: true }).first().click()
+    await dialog(c).locator('tbody tr').first().waitFor()
+    assertPinned(last(c), windows[1])
+    check([last(c).kind, last(c).dataRestaurantId, last(c).tableSessionId], ['sales', '1', '801'])
+    const detailExport = dialog(c).getByRole('button', { name: c.t('dashboardReports.export'), exact: true })
+    await download(detailExport)
+    assertPinned(exportQuery(), windows[1])
+    check([exportQuery().kind, exportQuery().tableSessionId], ['sales', '801'])
+
+    if (period === 'year') {
+      const detailWindows = [
+        { startUtc: windows[1].startUtc, endUtc: '2026-02-25T09:00:00.100001Z' },
+        { startUtc: '2026-02-25T09:00:00.100002Z', endUtc: windows[1].endUtc },
+      ]
+      c.state.entitlement = { calendar, windows: detailWindows, appliedDates: { from: '2026-02-25', to: clippedDates.to },
+        lateCsvGap: { window: windows[1], dates: lateSplit.appliedDates } }
+      await detailExport.click()
+      const detailPicker = dialog(c).locator('.report-access-options button')
+      await detailPicker.first().waitFor()
+      check(await dialog(c).locator('tbody tr').count(), 0)
+      check(await detailExport.isDisabled(), true)
+      await detailPicker.last().click()
+      await dialog(c).locator('tbody tr').first().waitFor()
+      assertPinned(last(c), detailWindows[1])
+      check(last(c).tableSessionId, '801')
+      await download(detailExport)
+      assertPinned(exportQuery(), detailWindows[1])
+      c.state.entitlement = lateSplit
+    }
+    await c.page.keyboard.press('Escape')
+    await c.page.getByRole('button', { name: c.t('reportAccess.reset'), exact: true }).click()
+    await picker.first().waitFor()
+    check([last(c).period, last(c).from, last(c).to, last(c).windowStartUtc], [period, undefined, undefined, undefined])
+    await c.close()
+  }
+}
+
+async function staleCsvEntitlementRecovery() {
+  const c = await setup()
+  await choose(c, 'account-sales')
+  let started, release, finished
+  const sent = new Promise(resolve => { started = resolve })
+  const hold = new Promise(resolve => { release = resolve })
+  const delivered = new Promise(resolve => { finished = resolve })
+  await c.page.route(url => url.pathname === '/api/v1/dashboard/owner/reports/export', async route => {
+    started(new URL(route.request().url()).searchParams.get('restaurantId'))
+    try {
+      await hold
+      await route.fulfill({ status: 400, json: { code: 'PackageReportPeriodsSeparated',
+        reportAccess: { ...rollingCalendar, dayStartHour: 3, timeZone: 'Asia/Baku', windows: splitWindows } } }).catch(() => {})
+    } finally { finished() }
+  }, { times: 1 })
+  try {
+    await c.page.locator('.role-dashboard-report-export').click()
+    check(await sent, '1')
+    await switchRestaurantProfile(c, 2, 'account-sales')
+    check(last(c).restaurantId, '2')
+    release()
+    await delivered
+    check(await c.page.locator('.report-access-options button').count(), 0)
+    check(await mainTable(c).locator('tbody tr').count() > 0, true)
+    check(await c.page.locator('.role-dashboard-report-export').isEnabled(), true)
+    await switchRestaurantProfile(c, 1, 'account-sales')
+    check([last(c).restaurantId, last(c).windowStartUtc], ['1', undefined])
+    check(await c.page.locator('.report-access-options button').count(), 0)
+  } finally { release() }
+  await c.close()
+}
+
+async function reportEntitlementWindows() {
+  const c = await setup()
+  const toolbar = c.page.locator('.role-dashboard-toolbar fieldset').first()
+  const selectPeriod = period => toolbar.getByRole('button').nth(periods.indexOf(period)).click()
+  const download = async (button = c.page.locator('.role-dashboard-report-export')) => {
+    const downloaded = c.page.waitForEvent('download')
+    await button.click()
+    return fs.readFileSync(await (await downloaded).path(), 'utf8')
+  }
+  await choose(c, 'account-sales')
+  const values = ['4003', '71', '81']
+  for (const [index, value] of values.entries()) {
+    await c.page.locator('.payments-v2-report-filters select').nth(index).selectOption(value)
+    await mainTable(c).locator('tbody tr').first().waitFor()
+  }
+  const assertRange = (query, period, calendar, window) => {
+    check([query.period, query.from, query.to, query.dayStartHour], [period, calendar.from, calendar.to, '3'])
+    check([query.windowStartUtc, query.windowEndUtc], [window.startUtc, window.endUtc])
+    check([query.restaurantId, query.paymentMethodId, query.salesWaiterId, query.paymentRecorderId], ['1', ...values])
+  }
+  const latestExport = () => c.state.requests.filter(row => row.path.endsWith('/reports/export')).at(-1)?.query
+
+  c.state.entitlement = { calendar: rollingCalendar, windows: [continuousWindow], appliedDates: rollingCalendar }
+  await selectPeriod('month')
+  await settled(c, () => last(c)?.period === 'month')
+  check(last(c).windowStartUtc, undefined)
+  check(await c.page.locator('.report-access-options button').count(), 0)
+  check(await download(), 'period_start_utc,period_end_utc_exclusive\r\n2026-11-21T23:00:00.0000000Z,2026-12-21T23:00:00.0000000Z\r\n')
+  assertRange(latestExport(), 'custom', rollingCalendar, continuousWindow)
+
+  c.state.entitlement = { calendar: rollingCalendar, windows: splitWindows, appliedDates: { from: '2026-12-02', to: '2026-12-02' } }
+  await c.page.locator('.role-dashboard-refresh').click()
+  const picker = c.page.locator('.report-access-options button')
+  await picker.first().waitFor()
+  check(await picker.count(), 2)
+  check(await c.page.locator('.payments-v2-report-filters select').evaluateAll(selects => selects.map(select => select.value)), values)
+  check(await c.page.locator('.report-day-current strong').textContent(), '03:00')
+  check(await mainTable(c).count(), 0)
+  check(await c.page.locator('.role-dashboard-report-export').isDisabled(), true)
+  check((await picker.first().innerText()).includes('06:15:00.100002 UTC'), true)
+  check((await picker.last().innerText()).includes('06:15:00.100003 UTC'), true)
+  await c.page.setViewportSize({ width: 390, height: 844 })
+  check(await picker.last().evaluate(el => el.getBoundingClientRect().right <= innerWidth && el.scrollWidth <= el.clientWidth + 1), true)
+  await c.shot('split-period-390')
+  await picker.last().focus()
+  await c.page.keyboard.press('Enter')
+  const selected = splitWindows[1]
+  await settled(c, () => last(c)?.windowStartUtc === selected.startUtc)
+  assertRange(last(c), 'custom', rollingCalendar, selected)
+  await c.page.setViewportSize({ width: 1440, height: 900 })
+  await c.page.locator('.role-dashboard-reports .pagination-page').filter({ hasText: /^2$/ }).click()
+  await settled(c, () => last(c)?.pageIndex === '2')
+  assertRange(last(c), 'custom', rollingCalendar, selected)
+  check(await download(), 'period_start_utc,period_end_utc_exclusive\r\n2026-12-02T06:15:00.1000030Z,2026-12-02T06:15:00.2000030Z\r\n')
+  assertRange(latestExport(), 'custom', rollingCalendar, selected)
+  await mainTable(c).getByRole('button', { name: c.t('reports160.details'), exact: true }).first().click()
+  await dialog(c).locator('tbody tr').first().waitFor()
+  assertRange(last(c), 'custom', rollingCalendar, selected)
+  check([last(c).kind, last(c).tableSessionId, last(c).dataRestaurantId], ['sales', '801', '1'])
+  await download(dialog(c).getByRole('button', { name: c.t('dashboardReports.export'), exact: true }))
+  assertRange(latestExport(), 'custom', rollingCalendar, selected)
+  await c.page.keyboard.press('Escape')
+  await c.page.getByRole('button', { name: c.t('reportAccess.reset'), exact: true }).click()
+  await picker.first().waitFor()
+  check(last(c).windowStartUtc, undefined)
+
+  c.state.entitlement = { calendar: rollingCalendar, windows: [splitWindows[0]], appliedDates: { from: '2026-12-02', to: '2026-12-02' } }
+  await c.page.locator('.role-dashboard-refresh').click()
+  await mainTable(c).locator('tbody tr').first().waitFor()
+  check(await picker.count(), 0)
+  check(last(c).windowStartUtc, undefined)
+  await download()
+  assertRange(latestExport(), 'custom', rollingCalendar, splitWindows[0])
+
+  c.state.entitlement = { calendar: quarterCalendar, windows: [quarterWindow], appliedDates: { from: '2026-11-01', to: '2026-12-01' } }
+  await selectPeriod('quarter')
+  await settled(c, () => last(c)?.period === 'quarter')
+  check(await picker.count(), 0)
+  await download()
+  assertRange(latestExport(), 'quarter', quarterCalendar, quarterWindow)
+
+  c.state.entitlement = { calendar: annualCalendar, windows: [annualWindow], appliedDates: { from: '2026-02-15', to: '2026-03-31' } }
+  await selectPeriod('year')
+  await settled(c, () => last(c)?.period === 'year')
+  const month = index => c.page.locator(`.finance-months-month[data-month="${index}"]`)
+  check(await c.page.locator('.finance-months-month').count(), 12)
+  check(await month(1).getAttribute('data-state'), 'outside')
+  check(await month(1).locator('.finance-months-point').count(), 0)
+  check(await month(3).getAttribute('data-state'), 'zero')
+  check((await month(2).getAttribute('aria-label')).includes(c.t('reportMonths.partial')), true)
+  check((await month(2).getAttribute('aria-label')).includes(c.t('paymentsReports.incomplete')), true)
+  await month(1).click()
+  check(await c.page.locator('[data-month-detail="amount"]:visible').textContent(), c.t('reportMonths.outside'))
+  await c.shot('year-window-months')
+  await download()
+  assertRange(latestExport(), 'year', annualCalendar, annualWindow)
+  await mainTable(c).getByRole('button', { name: c.t('reports160.details'), exact: true }).first().click()
+  await dialog(c).locator('tbody tr').first().waitFor()
+  assertRange(last(c), 'year', annualCalendar, annualWindow)
+  await c.page.keyboard.press('Escape')
+
+  c.state.entitlement = { mode: 'denied' }
+  await selectPeriod('today')
+  await c.page.getByText(c.t('reportAccess.unavailable'), { exact: true }).waitFor()
+  check(await picker.count(), 0)
+  check(await mainTable(c).count(), 0)
+  check(await c.page.locator('.finance-months-month').count(), 0)
+  check(await c.page.locator('.role-dashboard-report-export').isDisabled(), true)
+
+  c.state.entitlement = { mode: 'export-gap', calendar: rollingCalendar, windows: splitWindows, appliedDates: { from: '2026-12-02', to: '2026-12-02' } }
+  await selectPeriod('month')
+  await settled(c, () => last(c)?.period === 'month')
+  await c.page.locator('.role-dashboard-report-export').click()
+  await picker.first().waitFor()
+  check(await mainTable(c).count(), 0)
+  check(await c.page.locator('.role-dashboard-report-export').isDisabled(), true)
+  await picker.first().click()
+  await settled(c, () => last(c)?.windowStartUtc === splitWindows[0].startUtc)
+  assertRange(last(c), 'custom', rollingCalendar, splitWindows[0])
+  await c.close()
+}
 async function correctionFilterFollowup() {
   const c = await setup(2, 'en', false, state => { state.correctionLedger = true; state.clockDay = '2027-01-02' })
   const filters = c.page.locator('.payments-v2-report-filters select')
@@ -479,9 +731,11 @@ async function monthlyChart() {
 }
 try {
   const focused = process.env.REPORTS_160_PAYMENT_FILTER_ONLY === '1'
-  if (process.env.REPORTS_160_MONTHS_ONLY === '1') await monthlyChart()
+  if (process.env.REPORT_ACCESS_RECOVERY_ONLY === '1') { await csvEntitlementRecovery(); await staleCsvEntitlementRecovery() }
+  else if (process.env.REPORT_ACCESS_WINDOWS_ONLY === '1') await reportEntitlementWindows()
+  else if (process.env.REPORTS_160_MONTHS_ONLY === '1') await monthlyChart()
   else if (focused) await correctionFilterFollowup()
-  else { await correctionFormLayout(); await existingReports() }
+  else { await reportEntitlementWindows(); await csvEntitlementRecovery(); await staleCsvEntitlementRecovery(); await correctionFormLayout(); await existingReports() }
   fs.writeFileSync(path.join(output, 'result.json'), JSON.stringify({ passed: true, checks, screenshots: shots, focused, boundary: 'compiled real application; synthetic API/auth/financial data; no real SQL or financial writes' }, null, 2))
   console.log(`PASS ${checks} #160 built-app mocked browser checks / ${shots} screenshots; no real SQL/auth/payment write claim`)
 } catch (error) { if (active) { await active.shot('failure').catch(() => {}); console.error((await active.page.locator('body').innerText()).slice(-6000)) }; throw error }

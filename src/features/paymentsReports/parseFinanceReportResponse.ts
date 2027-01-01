@@ -1,6 +1,7 @@
 import type { DashboardReportQuery, DashboardReportResponse } from '../../shared/api/dashboardApi'
 import { financeReportKinds, salesReportKinds } from './reportKinds'
 import { isReportPaymentMethodId } from './reportRecordedActors'
+import { validateEffectiveReportWindow } from './reportAccessWindows'
 
 const reportShapes = {
   'waiter-commission': {
@@ -19,6 +20,7 @@ export function parseFinanceReportResponse(value: DashboardReportResponse, query
   const number = (item: unknown) => typeof item === 'number' && Number.isFinite(item)
   const nullable = (item: unknown) => item === null || number(item)
   const fail = () => { throw Error('Invalid financial report response') }
+  validateEffectiveReportWindow(value.effectiveWindow, query.window)
   if (value.filterOptions) {
     const options = value.filterOptions
     const methods = options.paymentMethodIds
@@ -48,6 +50,9 @@ export function parseFinanceReportResponse(value: DashboardReportResponse, query
   }
   if (query.period === 'year' && !(query.kind === 'product-sales' && query.productView === 'never-sold')) {
     if (!Array.isArray(value.months) || value.months.length !== 12 || value.months.some((row, index) => !row || row.month !== index + 1 || !nullable(row.quantity) || !nullable(row.amount) || typeof row.incomplete !== 'boolean')) fail()
+    if (value.months!.some(row => value.effectiveWindow
+      ? !['full', 'partial', 'outside-window'].includes(row.coverage ?? '') || row.coverage === 'outside-window' && (row.amount !== null || row.quantity !== null || row.incomplete)
+      : row.coverage != null)) fail()
   } else if (value.months !== null && value.months !== undefined) fail()
   return value
 }

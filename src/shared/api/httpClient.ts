@@ -17,6 +17,7 @@ export type ApiResult<T> = {
   traceId?: string
   errors?: unknown
   code?: string
+  reportAccess?: unknown
 }
 
 export type ApiErrorDetail = {
@@ -30,14 +31,16 @@ export class ApiError extends Error {
   details: ApiErrorDetail[]
   statusCode: number
   traceId?: string
+  reportAccess?: unknown
 
-  constructor(message: string, statusCode: number, details: ApiErrorDetail[] = [], code?: string, traceId?: string) {
+  constructor(message: string, statusCode: number, details: ApiErrorDetail[] = [], code?: string, traceId?: string, reportAccess?: unknown) {
     super(message)
     this.name = 'ApiError'
     this.statusCode = statusCode
     this.details = details
     this.code = code
     this.traceId = traceId
+    this.reportAccess = reportAccess
   }
 }
 
@@ -360,7 +363,8 @@ function buildApiError(result: ApiResult<unknown>, statusCode: number, shouldNot
     notifyAuthExpired(message)
   }
 
-  return new ApiError(message, statusCode, details, result.code, result.traceId)
+  const reportAccess = statusCode === 400 && ['PackageReportPeriodsSeparated', '5214'].includes(String(result.code)) ? result.reportAccess : undefined
+  return new ApiError(message, statusCode, details, result.code, result.traceId, reportAccess)
 }
 
 function resolveApiErrorMessage(result: ApiResult<unknown>, statusCode: number, details: ApiErrorDetail[], authErrorMessage?: string) {
@@ -448,6 +452,7 @@ function normalizeApiResult<T>(payload: unknown, statusCode: number, success: bo
     traceId:
       payload && typeof payload === 'object' && 'traceId' in payload ? String((payload as { traceId?: string }).traceId ?? '') : undefined,
     errors: payload && typeof payload === 'object' && 'errors' in payload ? (payload as { errors?: unknown }).errors : undefined,
+    reportAccess: payload && typeof payload === 'object' && 'reportAccess' in payload ? payload.reportAccess : undefined,
   }
 }
 
