@@ -26,6 +26,7 @@
   "ui.packageCatalog.title": "Packages",
   "ui.packageCatalog.forRestaurants": "Packages for restaurants",
   "ui.restaurantSales.forRestaurants": "For restaurants",
+  "ui.restaurantSales.software": "Restaurant software",
   "ui.restaurantSales.title": "A package for your restaurant",
   "ui.restaurantSales.intro": "Compare reservations, table orders and kitchen tools to find the right package for your branch.",
   "ui.restaurantSales.browsePackages": "View packages",

@@ -26,6 +26,7 @@
   "ui.packageCatalog.title": "Пакеты",
   "ui.packageCatalog.forRestaurants": "Пакеты для ресторанов",
   "ui.restaurantSales.forRestaurants": "Для ресторанов",
+  "ui.restaurantSales.software": "ПО для ресторанов",
   "ui.restaurantSales.title": "Пакет для вашего ресторана",
   "ui.restaurantSales.intro": "Сравните возможности бронирования, заказов за столом и кухни, чтобы подобрать пакет для вашего филиала.",
   "ui.restaurantSales.browsePackages": "Посмотреть пакеты",

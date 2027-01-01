@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { panoramaFixture } from './table-panorama-fixture.mjs'
+import { catalogRestaurants } from './catalog-filters-fixtures.mjs'
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined })
@@ -45,7 +46,7 @@ function defer() {
   return { promise, resolve }
 }
 
-async function setup({ role = 0, width = 1440, language = 'en', theme = 'light', siteOrigin = origin } = {}) {
+async function setup({ role = 0, width = 1440, language = 'en', theme = 'light', siteOrigin = origin, holiday = false, catalogSample = false } = {}) {
   const fixture = panoramaFixture(role, language)
   const state = { packages: initialPackages(), requests: [], errors: [], contracts: [], publicResponse: null }
   const context = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 960 }, hasTouch: width < 600, colorScheme: theme })
@@ -110,10 +111,18 @@ async function setup({ role = 0, width = 1440, language = 'en', theme = 'light',
       pack.revision++
       return json(pack)
     }
-    if (pathname === '/api/v1/public/restaurants' && method === 'GET') return json({
-      items: [], pageIndex: 1, totalPages: 0, totalCount: 0, hasPreviousPage: false, hasNextPage: false,
-    })
+    if (pathname === '/api/v1/public/restaurants' && method === 'GET') {
+      const items = catalogSample ? [{ ...catalogRestaurants[0], imageUrls: ['/package-restaurant.webp'] }] : []
+      return json({ items, pageIndex: 1, totalPages: items.length, totalCount: items.length, hasPreviousPage: false, hasNextPage: false })
+    }
     if (pathname === '/api/v1/public/restaurants/groups' && method === 'GET') return json([])
+    if (pathname === '/api/v1/public/appearance/holiday' && method === 'GET' && holiday) {
+      if (state.holdHoliday) {
+        state.holdHoliday.started.resolve()
+        await state.holdHoliday.release.promise
+      }
+      return json({ enabled: true, presetKey: 'newyear', revision: 1, freshness: 'current' })
+    }
     if (pathname === '/api/v1/restaurants/getAll') return json([{ id: 1, name: 'Fixture restaurant 1', isActive: true, hasActiveContract: true }])
     if (/^\/api\/v1\/restaurants\/\d+\/contracts$/.test(pathname)) return json(pathname.includes('/1/') ? state.contracts : [])
     if (pathname === '/api/v1/files/77/view') return route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4\n%%EOF' })
@@ -193,7 +202,153 @@ async function assertWidth(page) {
 const pkgButton = (page, name) => page.getByRole('button', { name, exact: true })
 const contractFields = page => page.locator('.contract-form-page form')
 
+async function verifyCatalogNavigation({ role, width, language, theme, holiday = false }) {
+  const { page, state, open, close } = await setup({ role, width, language, theme, holiday, catalogSample: true })
+  const customer = role === 5
+  const compact = width <= 520
+  const copy = translations[language]
+  const topbar = page.locator(customer ? '.site-topbar--customer-catalog' : '.site-topbar--guest-catalog')
+  const nav = topbar.locator('.site-nav')
+  const parent = compact ? page.locator('.catalog-heading') : customer ? nav : topbar.locator('.site-catalog-brand')
+  const link = parent.getByRole('link', { name: copy['ui.restaurantSales.software'], exact: true })
+  const allMatching = page.getByRole('link', { name: copy['ui.restaurantSales.software'], exact: true })
+  const holdHoliday = holiday ? { started: defer(), release: defer() } : null
+  state.holdHoliday = holdHoliday
+  await open('/')
+  await link.waitFor()
+  if (holdHoliday) {
+    await holdHoliday.started.promise
+    await link.focus()
+    holdHoliday.release.resolve()
+    await page.locator('.holiday-hero[data-holiday="newyear"]').waitFor()
+    check(await link.evaluate(anchor => document.activeElement === anchor), 'A late seasonal banner does not steal the mobile sales link focus')
+  }
+  await page.locator('.restaurant-card').waitFor()
+  same(await allMatching.count(), 1, 'Only one top sales link is accessible')
+  same(await link.getAttribute('href'), salesRoute, 'Top and footer links target the existing public sales route')
+  same(await page.locator('main footer').getByRole('link', { name: copy['ui.restaurantSales.forRestaurants'], exact: true }).getAttribute('href'), salesRoute, 'The old footer copy and destination stay intact')
+  const bounds = await link.boundingBox()
+  check(bounds.height >= 44 && bounds.x >= 0 && bounds.x + bounds.width <= width, 'The top link is a visible 44px tap target')
+  if (compact) {
+    const title = parent.getByRole('heading', { name: copy['ui.pages.customer.restaurant_catalog_page.restoranlar_f1a146'], exact: true })
+    const heading = await title.boundingBox()
+    check(await title.evaluate(node => {
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      return new Set(Array.from(range.getClientRects(), rect => rect.top)).size === 1
+    }), 'The full catalog title fits on one line')
+    const search = await page.locator('#catalog-filters').boundingBox()
+    check(heading.x + heading.width <= bounds.x && heading.y < bounds.y + bounds.height
+      && bounds.y < heading.y + heading.height && bounds.y + bounds.height <= search.y, 'The mobile link is beside the catalog title above search')
+    const actions = topbar.locator('.site-actions')
+    same(await actions.evaluate(node => getComputedStyle(node).columnGap), '4px', 'Mobile controls use a single, tight gap')
+    const layout = await topbar.evaluate(header => {
+      const selector = '.site-actions :is(.language-switcher-trigger, .theme-toggle, .ui-button.compact, .notification-trigger, .user-pill, .logout-action, .booking-nav-toggle)'
+      const controls = [...header.querySelectorAll(selector)].filter(el => el.getClientRects().length).map(el => el.getBoundingClientRect().toJSON())
+      return { brand: header.querySelector('.brand').getBoundingClientRect().toJSON(), controls }
+    })
+    check(layout.controls.every(control => control.width >= 44 && control.height >= 44), 'Every visible mobile action keeps a 44px target')
+    if (!customer) {
+      same(layout.controls.length, 3, 'Guest actions stay language, theme, and sign-in')
+      check(layout.controls.every(control => control.top < layout.brand.bottom && control.bottom > layout.brand.top), 'Guest brand and all actions share one row')
+      check(layout.controls.slice(1).every((control, index) => Math.abs(control.left - layout.controls[index].right - 4) < 1), 'Guest buttons are physically 4px apart')
+    } else {
+      const mobileMenu = topbar.locator('.booking-nav-toggle')
+      await mobileMenu.tap()
+      same(await nav.getByRole('link').count(), 4, 'The customer mobile menu keeps exactly four existing entries')
+      same(await nav.getByRole('link', { name: copy['ui.restaurantSales.software'], exact: true }).count(), 0, 'Sales does not duplicate into the mobile menu')
+      await nav.getByRole('link').first().focus()
+      await page.keyboard.press('Escape')
+      same(await mobileMenu.getAttribute('aria-expanded'), 'false', 'Escape closes the mobile menu')
+      check(await mobileMenu.evaluate(button => document.activeElement === button), 'Escape restores menu focus')
+      await page.keyboard.press('Tab')
+      check(await link.evaluate(anchor => document.activeElement === anchor && anchor.matches(':focus-visible')), 'Catalog link follows the closed mobile menu in keyboard order')
+    }
+  } else {
+    if (customer) {
+      same(await nav.getByRole('link').count(), 5, 'The customer desktop nav adds one destination')
+      check(await nav.getByRole('link').last().evaluate(anchor => anchor.getAttribute('href') === '/restoranlar-ucun'), 'Sales is the last desktop nav entry')
+      await nav.getByRole('link').nth(3).focus()
+    } else {
+      await topbar.locator('.brand').focus()
+    }
+    await page.keyboard.press('Tab')
+    check(await link.evaluate(anchor => document.activeElement === anchor && anchor.matches(':focus-visible')), 'Desktop link follows its visual location in Tab order')
+  }
+  await assertWidth(page)
+  if (language === 'az' || holiday) {
+    const name = `catalog-nav-${customer ? 'customer' : 'guest'}-${theme}-${width}${holiday ? '-holiday' : ''}.png`
+    await page.locator('.restaurant-card-media img').evaluate(image => image.decode())
+    await page.screenshot({ path: path.join(output, name), animations: 'disabled' })
+    screenshots.push(name)
+  }
+  if (compact) await link.tap()
+  else await page.keyboard.press('Enter')
+  await page.waitForURL(origin + salesRoute)
+  await page.locator('.restaurant-sales').waitFor()
+  same(await page.locator('.site-topbar--guest-catalog, .site-topbar--customer-catalog').count(), 0, 'Catalog-specific header changes do not leak to the sales page')
+  same(await allMatching.count(), 0, 'The new top link belongs only to the home catalog')
+  await assertWidth(page)
+  await close()
+}
+
+async function verifyCatalogFocusDuringResize(role, from, to) {
+  const { page, open, close } = await setup({ role, width: from, language: 'az' })
+  const link = page.getByRole('link', { name: translations.az['ui.restaurantSales.software'], exact: true })
+  const search = page.locator('#catalog-filters input[type="search"]')
+  const resize = async (width) => {
+    await page.setViewportSize({ width, height: 844 })
+    await page.waitForFunction(({ compact, customer, stacked }) => {
+      const links = [...document.querySelectorAll('.site-catalog-sales-link, .catalog-sales-link')]
+        .filter(anchor => anchor.getClientRects().length > 0)
+      if (links.length !== 1 || links[0].matches('.catalog-sales-link') !== compact) return false
+      if (!customer || compact) return true
+      const nav = links[0].closest('.site-nav')
+      return Boolean(nav && (stacked ? nav.previousElementSibling : nav.nextElementSibling)?.matches('.site-actions'))
+    }, { compact: width <= 520, customer: role === 5, stacked: width <= 1080 })
+  }
+
+  try {
+    await open('/')
+    await page.locator(role === 5 ? '.site-topbar--customer-catalog' : '.site-topbar--guest-catalog').waitFor()
+    await link.waitFor()
+    await link.focus()
+    check(await link.evaluate(anchor => document.activeElement === anchor), 'The original sales link is focused')
+    await resize(to)
+    same(await link.count(), 1, 'Only the visible sales link is accessible after resize')
+    check(await link.evaluate(anchor => document.activeElement === anchor), `Resize ${from} to ${to}, role ${role}: focus follows the visible sales link`)
+    same(await link.getAttribute('href'), salesRoute, 'The focused replacement opens the same sales route')
+    await search.focus()
+    await resize(from)
+    check(await search.evaluate(input => document.activeElement === input), 'Resizing does not take focus from search')
+    await page.locator('.site-actions .theme-toggle').focus()
+    await resize(to)
+    check(await page.locator('.site-actions .theme-toggle').evaluate(button => document.activeElement === button), 'Resizing does not take focus from the theme control')
+  } finally {
+    await close()
+  }
+}
+
 try {
+  for (const role of [0, 5]) {
+    await verifyCatalogFocusDuringResize(role, 520, 521)
+    await verifyCatalogFocusDuringResize(role, 521, 520)
+  }
+  await verifyCatalogFocusDuringResize(5, 1080, 1081)
+  await verifyCatalogFocusDuringResize(5, 1081, 1080)
+
+  for (const role of [0, 5]) {
+    for (const language of ['az', 'en', 'ru']) {
+      for (const width of [320, 390]) {
+        await verifyCatalogNavigation({ role, width, language, theme: width === 320 && language !== 'ru' ? 'light' : 'dark' })
+      }
+    }
+    for (const width of [520, 521, 1440]) await verifyCatalogNavigation({ role, width, language: 'az', theme: 'light' })
+    await verifyCatalogNavigation({ role, width: 521, language: 'ru', theme: 'dark' })
+  }
+  for (const width of [360, 430]) await verifyCatalogNavigation({ role: 0, width, language: 'ru', theme: 'light' })
+  await verifyCatalogNavigation({ role: 0, width: 390, language: 'az', theme: 'dark', holiday: true })
+
   for (const [width, language, theme, siteOrigin] of [
     [320, 'az', 'light', origin], [390, 'az', 'light', origin], [390, 'ru', 'dark', origin],
     [930, 'en', 'light', origin], [931, 'ru', 'light', 'https://restaurants-preview.example.test'],
